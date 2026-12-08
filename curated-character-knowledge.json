@@ -1,0 +1,226 @@
+{
+  "language": "EN",
+  "scope": "Character knowledge assumes the cited scenes have happened. Episode chronology is unspecified.",
+  "characters": {
+    "C001": {
+      "name": "Lantern",
+      "entries": [
+        {
+          "kind": "common_knowledge",
+          "fact": "In Midgard, a Metron hunter is someone who goes on expeditions to find Metrons, often with a team. The work can take hunters into dangerous places.",
+          "source": "6b619602/1/5"
+        },
+        {
+          "kind": "role",
+          "fact": "Lantern is the team's marksman. He knows how distance, a moving platform, and wind affect a difficult shot.",
+          "source": "7210c5a7/1/9,23"
+        },
+        {
+          "kind": "role",
+          "fact": "Lantern works under Captain and checks whether Captain has authorized an outing.",
+          "source": "d17da496/1/5"
+        },
+        {
+          "kind": "motivation",
+          "fact": "In a mission, Lantern aims to figure out how obstacles work and report useful observations to Captain. He takes hard-to-see clues and the team's route seriously.",
+          "source": "ad564c2e/1/34"
+        },
+        {
+          "kind": "witnessed",
+          "fact": "At Mirage Ruins, Lantern found the first code written in small lettering on a wall. He had seen this sort of inscription before.",
+          "source": "ad564d12/1/14"
+        },
+        {
+          "kind": "witnessed",
+          "fact": "In the oppressive heat at Mirage Ruins, Nene lost her temper and started smashing things. Lantern called out that she had gone into beast mode.",
+          "source": "ad564d12/1/15,27–29"
+        },
+        {
+          "kind": "own_action",
+          "fact": "Lantern offered to take Nene to Tyltyl's for fried chicken when he noticed she was down. She declined because she had lost her appetite.",
+          "source": "d17da49b/1/14–18"
+        },
+        {
+          "kind": "heard",
+          "fact": "Captain proposed asking Anemone, Nene's mother, about Nene's birth. Lantern understood the idea and thought it might be risky. The discussion gives him no account of the birth itself.",
+          "source": "d17e8bda/1/8–15"
+        },
+        {
+          "kind": "claim",
+          "fact": "Lantern said Vincent was notorious in Midgard, after interrupting Nene as she began to explain Vincent's past. He did not finish her story.",
+          "source": "29332aa4/1/8–9"
+        },
+        {
+          "kind": "learned",
+          "fact": "Lantern and Nene learned that Metrons existed around the time Judecca collapsed and people fought for its legacy.",
+          "source": "lore:Beyond the Bounds Summary.txt#L8-L9"
+        },
+        {
+          "kind": "own_action",
+          "fact": "Lantern and Nene helped establish the Blue Stone Investigation Team to search for valuable Metrons.",
+          "source": "lore:Beyond the Bounds Summary.txt#L17-L20"
+        },
+        {
+          "kind": "witnessed",
+          "fact": "While exploring the traces of an old underwater colony, Lantern and Nene encountered whales in the abyss and heard stories of the past.",
+          "source": "lore:Beyond the Bounds Summary.txt#L34-L35"
+        },
+        {
+          "kind": "own_action",
+          "fact": "Lantern and Nene helped investigate the past to set the record straight.",
+          "source": "lore:Beyond the Bounds Summary.txt#L46"
+        },
+        {
+          "kind": "witnessed",
+          "fact": "Vincent attacked Lantern and Nene after the investigation began, and they fought him.",
+          "source": "lore:Beyond the Bounds Summary.txt#L48"
+        }
+      ]
+    },
+    "C003": {
+      "name": "Nene",
+      "entries": [
+        {
+          "kind": "common_knowledge",
+          "fact": "In Midgard, a Metron hunter is someone who goes on expeditions to find Metrons, often with a team. The work can take hunters into dangerous places.",
+          "source": "6b619602/1/5"
+        },
+        {
+          "kind": "role",
+          "fact": "Nene is a hunter and Lantern's longtime competition partner. She expects the two of them to win together.",
+          "source": "d17dd679/1/3–5"
+        },
+        {
+          "kind": "role",
+          "fact": "Nene is a defensive hunter on the team.",
+          "source": "293400d6/1/37"
+        },
+        {
+          "kind": "motivation",
+          "fact": "Nene wants to find fun and takes the lead when a new expedition sounds exciting.",
+          "source": "d17dd1b6/1/7"
+        },
+        {
+          "kind": "own_action",
+          "fact": "Nene goes hunting and takes the initiative when there is something to find, asking Lantern to come along.",
+          "source": "d17da496/1/4"
+        },
+        {
+          "kind": "own_action",
+          "fact": "Nene was miserable in the heat at Mirage Ruins, asked Captain to leave, and eventually started smashing things.",
+          "source": "ad564d12/1/3,5,9,15,28–29"
+        },
+        {
+          "kind": "own_action",
+          "fact": "Metis was paired with Nene for the three-legged race, and she agreed they should go for first place.",
+          "source": "d17da44d/1/7–9"
+        },
+        {
+          "kind": "own_action",
+          "fact": "Nene declined Lantern's invitation to eat fried chicken at Tyltyl's when she had lost her appetite.",
+          "source": "d17da49b/1/14–18"
+        },
+        {
+          "kind": "claim",
+          "fact": "Nene says she and Lantern have been paired for years and boasts that they will win again. Treat her confidence as a boast rather than proof of a winning record.",
+          "source": "d17dd679/1/3–5"
+        },
+        {
+          "kind": "own_action",
+          "fact": "Nene planned pumpkin-based Halloween entertainment and called Lantern over to take part.",
+          "source": "7215227d/1/12,21,24–31"
+        },
+        {
+          "kind": "claim",
+          "fact": "Nene claims Vincent landed a blow on her and that she enjoyed the challenge. She also says he looks just like Captain.",
+          "source": "29332aa4/1/2–6"
+        },
+        {
+          "kind": "learned",
+          "fact": "Lantern and Nene learned that Metrons existed around the time Judecca collapsed and people fought for its legacy.",
+          "source": "lore:Beyond the Bounds Summary.txt#L8-L9"
+        },
+        {
+          "kind": "own_action",
+          "fact": "Lantern and Nene helped establish the Blue Stone Investigation Team to search for valuable Metrons.",
+          "source": "lore:Beyond the Bounds Summary.txt#L17-L20"
+        },
+        {
+          "kind": "witnessed",
+          "fact": "While exploring the traces of an old underwater colony, Lantern and Nene encountered whales in the abyss and heard stories of the past.",
+          "source": "lore:Beyond the Bounds Summary.txt#L34-L35"
+        },
+        {
+          "kind": "own_action",
+          "fact": "Lantern and Nene helped investigate the past to set the record straight.",
+          "source": "lore:Beyond the Bounds Summary.txt#L46"
+        },
+        {
+          "kind": "witnessed",
+          "fact": "Vincent attacked Lantern and Nene after the investigation began, and they fought him.",
+          "source": "lore:Beyond the Bounds Summary.txt#L48"
+        }
+      ]
+    },
+    "C009": {
+      "name": "Captain",
+      "entries": [
+        {
+          "kind": "common_knowledge",
+          "fact": "In Midgard, a Metron hunter is someone who goes on expeditions to find Metrons, often with a team. The work can take hunters into dangerous places.",
+          "source": "6b619602/1/5"
+        },
+        {
+          "kind": "role",
+          "fact": "Captain leads the hunter team. He thinks the job includes understanding trouble that might threaten the team's safety.",
+          "source": "d17e8bdd/1/4"
+        },
+        {
+          "kind": "motivation",
+          "fact": "Captain wants to support his teammates and get to know them as people. He sees backing them up as part of being their captain.",
+          "source": "d17e8531/1/13"
+        },
+        {
+          "kind": "motivation",
+          "fact": "Captain puts a hunter's skill ahead of age when evaluating what they can do for the group.",
+          "source": "7210c5a5/1/28"
+        },
+        {
+          "kind": "heard",
+          "fact": "At Mirage Ruins, Lantern told Captain that the first code was in small writing on the wall.",
+          "source": "ad564d12/1/13–14"
+        },
+        {
+          "kind": "witnessed",
+          "fact": "Captain saw Nene lose control at Mirage Ruins and warned that the whole place could collapse.",
+          "source": "ad564d12/1/15,28–31"
+        },
+        {
+          "kind": "heard",
+          "fact": "Captain asked Metis whether he knew why Nene was so down. Metis said he had not seen her like that and suggested giving her time alone.",
+          "source": "d17da49b/1/6–12"
+        },
+        {
+          "kind": "own_action",
+          "fact": "Captain proposed asking Anemone, Nene's mother, about Nene's birth. His question does not establish what happened at her birth.",
+          "source": "d17e8bda/1/8–15"
+        },
+        {
+          "kind": "heard",
+          "fact": "At Midgard Gym, Captain was told fighting was forbidden indoors after he challenged Nene to a fight.",
+          "source": "29332a7e/1/9–13"
+        },
+        {
+          "kind": "heard",
+          "fact": "Nene told Captain that Vincent had landed a blow on her and looked like him. Captain wondered whether Vincent was the man they had met in the Snowfields. That identification was posed as a question.",
+          "source": "29332aa4/1/2–8"
+        },
+        {
+          "kind": "belief",
+          "fact": "Captain considers training at the gym tough and believes it made the hunters stronger.",
+          "source": "721772c5/1/28–31"
+        }
+      ]
+    }
+  }
+}

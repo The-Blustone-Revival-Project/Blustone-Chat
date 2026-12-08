@@ -1,0 +1,21 @@
+{
+  "char-022": [
+    {
+      "kind": "knowledge",
+      "fact": "Sunny introduces herself as Min Sun, with Min as her surname, and says people can call her Sunny.",
+      "source": "leveldb:CHAR_STR.db/EN/022|VICTORY"
+    },
+    {
+      "kind": "belief",
+      "fact": "Sunny says she dislikes injections.",
+      "source": "leveldb:INGAME_TALK.db/EN/022|-|0"
+    }
+  ],
+  "char-026": [
+    {
+      "kind": "belief",
+      "fact": "Tyltyl associates Wonderland with people going mad. Tyltyl phrases this as a question, so treat it as an impression.",
+      "source": "leveldb:CHAR_STR.db/EN/026|VICTORY"
+    }
+  ]
+}

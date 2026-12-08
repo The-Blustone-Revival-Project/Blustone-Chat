@@ -1,0 +1,213 @@
+"""Read private Discord service configuration and project character data."""
+from collections import Counter
+from dataclasses import dataclass, field
+import json
+from pathlib import Path
+import re
+
+from model_client import ROOT, read_json
+from fan_art import DEFAULT_FAN_ART_LIMIT, DEFAULT_VIEWED_FAN_ART_LIMIT, validate_fan_art_limit
+from hunter_variants import identity_cards, lyla_knowledge
+from portraits import normalize_portrait_cdn
+from scene_service import CUSTOMER_SERVICE, DEFAULT_MAX_HUNTER_BOTS, DEFAULT_MAX_PRIOR_SCENE_SEGMENTS
+from scene_logging import scene_log_retention
+
+FACT_PRIORITY = {"common_knowledge": 1, "role": 2, "goal": 3}
+DEFAULT_KNOWLEDGE_LIMITS = {"limit": 20, "max_roles": 3, "max_goals": 2}
+
+
+def knowledge_limits(value):
+    if (not isinstance(value, dict) or not value.keys() <= DEFAULT_KNOWLEDGE_LIMITS.keys()
+            or any(type(count) is not int or count < 0 for count in value.values())):
+        raise ValueError("character_knowledge_limits accepts nonnegative integers for limit, max_roles, and max_goals.")
+    return {**DEFAULT_KNOWLEDGE_LIMITS, **value}
+
+
+def roster_names():
+    return {row["id"]: row["name"] for row in read_json(ROOT / "characters.json")["characters"]}
+
+
+def load_common_knowledge(shared_path, private_path):
+    shared = read_json(shared_path)
+    if not isinstance(shared, dict) or set(shared) != {"facts", "hunters"}:
+        raise ValueError("Shared common knowledge needs facts and a built hunters list.")
+    hunters = shared["hunters"]
+    ids = set()
+    if not isinstance(hunters, list) or not hunters:
+        raise ValueError("Shared common knowledge needs a nonempty hunters list.")
+    for hunter in hunters:
+        if (not isinstance(hunter, dict) or set(hunter) != {"id", "name", "title", "portrait"}
+                or not all(isinstance(value, str) and value.strip() for value in hunter.values())
+                or not re.fullmatch(r"C[0-9]{3}", hunter["id"]) or hunter["id"] in ids
+                or hunter["portrait"] != f"{hunter['id']}.png"):
+            raise ValueError("Invalid hunter entry in shared common knowledge.")
+        ids.add(hunter["id"])
+    private = read_json(private_path) if private_path.is_file() else {"discord_users": {}}
+    if (not isinstance(private, dict) or "discord_users" not in private
+            or not set(private) <= {"facts", "discord_users"}
+            or not isinstance(private["discord_users"], dict)):
+        raise ValueError("Private common knowledge needs a discord_users object.")
+    shared_facts, local_facts = shared["facts"], private.get("facts", [])
+    for facts in (shared_facts, local_facts):
+        if not isinstance(facts, list) or not all(isinstance(fact, str) and fact.strip() for fact in facts):
+            raise ValueError("Common knowledge facts must be a list of nonempty strings.")
+    users = {}
+    for username, fact in private["discord_users"].items():
+        if not isinstance(fact, str) or not fact.strip():
+            raise ValueError("Each Discord user needs a lore statement.")
+        users[username.casefold()] = fact
+    return {"facts": tuple(dict.fromkeys(shared_facts + local_facts)),
+            "hunters": hunters}, users
+
+
+@dataclass(frozen=True)
+class Config:
+    llm_token: str = field(repr=False)
+    tokens: dict = field(repr=False)
+    names: dict
+    administrators: frozenset = field(default_factory=frozenset)
+    portrait_cdn_base_url: str = ""
+    fan_art_cdn_base_url: str = ""
+    fan_art_max_records: int = DEFAULT_FAN_ART_LIMIT
+    fan_art_max_viewed_records: int = DEFAULT_VIEWED_FAN_ART_LIMIT
+    scene_log_retention_days: dict = field(default_factory=lambda: scene_log_retention({}))
+    max_hunter_bots: int = DEFAULT_MAX_HUNTER_BOTS
+    knowledge_limits: dict = field(default_factory=lambda: knowledge_limits({}))
+    max_prior_scene_segments: int = DEFAULT_MAX_PRIOR_SCENE_SEGMENTS
+
+
+def read_config(path):
+    try:
+        raw = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Invalid service JSON at line {exc.lineno}, column {exc.colno}.") from None
+    required = {"openai_api_key", "discord_tokens"}
+    optional = {"administrator_handles", "portrait_cdn_base_url", "fan_art_cdn_base_url",
+                "fan_art_max_records", "fan_art_max_viewed_records", "scene_log_retention_days",
+                "max_hunter_bots", "character_knowledge_limits", "max_prior_scene_segments"}
+    if not isinstance(raw, dict) or not required <= set(raw) <= required | optional:
+        raise ValueError("The file needs openai_api_key and discord_tokens. Guilds and channels are discovered from Discord.")
+    names = roster_names()
+    names[CUSTOMER_SERVICE] = "Natara"
+    key, tokens = raw["openai_api_key"], raw["discord_tokens"]
+    if not isinstance(key, str) or not key.strip():
+        raise ValueError("Set openai_api_key in the service configuration.")
+    if not isinstance(tokens, dict) or not tokens or not set(tokens) <= set(names):
+        raise ValueError("Discord token keys must be roster IDs or customer-service.")
+    if not all(isinstance(token, str) and token.strip() for token in tokens.values()):
+        raise ValueError("Each configured Discord account needs a token.")
+    tokens = {cid: value.strip() for cid, value in tokens.items()}
+    if len(set(tokens.values())) != len(tokens):
+        raise ValueError("Each Discord bot must have a separate token.")
+    if CUSTOMER_SERVICE not in tokens:
+        raise ValueError("Configure the customer-service token for Natara, the Discord message listener.")
+    if len(set(tokens) - {CUSTOMER_SERVICE}) < 2:
+        raise ValueError("Configure at least two character bots.")
+    administrators = raw.get("administrator_handles", [])
+    if not isinstance(administrators, list) or not all(
+            isinstance(handle, str) and re.fullmatch(r"[a-z0-9_.]{2,32}", handle.casefold())
+            for handle in administrators):
+        raise ValueError("administrator_handles must contain Discord usernames.")
+    max_hunter_bots = raw.get("max_hunter_bots", DEFAULT_MAX_HUNTER_BOTS)
+    if type(max_hunter_bots) is not int or max_hunter_bots < 1:
+        raise ValueError("max_hunter_bots must be a positive integer.")
+    max_prior_scene_segments = raw.get("max_prior_scene_segments", DEFAULT_MAX_PRIOR_SCENE_SEGMENTS)
+    if type(max_prior_scene_segments) is not int or max_prior_scene_segments < 0:
+        raise ValueError("max_prior_scene_segments must be a nonnegative integer.")
+    return Config(key.strip(), tokens, names, frozenset(handle.casefold() for handle in administrators),
+                  normalize_portrait_cdn(raw.get("portrait_cdn_base_url", "")),
+                  normalize_portrait_cdn(raw.get("fan_art_cdn_base_url", ""), "fan_art_cdn_base_url"),
+                  validate_fan_art_limit(raw.get("fan_art_max_records", DEFAULT_FAN_ART_LIMIT)),
+                  validate_fan_art_limit(raw.get("fan_art_max_viewed_records", DEFAULT_VIEWED_FAN_ART_LIMIT),
+                                         "fan_art_max_viewed_records"),
+                  scene_log_retention(raw.get("scene_log_retention_days", {})), max_hunter_bots,
+                  knowledge_limits(raw.get("character_knowledge_limits", {})), max_prior_scene_segments)
+
+
+def load_actors(config):
+    """Load actors belonging to the configured service accounts."""
+    requested = set(config.tokens) - {CUSTOMER_SERVICE}
+    cast = {}
+
+    def read_knowledge(cid):
+        record = read_json(ROOT / "profile-build" / "characters" / cid / "knowledge.json")
+        if record["id"] != cid:
+            raise ValueError(f"Profile identity mismatch for {cid}.")
+        return record
+
+    for cid in sorted(requested):
+        folder = ROOT / "profile-build" / "characters" / cid
+        try:
+            profile = read_json(folder / "EN.voice.json")
+            speech = read_json(folder / "speech-directions.json")["EN"]["direction"]
+            knowledge = read_knowledge(cid)
+            entries = list(knowledge["entries"])
+            for linked in identity_cards(cid):
+                if linked != cid:
+                    entries.extend(read_knowledge(linked)["entries"])
+            if cid == "C097":
+                entries.extend(lyla_knowledge(read_knowledge("C047")["entries"]))
+        except (OSError, KeyError, ValueError):
+            raise ValueError(f"Build the English runtime profiles before enabling {cid}.") from None
+        if profile["roster_id"] != cid or knowledge["id"] != cid:
+            raise ValueError(f"Profile identity mismatch for {cid}.")
+        unique_entries = {}
+        for entry in entries:
+            key = " ".join(entry["fact"].casefold().split())
+            unique_entries.setdefault(key, entry)
+        cast[cid] = {"name": config.names[cid], "profile": {
+            "character_direction": profile.get("character_direction"),
+            "locale_direction": [speech],
+        }, "knowledge": list(unique_entries.values()),
+            "identity": knowledge.get("identity", {})}
+    return cast
+
+
+def relevant_knowledge(actor, transcript, limit=DEFAULT_KNOWLEDGE_LIMITS["limit"], *, remembered=(),
+                       max_roles=DEFAULT_KNOWLEDGE_LIMITS["max_roles"],
+                       max_goals=DEFAULT_KNOWLEDGE_LIMITS["max_goals"]):
+    """Select character-local facts without sending the whole archive."""
+    entries = actor["knowledge"]
+    def words(text):
+        return set(re.findall(r"\w{4,}", text.casefold()))
+
+    recent = Counter()
+    for weight, row in enumerate(transcript[-8:], 1):
+        for word in words(row["text"]):
+            recent[word] += weight
+
+    terms = [words(entry["fact"]) & recent.keys() for entry in entries]
+    frequency = Counter(word for matches in terms for word in matches)
+    kind_limits = {"role": max_roles, "goal": max_goals}
+    selected_counts = Counter()
+
+    def rank(index):
+        return FACT_PRIORITY.get(entries[index]["kind"], 4)
+
+    def select(indexes, count):
+        chosen = []
+        for index in indexes:
+            if len(chosen) >= count:
+                break
+            kind = entries[index]["kind"]
+            if kind in kind_limits and selected_counts[kind] >= kind_limits[kind]:
+                continue
+            chosen.append(index)
+            selected_counts[kind] += 1
+        return chosen
+
+    background = [i for i, entry in enumerate(entries) if entry["kind"] in FACT_PRIORITY]
+    background.sort(key=lambda i: (rank(i), entries[i].get("origin") != "curated-lore", i))
+    selected = select(background, min(6, limit // 2))
+    baseline = [entries[i] for i in selected]
+    seen = {entry["fact"] for entry in baseline}
+    remembered = list(dict.fromkeys(fact for fact in remembered if fact not in seen))
+    remembered.sort(key=lambda fact: -sum(recent[word] for word in words(fact) & recent.keys()))
+    saved = [{"kind": "knowledge", "fact": fact} for fact in remembered[:limit - len(baseline)]]
+    saved_text = {entry["fact"] for entry in saved}
+    baseline_indexes = set(selected)
+    related = [i for i, matches in enumerate(terms)
+               if matches and i not in baseline_indexes and entries[i]["fact"] not in saved_text]
+    related.sort(key=lambda i: (rank(i), -sum(recent[word] / frequency[word] for word in terms[i]), i))
+    remaining = select(related, limit - len(baseline) - len(saved))
+    return {**actor, "knowledge": baseline + saved + [entries[i] for i in remaining]}

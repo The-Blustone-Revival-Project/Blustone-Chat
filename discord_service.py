@@ -1,0 +1,587 @@
+"""Run the Blustone cast and customer-service account in one process."""
+import argparse
+import asyncio
+from contextlib import AsyncExitStack, asynccontextmanager
+from functools import partial
+import logging
+import os
+from pathlib import Path
+import re
+import sqlite3
+import time
+
+from attack_videos import has_attack_video, link_attack_videos, load_attack_videos
+from content_paths import CATALOG_ROOT
+from discord_config import (
+    Config, load_actors, load_common_knowledge, read_config, relevant_knowledge,
+    roster_names,
+)
+from ensemble import ensemble_payload, parse_ensemble
+from fan_art import FanArtRotation, load_fan_art
+from hunter_variants import identity_cards
+from model_client import CAST, ROOT, ModelQuotaExhausted, payload, respond
+from portraits import OfficialPortraits, link_portraits, linked_portrait_urls, load_portrait_alternates
+from remembered_facts import RememberedFacts, parse_remember, remember_reply
+from scene_logging import SceneLog, delete_expired_scene_logs
+from scene_service import CUSTOMER_SERVICE, Incoming, SceneService
+
+BOT_NAMES = {**CAST, CUSTOMER_SERVICE: "Natara"}
+QUOTA_NOTICE_COOLDOWN = 60
+TOKEN_NAMES = {
+    "C001": "BLUSTONE_LANTERN_TOKEN",
+    "C003": "BLUSTONE_NENE_TOKEN",
+    "C009": "BLUSTONE_CAPTAIN_TOKEN",
+    CUSTOMER_SERVICE: "BLUSTONE_CUSTOMER_SERVICE_TOKEN",
+}
+log = logging.getLogger(__name__)
+
+
+async def send_scene_message(destination, discord, text, hunters, portrait_cdn, *, attack_video_urls=(),
+                             **fan_art_options):
+    urls = linked_portrait_urls(text, hunters, portrait_cdn, **fan_art_options)
+    if has_attack_video(text, attack_video_urls):
+        return await destination.send(text, allowed_mentions=discord.AllowedMentions.none())
+    mentions = discord.AllowedMentions.none()
+    if urls:
+        embeds = [discord.Embed().set_image(url=url) for url in urls]
+        try:
+            return await destination.send(text, embeds=embeds, allowed_mentions=mentions)
+        except discord.Forbidden:
+            log.warning("Discord denied the portrait embed. Retrying with a text link.")
+    return await destination.send(text, allowed_mentions=mentions, suppress_embeds=True)
+
+
+def natara_status(quota_error):
+    maintenance = "Blustone remains closed for maintenance."
+    if quota_error is None:
+        return f"{maintenance} Character appearances are open."
+    reason = ("we’ve run out of API credits" if quota_error in {"credit_balance_exhausted", "insufficient_quota"}
+              else "we’ve reached our API spending or usage limit")
+    return f"{maintenance} Character appearances are closed for now because {reason}."
+
+
+@asynccontextmanager
+async def show_typing(destination, http_error):
+    async with AsyncExitStack() as stack:
+        try:
+            await stack.enter_async_context(destination.typing())
+        except http_error:
+            log.warning("Discord typing indicator unavailable.")
+            yield False
+        else:
+            yield True
+
+
+async def paced_reply(destination, http_error, generate, *, clock=time.monotonic, sleep=asyncio.sleep):
+    async with show_typing(destination, http_error) as visible:
+        started = clock()
+        line = await generate()
+        target = typing_delay(line)
+        remaining = target - (clock() - started)
+        if visible and remaining > 0:
+            await sleep(remaining)
+        return line
+
+
+def typing_delay(line):
+    return min(7.0, 2.5 + len(line) / 35)
+
+
+@asynccontextmanager
+async def ensemble_typing(destination_for, http_error, lines, interrupted, elapsed, *, stagger=0.35):
+    ready = [asyncio.Event() for _ in lines]
+    posted = [asyncio.Event() for _ in lines]
+    interruption = asyncio.create_task(interrupted.wait())
+
+    async def type_line(index, cid, line, previous):
+        if index:
+            await asyncio.sleep(index * stagger)
+        if previous is not None:
+            await previous
+        if interrupted.is_set():
+            return
+        async with show_typing(destination_for(cid), http_error) as visible:
+            if visible:
+                delay = typing_delay(line) - (elapsed if index == 0 else 0)
+                await asyncio.sleep(max(stagger, delay))
+            ready[index].set()
+            await posted[index].wait()
+
+    tasks = []
+    last_task = {}
+    for index, (cid, line) in enumerate(lines):
+        task = asyncio.create_task(type_line(index, cid, line, last_task.get(cid)))
+        tasks.append(task)
+        last_task[cid] = task
+
+    async def wait_turn(index):
+        signal = asyncio.create_task(ready[index].wait())
+        try:
+            done, _ = await asyncio.wait((signal, interruption, tasks[index]),
+                                         return_when=asyncio.FIRST_COMPLETED)
+            if tasks[index] in done:
+                await tasks[index]
+        finally:
+            signal.cancel()
+            await asyncio.gather(signal, return_exceptions=True)
+
+    async def finish_turn(index):
+        posted[index].set()
+        await tasks[index]
+
+    try:
+        yield wait_turn, finish_turn
+    finally:
+        all_tasks = [*tasks, interruption]
+        for task in all_tasks:
+            task.cancel()
+        await asyncio.gather(*all_tasks, return_exceptions=True)
+
+
+async def character_reply(destination, http_error, generate, supporting, *, pace=paced_reply):
+    if not supporting:
+        return await pace(destination, http_error, generate)
+
+    line = await generate()
+    if not line.strip() or line.strip().rstrip(".").upper() == "PASS":
+        return line
+
+    async def ready_line():
+        return line
+
+    return await pace(destination, http_error, ready_line)
+
+
+def read_environment():
+    names = ["NARRATIVE_API_KEY", *TOKEN_NAMES.values()]
+    values = {name: os.environ.get(name, "").strip() for name in names}
+    missing = [name for name, value in values.items() if not value]
+    if missing:
+        raise ValueError("Missing environment variables: " + ", ".join(missing))
+    if len({values[name] for name in TOKEN_NAMES.values()}) != len(TOKEN_NAMES):
+        raise ValueError("Each Discord character must have a separate bot token.")
+    return values
+
+
+def addressing(content, accounts, names=CAST):
+    """Recognize actual Discord user mentions and replace them with speaker names."""
+    matched = {}
+
+    def normalize(match):
+        cid = accounts.get(int(match[1]))
+        if cid:
+            matched[cid] = None
+            return "@" + names[cid]
+        return "@player"
+
+    normalized = re.sub(r"<@!?([0-9]+)>", normalize, content).strip()
+    return tuple(matched), normalized
+
+
+def player_name(display_name):
+    normalized = " ".join(display_name.split())
+    return "".join(char for char in normalized if char.isprintable())[:80].strip() or None
+
+
+def legacy_config(values):
+    return Config(values["NARRATIVE_API_KEY"],
+                  {cid: values[name] for cid, name in TOKEN_NAMES.items()},
+                  {**roster_names(), **BOT_NAMES})
+
+
+def accessible(client, guild_id, channel, discord):
+    """Check this bot's membership and effective permissions in this destination."""
+    candidate = client.get_guild(guild_id) if client.is_ready() else None
+    if channel is None or candidate is None or candidate.me is None or channel.guild.id != guild_id:
+        return False
+    permissions = channel.permissions_for(candidate.me)
+    if not permissions.view_channel:
+        return False
+    if not isinstance(channel, discord.Thread):
+        return permissions.send_messages
+    if not permissions.send_messages_in_threads or (channel.archived and channel.locked):
+        return False
+    if not channel.is_private() or permissions.manage_threads:
+        return True
+    cached = candidate.get_thread(channel.id)
+    return channel.get_member(client.user.id) is not None or bool(cached and cached.me)
+
+
+async def run(discord, config, cast, common_knowledge, known_users, fan_art, reply_mode="ensemble", *,
+              scene_log_dir=None, portrait_alternates=(), attack_videos=None,
+              memory_db=ROOT / "remembered-facts.sqlite3"):
+    memory = RememberedFacts(memory_db)
+    portraits = OfficialPortraits(common_knowledge["hunters"], config.portrait_cdn_base_url, portrait_alternates)
+    attack_videos = attack_videos or {}
+    attack_video_urls = set(attack_videos.values())
+    common_knowledge = {**common_knowledge, "portrait_links_available": bool(config.portrait_cdn_base_url),
+                        "portrait_aliases": portraits.aliases(),
+                        "alternate_portraits": list(portrait_alternates) if portraits.urls else [],
+                        "attack_video_hunters": sorted(attack_videos)}
+    model_slots = asyncio.Semaphore(3)
+    clients = {}
+    quota_error = None
+    last_notice = {}
+    services = {}
+    art_options = {"fan_art": fan_art, "fan_art_cdn": config.fan_art_cdn_base_url}
+
+    def render_line(line, candidates):
+        line = link_portraits(line, portraits.entries, config.portrait_cdn_base_url,
+                              fan_art=candidates, fan_art_cdn=config.fan_art_cdn_base_url)
+        return link_attack_videos(line, attack_videos)
+    for cid in config.tokens:
+        intents = discord.Intents.none()
+        intents.guilds = True
+        intents.guild_messages = cid == CUSTOMER_SERVICE
+        intents.dm_messages = cid == CUSTOMER_SERVICE
+        intents.message_content = cid == CUSTOMER_SERVICE
+        clients[cid] = discord.Client(intents=intents, allowed_mentions=discord.AllowedMentions.none())
+    natara = clients[CUSTOMER_SERVICE]
+
+    async def hide_character(cid):
+        try:
+            await clients[cid].change_presence(status=discord.Status.invisible)
+        except (discord.DiscordException, OSError):
+            log.warning("Could not update %s's Discord presence.", config.names[cid])
+
+    async def send_status(destination):
+        try:
+            return await destination.send(natara_status(quota_error), allowed_mentions=discord.AllowedMentions.none())
+        except discord.HTTPException:
+            log.warning("Natara could not deliver the service status.")
+            return None
+
+    async def notify_closed(guild_id, channel_id, *, during_scene=False):
+        channel = natara.get_channel(channel_id)
+        if channel is None:
+            channel = next((found for client in clients.values()
+                            if (found := client.get_channel(channel_id)) is not None), None)
+        now = time.monotonic()
+        last_posted = last_notice.get(channel_id)
+        if (not accessible(natara, guild_id, channel, discord)
+                or last_posted is not None and now - last_posted < QUOTA_NOTICE_COOLDOWN):
+            return
+        last_notice[channel_id] = now
+        message = await send_status(natara.get_partial_messageable(channel_id, guild_id=guild_id))
+        if message is None:
+            last_notice.pop(channel_id, None)
+        elif during_scene:
+            service = services.get(guild_id)
+            scene = service.scenes.get(channel_id) if service else None
+            if scene is not None and scene.scene_log is not None:
+                scene.scene_log.reply(scene.turn_id, CUSTOMER_SERVICE, "Natara", natara_status(quota_error),
+                                      message_id=message.id, kind="appearance_closure_notice")
+
+    async def request_model(guild_id, channel_id, character_id, request):
+        nonlocal quota_error
+        try:
+            async with model_slots:
+                if quota_error is not None:
+                    raise ModelQuotaExhausted(quota_error)
+                scene = services[guild_id].scenes[channel_id]
+                on_request = (partial(scene.scene_log.model_request, scene.turn_id, character_id)
+                              if scene.scene_log is not None else None)
+                text, _ = await asyncio.to_thread(respond, request, config.llm_token, on_request=on_request)
+        except ModelQuotaExhausted as error:
+            if quota_error is None:
+                quota_error = error.code
+                log.warning("Character appearances closed because the API quota is unavailable (%s).", error.code)
+                for service in services.values():
+                    for playback in service.playback.values():
+                        playback.set()
+                await asyncio.gather(notify_closed(guild_id, channel_id, during_scene=True),
+                                     *(hide_character(cid) for cid in cast))
+            else:
+                await notify_closed(guild_id, channel_id, during_scene=True)
+            raise
+        if quota_error is not None:
+            await notify_closed(guild_id, channel_id, during_scene=True)
+            raise ModelQuotaExhausted(quota_error)
+        return text
+
+    def service_for(guild_id):
+        characters = {cid: config.names[cid] for cid in cast}
+
+        def make_gallery():
+            return FanArtRotation(fan_art, config.fan_art_cdn_base_url, config.fan_art_max_records,
+                                  config.fan_art_max_viewed_records)
+
+        def make_log(guild_id, channel_id):
+            return SceneLog(scene_log_dir, "production", "discord", guild_id=guild_id, channel_id=channel_id)
+
+        def can_send(channel, cid):
+            if cid not in clients or (quota_error is not None and cid != CUSTOMER_SERVICE):
+                return False
+            destination = clients[cid].get_channel(channel)
+            if destination is None:
+                destination = next((found for client in clients.values()
+                                    if (found := client.get_channel(channel)) is not None), None)
+            return accessible(clients[cid], guild_id, destination, discord)
+
+        def available(channel):
+            return tuple(cid for cid in characters if can_send(channel, cid))
+
+        def destination_for(channel, cid):
+            return clients[cid].get_partial_messageable(channel, guild_id=guild_id)
+
+        async def context(eligible, transcript):
+            selected = {}
+            facts = list(common_knowledge["facts"])
+            for cid in eligible:
+                personal = []
+                for card in identity_cards(cid):
+                    shared, saved = await asyncio.to_thread(memory.for_character, card)
+                    facts.extend(shared)
+                    personal.extend(saved)
+                selected[cid] = relevant_knowledge(cast[cid], transcript, remembered=personal,
+                                                   **config.knowledge_limits)
+            common = {**common_knowledge,
+                      "facts": tuple(dict.fromkeys(facts))}
+            return selected, common
+
+        async def reply_with_portraits(channel, cid, request, transcript, *, ensemble_cast=None):
+            recent = portraits.recent(transcript)
+            portraits.attach(request, recent)
+            draft = await request_model(guild_id, channel, cid, request)
+            choices = portraits.selected(draft)
+            if set(choices) <= set(recent):
+                return draft
+            if ensemble_cast is not None:
+                original = parse_ensemble(draft, cid, ensemble_cast)
+            portraits.attach(request, (*choices, *recent), draft=draft)
+            try:
+                revised = await request_model(guild_id, channel, cid, request)
+                if ensemble_cast is not None:
+                    revised_lines = parse_ensemble(revised, cid, ensemble_cast)
+                    if [speaker for speaker, _ in revised_lines] != [speaker for speaker, _ in original]:
+                        return draft
+                if portraits.selected(revised) == choices:
+                    return revised
+            except ModelQuotaExhausted:
+                raise
+            except (RuntimeError, ValueError) as error:
+                log.warning("Could not appraise an official portrait (%s).", type(error).__name__)
+            return draft
+
+        async def generate(channel, cid, premise, transcript, supporting, player_facts):
+            if not can_send(channel, cid):
+                raise RuntimeError("The speaker is no longer available in the scene.")
+            selected, common = await context((cid,), transcript)
+            request = payload(cid, selected[cid], {"premise": premise}, transcript, supporting,
+                              common_knowledge=common, player_facts=player_facts)
+            service.scenes[channel].fan_art.attach(request)
+
+            async def model_reply():
+                return await reply_with_portraits(channel, cid, request, transcript)
+
+            destination = destination_for(channel, cid)
+            return await character_reply(destination, discord.HTTPException, model_reply, supporting)
+
+        async def generate_ensemble(channel, addressed, eligible, premise, transcript, player_facts):
+            selected, common = await context(eligible, transcript)
+            request = ensemble_payload(selected, addressed, premise, transcript, common, player_facts=player_facts)
+            service.scenes[channel].fan_art.attach(request)
+            destination = destination_for(channel, addressed)
+            async with show_typing(destination, discord.HTTPException):
+                return await reply_with_portraits(channel, addressed, request, transcript, ensemble_cast=eligible)
+
+        def typing_batch(channel, lines, interrupted, elapsed):
+            return ensemble_typing(lambda cid: destination_for(channel, cid), discord.HTTPException,
+                                   lines, interrupted, elapsed)
+
+        async def send(channel, cid, text):
+            if not can_send(channel, cid):
+                if cid == CUSTOMER_SERVICE:
+                    return None
+                raise RuntimeError("The speaker is no longer available in the scene.")
+            destination = destination_for(channel, cid)
+            message = await send_scene_message(destination, discord, text, portraits.entries,
+                                               config.portrait_cdn_base_url, attack_video_urls=attack_video_urls,
+                                               **art_options)
+            return message.id
+
+        service = SceneService(guild_id, None, generate, send,
+                               cast=characters,
+                               available=available,
+                               generate_ensemble=generate_ensemble if reply_mode == "ensemble" else None,
+                               typing_batch=typing_batch, render_line=render_line, gallery_factory=make_gallery,
+                               log_factory=make_log if scene_log_dir is not None else None,
+                               max_hunter_bots=config.max_hunter_bots,
+                               max_prior_scene_segments=config.max_prior_scene_segments)
+        return service
+
+    ready = {cid: asyncio.Event() for cid in clients}
+    armed = asyncio.Event()
+
+    def ready_handler(cid):
+        async def on_ready():
+            if quota_error is not None and cid != CUSTOMER_SERVICE:
+                await hide_character(cid)
+            ready[cid].set()
+        return on_ready
+
+    async def on_message(message):
+        if not armed.is_set() or message.author.bot or message.webhook_id is not None:
+            return
+        if message.guild is None:
+            await send_status(message.channel)
+            return
+        guild_id = message.guild.id
+        mentioned = {user.id for user in message.mentions}
+        reference = message.reference
+        replied = getattr(getattr(reference, "resolved", None), "author", None)
+        if natara.user.id in mentioned or getattr(replied, "id", None) == natara.user.id:
+            if accessible(natara, guild_id, message.channel, discord):
+                await send_status(natara.get_partial_messageable(message.channel.id, guild_id=guild_id))
+            return
+        if not message.content.strip():
+            return
+        accounts = {client.user.id: cid for cid, client in clients.items()
+                    if cid != CUSTOMER_SERVICE and client.user and client.user.id in mentioned}
+        if quota_error is not None:
+            if accounts:
+                await notify_closed(guild_id, message.channel.id)
+            return
+        command = parse_remember(message.content)
+        if command:
+            target, scope, fact = command
+            cid = accounts.get(target)
+            if cid is None:
+                return
+            client = clients[cid]
+            if not accessible(client, guild_id, message.channel, discord):
+                return
+            try:
+                reply = await asyncio.to_thread(remember_reply, memory, config.administrators,
+                                                message.author.name, cid, scope, fact)
+            except sqlite3.Error:
+                log.exception("Could not save an administrator fact.")
+                reply = "The fact could not be saved."
+            destination = client.get_partial_messageable(message.channel.id, guild_id=guild_id)
+            await destination.send(reply, allowed_mentions=discord.AllowedMentions.none())
+            return
+        tagged, content = addressing(message.content, accounts, config.names)
+        service = services.get(guild_id)
+        if service is None:
+            if not tagged:
+                return
+            service = services[guild_id] = service_for(guild_id)
+        await service.handle(Incoming(message.id, guild_id, message.channel.id,
+                                      message.author.id, content, tagged=tagged,
+                                      reply_to=reference.message_id if reference else None,
+                                      persona_fact=known_users.get(message.author.name.casefold()),
+                                      display_name=player_name(message.author.display_name),
+                                      original_text=message.content, discord_user_id=message.author.id))
+
+    for cid, client in clients.items():
+        client.event(ready_handler(cid))
+    natara.event(on_message)
+
+    async def connect(cid, client):
+        token = config.tokens[cid]
+        try:
+            await client.login(token)
+            if cid == CUSTOMER_SERVICE:
+                flags = client.application.flags
+                if not (flags.gateway_message_content or flags.gateway_message_content_limited):
+                    raise RuntimeError("Enable Message Content Intent for Natara in the Discord Developer Portal.")
+            await client.connect()
+        except discord.LoginFailure:
+            raise RuntimeError(f"{config.names[cid]} could not sign in. Check its configured bot token.") from None
+        except discord.PrivilegedIntentsRequired:
+            raise RuntimeError(f"Discord rejected the Gateway intent for {config.names[cid]}. Check its Developer Portal settings.") from None
+
+    async def verify_ready():
+        await asyncio.wait_for(asyncio.gather(*(event.wait() for event in ready.values())), 60)
+        ids = {c.user.id for c in clients.values()}
+        if len(ids) != len(clients):
+            raise RuntimeError("The Discord tokens must identify separate bots.")
+        guilds = {guild.id for client in clients.values() for guild in client.guilds}
+        armed.set()
+        log.info("Connected %s bots across %s Discord guilds.", len(clients), len(guilds))
+        log.info("Scene reply mode: %s", reply_mode)
+        if scene_log_dir is not None:
+            log.info("Production scene transcripts are written to %s.", scene_log_dir / "production")
+        log.info("Sole Discord message listener: %s", config.names[CUSTOMER_SERVICE])
+
+    async def expire_scenes():
+        while True:
+            await asyncio.sleep(5)
+            for service in list(services.values()):
+                await service.expire_idle()
+
+    async def expire_scene_logs():
+        while True:
+            await asyncio.to_thread(delete_expired_scene_logs, scene_log_dir, config.scene_log_retention_days)
+            await asyncio.sleep(3600)
+
+    sweeper = asyncio.create_task(expire_scenes())
+    cleanup = asyncio.create_task(expire_scene_logs()) if scene_log_dir is not None else None
+    tasks = [asyncio.create_task(connect(cid, client)) for cid, client in clients.items()]
+    readiness = asyncio.create_task(verify_ready())
+    try:
+        first, _ = await asyncio.wait([*tasks, readiness], return_when=asyncio.FIRST_COMPLETED)
+        for task in first:
+            task.result()
+        if readiness not in first or any(task.done() for task in tasks):
+            raise RuntimeError("A Discord client stopped before the cast was fully connected.")
+        first, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for task in first:
+            task.result()
+        raise RuntimeError("A Discord client stopped.")
+    finally:
+        readiness.cancel()
+        sweeper.cancel()
+        if cleanup is not None:
+            cleanup.cancel()
+            await asyncio.gather(cleanup, return_exceptions=True)
+        await asyncio.gather(*(client.close() for client in clients.values()), return_exceptions=True)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, readiness, sweeper, return_exceptions=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true", help="Validate credentials are configured without network requests.")
+    parser.add_argument("--config", type=Path, help="Private JSON configuration file.")
+    parser.add_argument("--private-knowledge", type=Path, default=ROOT / "common-knowledge.json",
+                        help="Optional private common knowledge JSON file.")
+    parser.add_argument("--reply-mode", choices=("ensemble", "sequential"), default="ensemble")
+    parser.add_argument("--scene-log-dir", type=Path, default=ROOT / "scene-logs")
+    parser.add_argument("--memory-db", type=Path, default=ROOT / "remembered-facts.sqlite3",
+                        help="SQLite file for administrator-saved facts.")
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
+    try:
+        default = ROOT / "discord-config.json"
+        config = read_config(args.config or default) if args.config or default.is_file() else legacy_config(read_environment())
+        cast = load_actors(config)
+        common_knowledge, known_users = load_common_knowledge(
+            ROOT / "common-knowledge.shared.json", args.private_knowledge,
+        )
+        alternates = load_portrait_alternates(CATALOG_ROOT / "official-portrait-alternates.json",
+                                             common_knowledge["hunters"])
+        attack_videos = load_attack_videos(CATALOG_ROOT / "attack-videos.json", common_knowledge["hunters"])
+        fan_art = (load_fan_art(CATALOG_ROOT / "fan-art.json")
+                   if config.fan_art_cdn_base_url and config.fan_art_max_records else [])
+        if args.check:
+            print(f"Validated {len(cast)} character profiles, "
+                  f"{len(common_knowledge['hunters'])} shared hunters, {len(alternates)} alternate portraits, "
+                  f"{len(fan_art)} fan art images, {len(attack_videos)} attack videos, "
+                  "and the private configuration.")
+            return
+        import discord
+        args.scene_log_dir.mkdir(parents=True, exist_ok=True)
+        args.memory_db.parent.mkdir(parents=True, exist_ok=True)
+        asyncio.run(run(discord, config, cast, common_knowledge, known_users, fan_art, args.reply_mode,
+                        scene_log_dir=args.scene_log_dir, portrait_alternates=alternates,
+                        attack_videos=attack_videos, memory_db=args.memory_db))
+    except KeyboardInterrupt:
+        return
+    except (ValueError, RuntimeError, ImportError, OSError) as error:
+        parser.exit(1, f"{error}\n")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,480 @@
+{
+  "C001": {
+    "species": "Sapien",
+    "gender": "M"
+  },
+  "C002": {
+    "species": "Sapien",
+    "affiliation": "Identifies as a Werewolf",
+    "upbringing": "Raised by Werewolves",
+    "evidence": [
+      "d17dd123/1/9"
+    ],
+    "gender": "M"
+  },
+  "C003": {
+    "species": "Polar Bear",
+    "evidence": [
+      "d17dbf9a/1/4"
+    ],
+    "gender": "F"
+  },
+  "C004": {
+    "species": "Sapien",
+    "gender": "F"
+  },
+  "C005": {
+    "species": "Sapien",
+    "gender": "M"
+  },
+  "C006": {
+    "species": "Sapien",
+    "gender": "M"
+  },
+  "C007": {
+    "species": "Polar Bear",
+    "evidence": [
+      "d17da49b/1/8"
+    ],
+    "gender": "F"
+  },
+  "C008": {
+    "species": "Werewolf",
+    "gender": "F"
+  },
+  "C009": {
+    "species": "Sapien",
+    "evidence": [
+      "72141f07/1/13"
+    ],
+    "gender": "M"
+  },
+  "C010": {
+    "species": "Sapien",
+    "gender": "M"
+  },
+  "C011": {
+    "species": "Sapien",
+    "gender": "F"
+  },
+  "C012": {
+    "species": "Werewolf",
+    "gender": "M"
+  },
+  "C013": {
+    "species": "Coffee Rabbit",
+    "evidence": [
+      "29375a5c/1/14"
+    ],
+    "gender": "F"
+  },
+  "C014": {
+    "species": "Sapien",
+    "gender": "M"
+  },
+  "C015": {
+    "species": "Werewolf",
+    "gender": "F"
+  },
+  "C016": {
+    "species": "Coffee Rabbit",
+    "gender": "M"
+  },
+  "C017": {
+    "species": "Werewolf",
+    "gender": "F"
+  },
+  "C018": {
+    "species": "Sapien",
+    "evidence": [
+      "d17dbadd/1/21"
+    ],
+    "gender": "M"
+  },
+  "C019": {
+    "species": "Werewolf",
+    "evidence": [
+      "7211c91d/1/8"
+    ],
+    "gender": "M"
+  },
+  "C020": {
+    "species": "Sapien",
+    "gender": "F"
+  },
+  "C021": {
+    "species": "Sapien",
+    "gender": "F"
+  },
+  "C022": {
+    "species": "Sapien",
+    "gender": "F"
+  },
+  "C023": {
+    "species": "Coffee Rabbit",
+    "evidence": [
+      "72127da1/1/25"
+    ],
+    "gender": "M"
+  },
+  "C024": {
+    "species": "Werewolf",
+    "gender": "F"
+  },
+  "C025": {
+    "species": "Sapien",
+    "gender": "F"
+  },
+  "C026": {
+    "species": "Sapien",
+    "gender": "F"
+  },
+  "C027": {
+    "species": "Polar Bear",
+    "gender": "F"
+  },
+  "C028": {
+    "species": "Werewolf",
+    "gender": "F"
+  },
+  "C029": {
+    "species": "Werewolf",
+    "gender": "M"
+  },
+  "C030": {
+    "species": "Werewolf",
+    "gender": "F"
+  },
+  "C031": {
+    "species": "Coffee Rabbit",
+    "evidence": [
+      "d17e79c3/1/12"
+    ],
+    "gender": "F"
+  },
+  "C032": {
+    "species": "Sapien",
+    "gender": "M"
+  },
+  "C033": {
+    "species": "Werewolf",
+    "evidence": [
+      "721353f7/1/4"
+    ],
+    "gender": "F"
+  },
+  "C034": {
+    "species": "Werewolf",
+    "gender": "F"
+  },
+  "C035": {
+    "species": "Sapien",
+    "gender": "F"
+  },
+  "C036": {
+    "species": "Bear",
+    "gender": "F"
+  },
+  "C037": {
+    "species": "Werewolf",
+    "evidence": [
+      "d17dd6c5/1/2"
+    ],
+    "gender": "F"
+  },
+  "C038": {
+    "species": "Sapien",
+    "gender": "F"
+  },
+  "C039": {
+    "species": "Sapien",
+    "gender": "F"
+  },
+  "C040": {
+    "species": "Werewolf",
+    "upbringing": "Raised by a wolf mother",
+    "evidence": [
+      "72141965/1/8",
+      "72141965/1/24"
+    ],
+    "gender": "F"
+  },
+  "C041": {
+    "species": "Sapien",
+    "evidence": [
+      "72141f07/1/13"
+    ],
+    "gender": "M"
+  },
+  "C042": {
+    "species": "Sapien",
+    "gender": "M"
+  },
+  "C043": {
+    "species": "Werewolf",
+    "gender": "F"
+  },
+  "C044": {
+    "species": "Coffee Rabbit",
+    "gender": "F"
+  },
+  "C045": {
+    "species": "Coffee Rabbit",
+    "gender": "F"
+  },
+  "C046": {
+    "species": "Polar Bear",
+    "evidence": [
+      "d17dd0f8/1/8"
+    ],
+    "gender": "M"
+  },
+  "C047": {
+    "species": "Coffee Rabbit",
+    "evidence": [
+      "d17e9ccb/1/54"
+    ],
+    "gender": "F"
+  },
+  "C048": {
+    "species": "Sapien",
+    "gender": "M"
+  },
+  "C049": {
+    "species": "Sapien",
+    "gender": "M"
+  },
+  "C050": {
+    "species": "Sapien",
+    "gender": "F"
+  },
+  "C051": {
+    "species": "Rooster",
+    "gender": "M"
+  },
+  "C052": {
+    "species": "Werewolf",
+    "upbringing": "Raised by a Sapien master",
+    "evidence": [
+      "d17dd123/1/12"
+    ],
+    "gender": "M"
+  },
+  "C053": {
+    "species": "Polar Bear",
+    "gender": "M"
+  },
+  "C054": {
+    "species": "Sapien",
+    "evidence": [
+      "d17dd6c2/1/10"
+    ],
+    "gender": "M"
+  },
+  "C055": {
+    "species": "Polar Bear",
+    "upbringing": "Raised by Coffee Rabbits",
+    "evidence": [
+      "72150bef/1/11",
+      "72150bef/1/16"
+    ],
+    "gender": "M"
+  },
+  "C056": {
+    "species": "Sapien",
+    "gender": "F"
+  },
+  "C057": {
+    "species": "Werewolf",
+    "gender": "M"
+  },
+  "C058": {
+    "species": "Polar Bear",
+    "gender": "F"
+  },
+  "C059": {
+    "species": "Sapien",
+    "gender": "M"
+  },
+  "C060": {
+    "species": "Coffee Rabbit",
+    "gender": "F"
+  },
+  "C061": {
+    "species": "Polar Bear",
+    "evidence": [
+      "7215cbb9/1/14"
+    ],
+    "gender": "F"
+  },
+  "C062": {
+    "species": "Sapien",
+    "gender": "M"
+  },
+  "C063": {
+    "species": "Sapien",
+    "gender": "F"
+  },
+  "C064": {
+    "species": "Sapien",
+    "gender": "M"
+  },
+  "C065": {
+    "species": "Werewolf",
+    "gender": "F"
+  },
+  "C066": {
+    "species": "Sapien",
+    "gender": "F"
+  },
+  "C067": {
+    "species": "Werewolf",
+    "gender": "F"
+  },
+  "C068": {
+    "species": "Sapien",
+    "gender": "F"
+  },
+  "C069": {
+    "species": "Werewolf",
+    "gender": "F"
+  },
+  "C070": {
+    "species": "Coffee Rabbit",
+    "gender": "F"
+  },
+  "C071": {
+    "species": "Polar Bear",
+    "evidence": [
+      "7216a20d/1/12"
+    ],
+    "gender": "F"
+  },
+  "C072": {
+    "species": "Werewolf",
+    "gender": "F"
+  },
+  "C073": {
+    "species": "Sapien",
+    "gender": "F"
+  },
+  "C074": {
+    "species": "Polar Bear",
+    "evidence": [
+      "d17e961b/1/38"
+    ],
+    "gender": "M"
+  },
+  "C075": {
+    "species": "Polar Bear",
+    "evidence": [
+      "d17e961b/1/38"
+    ],
+    "gender": "F"
+  },
+  "C076": {
+    "species": "Sapien",
+    "gender": "F"
+  },
+  "C077": {
+    "species": "Polar Bear",
+    "gender": "M"
+  },
+  "C078": {
+    "species": "Werewolf",
+    "gender": "F"
+  },
+  "C079": {
+    "species": "Werewolf",
+    "tribe": "Red Mane clan",
+    "evidence": [
+      "d17e9be7/1/54",
+      "7216cf31/1/19"
+    ],
+    "gender": "F"
+  },
+  "C080": {
+    "species": "Sapien",
+    "gender": "M"
+  },
+  "C081": {
+    "species": "Coffee Rabbit",
+    "evidence": [
+      "d17e9ccb/1/54",
+      "d17e9ccb/1/55"
+    ],
+    "gender": "F"
+  },
+  "C082": {
+    "species": "Sapien",
+    "gender": "F"
+  },
+  "C083": {
+    "tribe": "White Forest tribe",
+    "evidence": [
+      "721783ad/1/43"
+    ],
+    "species": "Werewolf",
+    "gender": "F"
+  },
+  "C084": {
+    "species": "Mouse",
+    "gender": "M"
+  },
+  "C085": {
+    "species": "Coffee Rabbit",
+    "gender": "F"
+  },
+  "C086": {
+    "species": "Sapien",
+    "gender": "F"
+  },
+  "C087": {
+    "species": "Werewolf",
+    "gender": "F"
+  },
+  "C088": {
+    "species": "Polar Bear",
+    "gender": "M"
+  },
+  "C089": {
+    "species": "Coffee Rabbit",
+    "gender": "F"
+  },
+  "C090": {
+    "species": "Coffee Rabbit",
+    "gender": "F"
+  },
+  "C091": {
+    "species": "Polar Bear",
+    "gender": "F"
+  },
+  "C092": {
+    "species": "Sapien",
+    "gender": "F"
+  },
+  "C093": {
+    "species": "Polar Bear",
+    "gender": "F"
+  },
+  "C094": {
+    "species": "Polar Bear",
+    "gender": "M"
+  },
+  "C095": {
+    "species": "Werewolf",
+    "gender": "F"
+  },
+  "C096": {
+    "species": "Werewolf",
+    "gender": "F"
+  },
+  "C097": {
+    "species": "Coffee Rabbit",
+    "gender": "F"
+  },
+  "C098": {
+    "species": "Sapien",
+    "gender": "F"
+  }
+}

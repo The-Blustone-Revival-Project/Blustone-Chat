@@ -1,0 +1,20 @@
+FROM python:3.13-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    BLUSTONE_CONTENT_DIR=/content
+
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt \
+    && groupadd --gid 10001 blustone \
+    && useradd --uid 10001 --gid 10001 --no-create-home blustone \
+    && install -d -o blustone -g blustone -m 0700 /state \
+    && mkdir -p /config /app/profile-build/characters
+
+COPY attack_videos.py content_paths.py discord_config.py discord_service.py ensemble.py fan_art.py hunter_variants.py model_client.py model_prompt.py portraits.py remembered_facts.py scene_logging.py scene_service.py ./
+COPY characters.json common-knowledge.shared.json ./
+
+USER 10001:10001
+STOPSIGNAL SIGINT
+ENTRYPOINT ["python", "discord_service.py", "--config", "/config/discord-config.json", "--private-knowledge", "/config/common-knowledge.json", "--scene-log-dir", "/state/scene-logs", "--memory-db", "/state/remembered-facts.sqlite3"]

@@ -1,0 +1,3131 @@
+{
+  "source_root": "source-material/dialogue",
+  "characters": [
+    {
+      "id": "C001",
+      "source_id": "char-001",
+      "name": "Lantern",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-001-Lantern/EN.voice.json",
+          "dialogue_records": "characters/char-001-Lantern/EN.jsonl",
+          "speech_examples": "characters/char-001-Lantern/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-001-Lantern/JA.voice.json",
+          "dialogue_records": "characters/char-001-Lantern/JA.jsonl",
+          "speech_examples": "characters/char-001-Lantern/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-001-Lantern/KO.voice.json",
+          "dialogue_records": "characters/char-001-Lantern/KO.jsonl",
+          "speech_examples": "characters/char-001-Lantern/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-001-Lantern/SC.voice.json",
+          "dialogue_records": "characters/char-001-Lantern/SC.jsonl",
+          "speech_examples": "characters/char-001-Lantern/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-001-Lantern/TC.voice.json",
+          "dialogue_records": "characters/char-001-Lantern/TC.jsonl",
+          "speech_examples": "characters/char-001-Lantern/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C002",
+      "source_id": "char-002",
+      "name": "Mowgli",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-002-Mowgli/EN.voice.json",
+          "dialogue_records": "characters/char-002-Mowgli/EN.jsonl",
+          "speech_examples": "characters/char-002-Mowgli/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-002-Mowgli/JA.voice.json",
+          "dialogue_records": "characters/char-002-Mowgli/JA.jsonl",
+          "speech_examples": "characters/char-002-Mowgli/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-002-Mowgli/KO.voice.json",
+          "dialogue_records": "characters/char-002-Mowgli/KO.jsonl",
+          "speech_examples": "characters/char-002-Mowgli/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-002-Mowgli/SC.voice.json",
+          "dialogue_records": "characters/char-002-Mowgli/SC.jsonl",
+          "speech_examples": "characters/char-002-Mowgli/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-002-Mowgli/TC.voice.json",
+          "dialogue_records": "characters/char-002-Mowgli/TC.jsonl",
+          "speech_examples": "characters/char-002-Mowgli/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C003",
+      "source_id": "char-003",
+      "name": "Nene",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-003-Nene/EN.voice.json",
+          "dialogue_records": "characters/char-003-Nene/EN.jsonl",
+          "speech_examples": "characters/char-003-Nene/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-003-Nene/JA.voice.json",
+          "dialogue_records": "characters/char-003-Nene/JA.jsonl",
+          "speech_examples": "characters/char-003-Nene/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-003-Nene/KO.voice.json",
+          "dialogue_records": "characters/char-003-Nene/KO.jsonl",
+          "speech_examples": "characters/char-003-Nene/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-003-Nene/SC.voice.json",
+          "dialogue_records": "characters/char-003-Nene/SC.jsonl",
+          "speech_examples": "characters/char-003-Nene/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-003-Nene/TC.voice.json",
+          "dialogue_records": "characters/char-003-Nene/TC.jsonl",
+          "speech_examples": "characters/char-003-Nene/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C004",
+      "source_id": "char-004",
+      "name": "Tyltyl",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-004-Tyltyl/EN.voice.json",
+          "dialogue_records": "characters/char-004-Tyltyl/EN.jsonl",
+          "speech_examples": "characters/char-004-Tyltyl/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-004-Tyltyl/JA.voice.json",
+          "dialogue_records": "characters/char-004-Tyltyl/JA.jsonl",
+          "speech_examples": "characters/char-004-Tyltyl/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-004-Tyltyl/KO.voice.json",
+          "dialogue_records": "characters/char-004-Tyltyl/KO.jsonl",
+          "speech_examples": "characters/char-004-Tyltyl/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-004-Tyltyl/SC.voice.json",
+          "dialogue_records": "characters/char-004-Tyltyl/SC.jsonl",
+          "speech_examples": "characters/char-004-Tyltyl/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-004-Tyltyl/TC.voice.json",
+          "dialogue_records": "characters/char-004-Tyltyl/TC.jsonl",
+          "speech_examples": "characters/char-004-Tyltyl/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C005",
+      "source_id": "char-005",
+      "name": "Gerard",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-005-Gerard/EN.voice.json",
+          "dialogue_records": "characters/char-005-Gerard/EN.jsonl",
+          "speech_examples": "characters/char-005-Gerard/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-005-Gerard/JA.voice.json",
+          "dialogue_records": "characters/char-005-Gerard/JA.jsonl",
+          "speech_examples": "characters/char-005-Gerard/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-005-Gerard/KO.voice.json",
+          "dialogue_records": "characters/char-005-Gerard/KO.jsonl",
+          "speech_examples": "characters/char-005-Gerard/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-005-Gerard/SC.voice.json",
+          "dialogue_records": "characters/char-005-Gerard/SC.jsonl",
+          "speech_examples": "characters/char-005-Gerard/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-005-Gerard/TC.voice.json",
+          "dialogue_records": "characters/char-005-Gerard/TC.jsonl",
+          "speech_examples": "characters/char-005-Gerard/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C006",
+      "source_id": "char-006",
+      "name": "Sylvester Schwarzenegger",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-006-Sylvester-Schwarzenegger/EN.voice.json",
+          "dialogue_records": "characters/char-006-Sylvester-Schwarzenegger/EN.jsonl",
+          "speech_examples": "characters/char-006-Sylvester-Schwarzenegger/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-006-Sylvester-Schwarzenegger/JA.voice.json",
+          "dialogue_records": "characters/char-006-Sylvester-Schwarzenegger/JA.jsonl",
+          "speech_examples": "characters/char-006-Sylvester-Schwarzenegger/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-006-Sylvester-Schwarzenegger/KO.voice.json",
+          "dialogue_records": "characters/char-006-Sylvester-Schwarzenegger/KO.jsonl",
+          "speech_examples": "characters/char-006-Sylvester-Schwarzenegger/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-006-Sylvester-Schwarzenegger/SC.voice.json",
+          "dialogue_records": "characters/char-006-Sylvester-Schwarzenegger/SC.jsonl",
+          "speech_examples": "characters/char-006-Sylvester-Schwarzenegger/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-006-Sylvester-Schwarzenegger/TC.voice.json",
+          "dialogue_records": "characters/char-006-Sylvester-Schwarzenegger/TC.jsonl",
+          "speech_examples": "characters/char-006-Sylvester-Schwarzenegger/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C007",
+      "source_id": "char-007",
+      "name": "Metis",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-007-Metis/EN.voice.json",
+          "dialogue_records": "characters/char-007-Metis/EN.jsonl",
+          "speech_examples": "characters/char-007-Metis/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-007-Metis/JA.voice.json",
+          "dialogue_records": "characters/char-007-Metis/JA.jsonl",
+          "speech_examples": "characters/char-007-Metis/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-007-Metis/KO.voice.json",
+          "dialogue_records": "characters/char-007-Metis/KO.jsonl",
+          "speech_examples": "characters/char-007-Metis/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-007-Metis/SC.voice.json",
+          "dialogue_records": "characters/char-007-Metis/SC.jsonl",
+          "speech_examples": "characters/char-007-Metis/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-007-Metis/TC.voice.json",
+          "dialogue_records": "characters/char-007-Metis/TC.jsonl",
+          "speech_examples": "characters/char-007-Metis/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C008",
+      "source_id": "char-008",
+      "name": "Akasha",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-008-Akasha/EN.voice.json",
+          "dialogue_records": "characters/char-008-Akasha/EN.jsonl",
+          "speech_examples": "characters/char-008-Akasha/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-008-Akasha/JA.voice.json",
+          "dialogue_records": "characters/char-008-Akasha/JA.jsonl",
+          "speech_examples": "characters/char-008-Akasha/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-008-Akasha/KO.voice.json",
+          "dialogue_records": "characters/char-008-Akasha/KO.jsonl",
+          "speech_examples": "characters/char-008-Akasha/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-008-Akasha/SC.voice.json",
+          "dialogue_records": "characters/char-008-Akasha/SC.jsonl",
+          "speech_examples": "characters/char-008-Akasha/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-008-Akasha/TC.voice.json",
+          "dialogue_records": "characters/char-008-Akasha/TC.jsonl",
+          "speech_examples": "characters/char-008-Akasha/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C009",
+      "source_id": "char-009",
+      "name": "Captain",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-009-Captain/EN.voice.json",
+          "dialogue_records": "characters/char-009-Captain/EN.jsonl",
+          "speech_examples": "characters/char-009-Captain/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-009-Captain/JA.voice.json",
+          "dialogue_records": "characters/char-009-Captain/JA.jsonl",
+          "speech_examples": "characters/char-009-Captain/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-009-Captain/KO.voice.json",
+          "dialogue_records": "characters/char-009-Captain/KO.jsonl",
+          "speech_examples": "characters/char-009-Captain/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-009-Captain/SC.voice.json",
+          "dialogue_records": "characters/char-009-Captain/SC.jsonl",
+          "speech_examples": "characters/char-009-Captain/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-009-Captain/TC.voice.json",
+          "dialogue_records": "characters/char-009-Captain/TC.jsonl",
+          "speech_examples": "characters/char-009-Captain/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C010",
+      "source_id": "char-010",
+      "name": "Vincent",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-010-Vincent/EN.voice.json",
+          "dialogue_records": "characters/char-010-Vincent/EN.jsonl",
+          "speech_examples": "characters/char-010-Vincent/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-010-Vincent/JA.voice.json",
+          "dialogue_records": "characters/char-010-Vincent/JA.jsonl",
+          "speech_examples": "characters/char-010-Vincent/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-010-Vincent/KO.voice.json",
+          "dialogue_records": "characters/char-010-Vincent/KO.jsonl",
+          "speech_examples": "characters/char-010-Vincent/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-010-Vincent/SC.voice.json",
+          "dialogue_records": "characters/char-010-Vincent/SC.jsonl",
+          "speech_examples": "characters/char-010-Vincent/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-010-Vincent/TC.voice.json",
+          "dialogue_records": "characters/char-010-Vincent/TC.jsonl",
+          "speech_examples": "characters/char-010-Vincent/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C011",
+      "source_id": "char-011",
+      "name": "Hecate",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-011-Hecate/EN.voice.json",
+          "dialogue_records": "characters/char-011-Hecate/EN.jsonl",
+          "speech_examples": "characters/char-011-Hecate/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-011-Hecate/JA.voice.json",
+          "dialogue_records": "characters/char-011-Hecate/JA.jsonl",
+          "speech_examples": "characters/char-011-Hecate/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-011-Hecate/KO.voice.json",
+          "dialogue_records": "characters/char-011-Hecate/KO.jsonl",
+          "speech_examples": "characters/char-011-Hecate/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-011-Hecate/SC.voice.json",
+          "dialogue_records": "characters/char-011-Hecate/SC.jsonl",
+          "speech_examples": "characters/char-011-Hecate/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-011-Hecate/TC.voice.json",
+          "dialogue_records": "characters/char-011-Hecate/TC.jsonl",
+          "speech_examples": "characters/char-011-Hecate/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C012",
+      "source_id": "char-012",
+      "name": "Karl Steiner",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-012-Karl-Steiner/EN.voice.json",
+          "dialogue_records": "characters/char-012-Karl-Steiner/EN.jsonl",
+          "speech_examples": "characters/char-012-Karl-Steiner/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-012-Karl-Steiner/JA.voice.json",
+          "dialogue_records": "characters/char-012-Karl-Steiner/JA.jsonl",
+          "speech_examples": "characters/char-012-Karl-Steiner/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-012-Karl-Steiner/KO.voice.json",
+          "dialogue_records": "characters/char-012-Karl-Steiner/KO.jsonl",
+          "speech_examples": "characters/char-012-Karl-Steiner/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-012-Karl-Steiner/SC.voice.json",
+          "dialogue_records": "characters/char-012-Karl-Steiner/SC.jsonl",
+          "speech_examples": "characters/char-012-Karl-Steiner/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-012-Karl-Steiner/TC.voice.json",
+          "dialogue_records": "characters/char-012-Karl-Steiner/TC.jsonl",
+          "speech_examples": "characters/char-012-Karl-Steiner/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C013",
+      "source_id": "char-013",
+      "name": "Denali",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-013-Denali/EN.voice.json",
+          "dialogue_records": "characters/char-013-Denali/EN.jsonl",
+          "speech_examples": "characters/char-013-Denali/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-013-Denali/JA.voice.json",
+          "dialogue_records": "characters/char-013-Denali/JA.jsonl",
+          "speech_examples": "characters/char-013-Denali/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-013-Denali/KO.voice.json",
+          "dialogue_records": "characters/char-013-Denali/KO.jsonl",
+          "speech_examples": "characters/char-013-Denali/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-013-Denali/SC.voice.json",
+          "dialogue_records": "characters/char-013-Denali/SC.jsonl",
+          "speech_examples": "characters/char-013-Denali/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-013-Denali/TC.voice.json",
+          "dialogue_records": "characters/char-013-Denali/TC.jsonl",
+          "speech_examples": "characters/char-013-Denali/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C014",
+      "source_id": "char-014",
+      "name": "Locke",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-014-Locke/EN.voice.json",
+          "dialogue_records": "characters/char-014-Locke/EN.jsonl",
+          "speech_examples": "characters/char-014-Locke/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-014-Locke/JA.voice.json",
+          "dialogue_records": "characters/char-014-Locke/JA.jsonl",
+          "speech_examples": "characters/char-014-Locke/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-014-Locke/KO.voice.json",
+          "dialogue_records": "characters/char-014-Locke/KO.jsonl",
+          "speech_examples": "characters/char-014-Locke/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-014-Locke/SC.voice.json",
+          "dialogue_records": "characters/char-014-Locke/SC.jsonl",
+          "speech_examples": "characters/char-014-Locke/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-014-Locke/TC.voice.json",
+          "dialogue_records": "characters/char-014-Locke/TC.jsonl",
+          "speech_examples": "characters/char-014-Locke/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C015",
+      "source_id": "char-015",
+      "name": "Levi",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-015-Levi/EN.voice.json",
+          "dialogue_records": "characters/char-015-Levi/EN.jsonl",
+          "speech_examples": "characters/char-015-Levi/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-015-Levi/JA.voice.json",
+          "dialogue_records": "characters/char-015-Levi/JA.jsonl",
+          "speech_examples": "characters/char-015-Levi/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-015-Levi/KO.voice.json",
+          "dialogue_records": "characters/char-015-Levi/KO.jsonl",
+          "speech_examples": "characters/char-015-Levi/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-015-Levi/SC.voice.json",
+          "dialogue_records": "characters/char-015-Levi/SC.jsonl",
+          "speech_examples": "characters/char-015-Levi/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-015-Levi/TC.voice.json",
+          "dialogue_records": "characters/char-015-Levi/TC.jsonl",
+          "speech_examples": "characters/char-015-Levi/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C016",
+      "source_id": "char-016",
+      "name": "Bruce Bang",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-016-Bruce-Bang/EN.voice.json",
+          "dialogue_records": "characters/char-016-Bruce-Bang/EN.jsonl",
+          "speech_examples": "characters/char-016-Bruce-Bang/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-016-Bruce-Bang/JA.voice.json",
+          "dialogue_records": "characters/char-016-Bruce-Bang/JA.jsonl",
+          "speech_examples": "characters/char-016-Bruce-Bang/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-016-Bruce-Bang/KO.voice.json",
+          "dialogue_records": "characters/char-016-Bruce-Bang/KO.jsonl",
+          "speech_examples": "characters/char-016-Bruce-Bang/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-016-Bruce-Bang/SC.voice.json",
+          "dialogue_records": "characters/char-016-Bruce-Bang/SC.jsonl",
+          "speech_examples": "characters/char-016-Bruce-Bang/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-016-Bruce-Bang/TC.voice.json",
+          "dialogue_records": "characters/char-016-Bruce-Bang/TC.jsonl",
+          "speech_examples": "characters/char-016-Bruce-Bang/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C017",
+      "source_id": "char-017",
+      "name": "Lapis",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-017-Lapis/EN.voice.json",
+          "dialogue_records": "characters/char-017-Lapis/EN.jsonl",
+          "speech_examples": "characters/char-017-Lapis/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-017-Lapis/JA.voice.json",
+          "dialogue_records": "characters/char-017-Lapis/JA.jsonl",
+          "speech_examples": "characters/char-017-Lapis/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-017-Lapis/KO.voice.json",
+          "dialogue_records": "characters/char-017-Lapis/KO.jsonl",
+          "speech_examples": "characters/char-017-Lapis/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-017-Lapis/SC.voice.json",
+          "dialogue_records": "characters/char-017-Lapis/SC.jsonl",
+          "speech_examples": "characters/char-017-Lapis/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-017-Lapis/TC.voice.json",
+          "dialogue_records": "characters/char-017-Lapis/TC.jsonl",
+          "speech_examples": "characters/char-017-Lapis/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C018",
+      "source_id": "char-018",
+      "name": "Robin",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-018-Robin/EN.voice.json",
+          "dialogue_records": "characters/char-018-Robin/EN.jsonl",
+          "speech_examples": "characters/char-018-Robin/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-018-Robin/JA.voice.json",
+          "dialogue_records": "characters/char-018-Robin/JA.jsonl",
+          "speech_examples": "characters/char-018-Robin/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-018-Robin/KO.voice.json",
+          "dialogue_records": "characters/char-018-Robin/KO.jsonl",
+          "speech_examples": "characters/char-018-Robin/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-018-Robin/SC.voice.json",
+          "dialogue_records": "characters/char-018-Robin/SC.jsonl",
+          "speech_examples": "characters/char-018-Robin/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-018-Robin/TC.voice.json",
+          "dialogue_records": "characters/char-018-Robin/TC.jsonl",
+          "speech_examples": "characters/char-018-Robin/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C019",
+      "source_id": "char-019",
+      "name": "Balian",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-019-Balian/EN.voice.json",
+          "dialogue_records": "characters/char-019-Balian/EN.jsonl",
+          "speech_examples": "characters/char-019-Balian/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-019-Balian/JA.voice.json",
+          "dialogue_records": "characters/char-019-Balian/JA.jsonl",
+          "speech_examples": "characters/char-019-Balian/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-019-Balian/KO.voice.json",
+          "dialogue_records": "characters/char-019-Balian/KO.jsonl",
+          "speech_examples": "characters/char-019-Balian/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-019-Balian/SC.voice.json",
+          "dialogue_records": "characters/char-019-Balian/SC.jsonl",
+          "speech_examples": "characters/char-019-Balian/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-019-Balian/TC.voice.json",
+          "dialogue_records": "characters/char-019-Balian/TC.jsonl",
+          "speech_examples": "characters/char-019-Balian/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C020",
+      "source_id": "char-020",
+      "name": "Sienna",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-020-Sienna/EN.voice.json",
+          "dialogue_records": "characters/char-020-Sienna/EN.jsonl",
+          "speech_examples": "characters/char-020-Sienna/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-020-Sienna/JA.voice.json",
+          "dialogue_records": "characters/char-020-Sienna/JA.jsonl",
+          "speech_examples": "characters/char-020-Sienna/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-020-Sienna/KO.voice.json",
+          "dialogue_records": "characters/char-020-Sienna/KO.jsonl",
+          "speech_examples": "characters/char-020-Sienna/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-020-Sienna/SC.voice.json",
+          "dialogue_records": "characters/char-020-Sienna/SC.jsonl",
+          "speech_examples": "characters/char-020-Sienna/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-020-Sienna/TC.voice.json",
+          "dialogue_records": "characters/char-020-Sienna/TC.jsonl",
+          "speech_examples": "characters/char-020-Sienna/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C021",
+      "source_id": "char-021",
+      "name": "Rebecca",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-021-Rebecca/EN.voice.json",
+          "dialogue_records": "characters/char-021-Rebecca/EN.jsonl",
+          "speech_examples": "characters/char-021-Rebecca/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-021-Rebecca/JA.voice.json",
+          "dialogue_records": "characters/char-021-Rebecca/JA.jsonl",
+          "speech_examples": "characters/char-021-Rebecca/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-021-Rebecca/KO.voice.json",
+          "dialogue_records": "characters/char-021-Rebecca/KO.jsonl",
+          "speech_examples": "characters/char-021-Rebecca/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-021-Rebecca/SC.voice.json",
+          "dialogue_records": "characters/char-021-Rebecca/SC.jsonl",
+          "speech_examples": "characters/char-021-Rebecca/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-021-Rebecca/TC.voice.json",
+          "dialogue_records": "characters/char-021-Rebecca/TC.jsonl",
+          "speech_examples": "characters/char-021-Rebecca/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C022",
+      "source_id": "char-022",
+      "name": "Sunny",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-022-Sunny/EN.voice.json",
+          "dialogue_records": "characters/char-022-Sunny/EN.jsonl"
+        },
+        "JA": {
+          "voice_profile": "characters/char-022-Sunny/JA.voice.json",
+          "dialogue_records": "characters/char-022-Sunny/JA.jsonl"
+        },
+        "KO": {
+          "voice_profile": "characters/char-022-Sunny/KO.voice.json",
+          "dialogue_records": "characters/char-022-Sunny/KO.jsonl"
+        },
+        "SC": {
+          "voice_profile": "characters/char-022-Sunny/SC.voice.json",
+          "dialogue_records": "characters/char-022-Sunny/SC.jsonl"
+        },
+        "TC": {
+          "voice_profile": "characters/char-022-Sunny/TC.voice.json",
+          "dialogue_records": "characters/char-022-Sunny/TC.jsonl"
+        }
+      }
+    },
+    {
+      "id": "C023",
+      "source_id": "char-023",
+      "name": "Hermes",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-023-Hermes/EN.voice.json",
+          "dialogue_records": "characters/char-023-Hermes/EN.jsonl",
+          "speech_examples": "characters/char-023-Hermes/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-023-Hermes/JA.voice.json",
+          "dialogue_records": "characters/char-023-Hermes/JA.jsonl",
+          "speech_examples": "characters/char-023-Hermes/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-023-Hermes/KO.voice.json",
+          "dialogue_records": "characters/char-023-Hermes/KO.jsonl",
+          "speech_examples": "characters/char-023-Hermes/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-023-Hermes/SC.voice.json",
+          "dialogue_records": "characters/char-023-Hermes/SC.jsonl",
+          "speech_examples": "characters/char-023-Hermes/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-023-Hermes/TC.voice.json",
+          "dialogue_records": "characters/char-023-Hermes/TC.jsonl",
+          "speech_examples": "characters/char-023-Hermes/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C024",
+      "source_id": "char-024",
+      "name": "Riko",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-024-Riko/EN.voice.json",
+          "dialogue_records": "characters/char-024-Riko/EN.jsonl",
+          "speech_examples": "characters/char-024-Riko/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-024-Riko/JA.voice.json",
+          "dialogue_records": "characters/char-024-Riko/JA.jsonl",
+          "speech_examples": "characters/char-024-Riko/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-024-Riko/KO.voice.json",
+          "dialogue_records": "characters/char-024-Riko/KO.jsonl",
+          "speech_examples": "characters/char-024-Riko/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-024-Riko/SC.voice.json",
+          "dialogue_records": "characters/char-024-Riko/SC.jsonl",
+          "speech_examples": "characters/char-024-Riko/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-024-Riko/TC.voice.json",
+          "dialogue_records": "characters/char-024-Riko/TC.jsonl",
+          "speech_examples": "characters/char-024-Riko/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C025",
+      "source_id": "char-025",
+      "name": "Teddy Bomber",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-025-Teddy-Bomber/EN.voice.json",
+          "dialogue_records": "characters/char-025-Teddy-Bomber/EN.jsonl",
+          "speech_examples": "characters/char-025-Teddy-Bomber/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-025-Teddy-Bomber/JA.voice.json",
+          "dialogue_records": "characters/char-025-Teddy-Bomber/JA.jsonl",
+          "speech_examples": "characters/char-025-Teddy-Bomber/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-025-Teddy-Bomber/KO.voice.json",
+          "dialogue_records": "characters/char-025-Teddy-Bomber/KO.jsonl",
+          "speech_examples": "characters/char-025-Teddy-Bomber/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-025-Teddy-Bomber/SC.voice.json",
+          "dialogue_records": "characters/char-025-Teddy-Bomber/SC.jsonl",
+          "speech_examples": "characters/char-025-Teddy-Bomber/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-025-Teddy-Bomber/TC.voice.json",
+          "dialogue_records": "characters/char-025-Teddy-Bomber/TC.jsonl",
+          "speech_examples": "characters/char-025-Teddy-Bomber/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C026",
+      "source_id": "char-026",
+      "name": "Tyltyl",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-026-Tyltyl/EN.voice.json",
+          "dialogue_records": "characters/char-026-Tyltyl/EN.jsonl"
+        },
+        "JA": {
+          "voice_profile": "characters/char-026-Tyltyl/JA.voice.json",
+          "dialogue_records": "characters/char-026-Tyltyl/JA.jsonl"
+        },
+        "KO": {
+          "voice_profile": "characters/char-026-Tyltyl/KO.voice.json",
+          "dialogue_records": "characters/char-026-Tyltyl/KO.jsonl"
+        },
+        "SC": {
+          "voice_profile": "characters/char-026-Tyltyl/SC.voice.json",
+          "dialogue_records": "characters/char-026-Tyltyl/SC.jsonl"
+        },
+        "TC": {
+          "voice_profile": "characters/char-026-Tyltyl/TC.voice.json",
+          "dialogue_records": "characters/char-026-Tyltyl/TC.jsonl"
+        }
+      }
+    },
+    {
+      "id": "C027",
+      "source_id": "char-027",
+      "name": "Athena",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-027-Athena/EN.voice.json",
+          "dialogue_records": "characters/char-027-Athena/EN.jsonl",
+          "speech_examples": "characters/char-027-Athena/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-027-Athena/JA.voice.json",
+          "dialogue_records": "characters/char-027-Athena/JA.jsonl",
+          "speech_examples": "characters/char-027-Athena/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-027-Athena/KO.voice.json",
+          "dialogue_records": "characters/char-027-Athena/KO.jsonl",
+          "speech_examples": "characters/char-027-Athena/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-027-Athena/SC.voice.json",
+          "dialogue_records": "characters/char-027-Athena/SC.jsonl",
+          "speech_examples": "characters/char-027-Athena/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-027-Athena/TC.voice.json",
+          "dialogue_records": "characters/char-027-Athena/TC.jsonl",
+          "speech_examples": "characters/char-027-Athena/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C028",
+      "source_id": "char-028",
+      "name": "Octavia",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-028-Octavia/EN.voice.json",
+          "dialogue_records": "characters/char-028-Octavia/EN.jsonl",
+          "speech_examples": "characters/char-028-Octavia/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-028-Octavia/JA.voice.json",
+          "dialogue_records": "characters/char-028-Octavia/JA.jsonl",
+          "speech_examples": "characters/char-028-Octavia/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-028-Octavia/KO.voice.json",
+          "dialogue_records": "characters/char-028-Octavia/KO.jsonl",
+          "speech_examples": "characters/char-028-Octavia/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-028-Octavia/SC.voice.json",
+          "dialogue_records": "characters/char-028-Octavia/SC.jsonl",
+          "speech_examples": "characters/char-028-Octavia/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-028-Octavia/TC.voice.json",
+          "dialogue_records": "characters/char-028-Octavia/TC.jsonl",
+          "speech_examples": "characters/char-028-Octavia/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C029",
+      "source_id": "char-029",
+      "name": "Kain",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-029-Kain/EN.voice.json",
+          "dialogue_records": "characters/char-029-Kain/EN.jsonl",
+          "speech_examples": "characters/char-029-Kain/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-029-Kain/JA.voice.json",
+          "dialogue_records": "characters/char-029-Kain/JA.jsonl",
+          "speech_examples": "characters/char-029-Kain/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-029-Kain/KO.voice.json",
+          "dialogue_records": "characters/char-029-Kain/KO.jsonl",
+          "speech_examples": "characters/char-029-Kain/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-029-Kain/SC.voice.json",
+          "dialogue_records": "characters/char-029-Kain/SC.jsonl",
+          "speech_examples": "characters/char-029-Kain/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-029-Kain/TC.voice.json",
+          "dialogue_records": "characters/char-029-Kain/TC.jsonl",
+          "speech_examples": "characters/char-029-Kain/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C030",
+      "source_id": "char-030",
+      "name": "Acerola",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-030-Acerola/EN.voice.json",
+          "dialogue_records": "characters/char-030-Acerola/EN.jsonl",
+          "speech_examples": "characters/char-030-Acerola/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-030-Acerola/JA.voice.json",
+          "dialogue_records": "characters/char-030-Acerola/JA.jsonl",
+          "speech_examples": "characters/char-030-Acerola/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-030-Acerola/KO.voice.json",
+          "dialogue_records": "characters/char-030-Acerola/KO.jsonl",
+          "speech_examples": "characters/char-030-Acerola/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-030-Acerola/SC.voice.json",
+          "dialogue_records": "characters/char-030-Acerola/SC.jsonl",
+          "speech_examples": "characters/char-030-Acerola/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-030-Acerola/TC.voice.json",
+          "dialogue_records": "characters/char-030-Acerola/TC.jsonl",
+          "speech_examples": "characters/char-030-Acerola/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C031",
+      "source_id": "char-031",
+      "name": "Diana",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-031-Diana/EN.voice.json",
+          "dialogue_records": "characters/char-031-Diana/EN.jsonl",
+          "speech_examples": "characters/char-031-Diana/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-031-Diana/JA.voice.json",
+          "dialogue_records": "characters/char-031-Diana/JA.jsonl",
+          "speech_examples": "characters/char-031-Diana/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-031-Diana/KO.voice.json",
+          "dialogue_records": "characters/char-031-Diana/KO.jsonl",
+          "speech_examples": "characters/char-031-Diana/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-031-Diana/SC.voice.json",
+          "dialogue_records": "characters/char-031-Diana/SC.jsonl",
+          "speech_examples": "characters/char-031-Diana/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-031-Diana/TC.voice.json",
+          "dialogue_records": "characters/char-031-Diana/TC.jsonl",
+          "speech_examples": "characters/char-031-Diana/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C032",
+      "source_id": "char-032",
+      "name": "Scar",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-032-Scar/EN.voice.json",
+          "dialogue_records": "characters/char-032-Scar/EN.jsonl",
+          "speech_examples": "characters/char-032-Scar/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-032-Scar/JA.voice.json",
+          "dialogue_records": "characters/char-032-Scar/JA.jsonl",
+          "speech_examples": "characters/char-032-Scar/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-032-Scar/KO.voice.json",
+          "dialogue_records": "characters/char-032-Scar/KO.jsonl",
+          "speech_examples": "characters/char-032-Scar/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-032-Scar/SC.voice.json",
+          "dialogue_records": "characters/char-032-Scar/SC.jsonl",
+          "speech_examples": "characters/char-032-Scar/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-032-Scar/TC.voice.json",
+          "dialogue_records": "characters/char-032-Scar/TC.jsonl",
+          "speech_examples": "characters/char-032-Scar/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C033",
+      "source_id": "char-033",
+      "name": "Patrone",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-033-Patrone/EN.voice.json",
+          "dialogue_records": "characters/char-033-Patrone/EN.jsonl",
+          "speech_examples": "characters/char-033-Patrone/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-033-Patrone/JA.voice.json",
+          "dialogue_records": "characters/char-033-Patrone/JA.jsonl",
+          "speech_examples": "characters/char-033-Patrone/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-033-Patrone/KO.voice.json",
+          "dialogue_records": "characters/char-033-Patrone/KO.jsonl",
+          "speech_examples": "characters/char-033-Patrone/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-033-Patrone/SC.voice.json",
+          "dialogue_records": "characters/char-033-Patrone/SC.jsonl",
+          "speech_examples": "characters/char-033-Patrone/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-033-Patrone/TC.voice.json",
+          "dialogue_records": "characters/char-033-Patrone/TC.jsonl",
+          "speech_examples": "characters/char-033-Patrone/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C034",
+      "source_id": "char-034",
+      "name": "Riko, the Halloween Witch",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-034-Riko-the-Halloween-Witch/EN.voice.json",
+          "dialogue_records": "characters/char-034-Riko-the-Halloween-Witch/EN.jsonl",
+          "speech_examples": "characters/char-034-Riko-the-Halloween-Witch/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-034-Riko-the-Halloween-Witch/JA.voice.json",
+          "dialogue_records": "characters/char-034-Riko-the-Halloween-Witch/JA.jsonl",
+          "speech_examples": "characters/char-034-Riko-the-Halloween-Witch/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-034-Riko-the-Halloween-Witch/KO.voice.json",
+          "dialogue_records": "characters/char-034-Riko-the-Halloween-Witch/KO.jsonl",
+          "speech_examples": "characters/char-034-Riko-the-Halloween-Witch/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-034-Riko-the-Halloween-Witch/SC.voice.json",
+          "dialogue_records": "characters/char-034-Riko-the-Halloween-Witch/SC.jsonl",
+          "speech_examples": "characters/char-034-Riko-the-Halloween-Witch/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-034-Riko-the-Halloween-Witch/TC.voice.json",
+          "dialogue_records": "characters/char-034-Riko-the-Halloween-Witch/TC.jsonl",
+          "speech_examples": "characters/char-034-Riko-the-Halloween-Witch/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C035",
+      "source_id": "char-035",
+      "name": "Joy",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-035-Joy/EN.voice.json",
+          "dialogue_records": "characters/char-035-Joy/EN.jsonl",
+          "speech_examples": "characters/char-035-Joy/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-035-Joy/JA.voice.json",
+          "dialogue_records": "characters/char-035-Joy/JA.jsonl",
+          "speech_examples": "characters/char-035-Joy/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-035-Joy/KO.voice.json",
+          "dialogue_records": "characters/char-035-Joy/KO.jsonl",
+          "speech_examples": "characters/char-035-Joy/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-035-Joy/SC.voice.json",
+          "dialogue_records": "characters/char-035-Joy/SC.jsonl",
+          "speech_examples": "characters/char-035-Joy/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-035-Joy/TC.voice.json",
+          "dialogue_records": "characters/char-035-Joy/TC.jsonl",
+          "speech_examples": "characters/char-035-Joy/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C036",
+      "source_id": "char-036",
+      "name": "Bear",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-036-Bear/EN.voice.json",
+          "dialogue_records": "characters/char-036-Bear/EN.jsonl",
+          "speech_examples": "characters/char-036-Bear/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-036-Bear/JA.voice.json",
+          "dialogue_records": "characters/char-036-Bear/JA.jsonl",
+          "speech_examples": "characters/char-036-Bear/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-036-Bear/KO.voice.json",
+          "dialogue_records": "characters/char-036-Bear/KO.jsonl",
+          "speech_examples": "characters/char-036-Bear/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-036-Bear/SC.voice.json",
+          "dialogue_records": "characters/char-036-Bear/SC.jsonl",
+          "speech_examples": "characters/char-036-Bear/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-036-Bear/TC.voice.json",
+          "dialogue_records": "characters/char-036-Bear/TC.jsonl",
+          "speech_examples": "characters/char-036-Bear/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C037",
+      "source_id": "char-037",
+      "name": "Natalia",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-037-Natalia/EN.voice.json",
+          "dialogue_records": "characters/char-037-Natalia/EN.jsonl",
+          "speech_examples": "characters/char-037-Natalia/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-037-Natalia/JA.voice.json",
+          "dialogue_records": "characters/char-037-Natalia/JA.jsonl",
+          "speech_examples": "characters/char-037-Natalia/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-037-Natalia/KO.voice.json",
+          "dialogue_records": "characters/char-037-Natalia/KO.jsonl",
+          "speech_examples": "characters/char-037-Natalia/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-037-Natalia/SC.voice.json",
+          "dialogue_records": "characters/char-037-Natalia/SC.jsonl",
+          "speech_examples": "characters/char-037-Natalia/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-037-Natalia/TC.voice.json",
+          "dialogue_records": "characters/char-037-Natalia/TC.jsonl",
+          "speech_examples": "characters/char-037-Natalia/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C038",
+      "source_id": "char-038",
+      "name": "Santa Girl Rebecca",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-038-Santa-Girl-Rebecca/EN.voice.json",
+          "dialogue_records": "characters/char-038-Santa-Girl-Rebecca/EN.jsonl",
+          "speech_examples": "characters/char-038-Santa-Girl-Rebecca/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-038-Santa-Girl-Rebecca/JA.voice.json",
+          "dialogue_records": "characters/char-038-Santa-Girl-Rebecca/JA.jsonl",
+          "speech_examples": "characters/char-038-Santa-Girl-Rebecca/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-038-Santa-Girl-Rebecca/KO.voice.json",
+          "dialogue_records": "characters/char-038-Santa-Girl-Rebecca/KO.jsonl",
+          "speech_examples": "characters/char-038-Santa-Girl-Rebecca/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-038-Santa-Girl-Rebecca/SC.voice.json",
+          "dialogue_records": "characters/char-038-Santa-Girl-Rebecca/SC.jsonl",
+          "speech_examples": "characters/char-038-Santa-Girl-Rebecca/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-038-Santa-Girl-Rebecca/TC.voice.json",
+          "dialogue_records": "characters/char-038-Santa-Girl-Rebecca/TC.jsonl",
+          "speech_examples": "characters/char-038-Santa-Girl-Rebecca/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C039",
+      "source_id": "char-039",
+      "name": "Gullveig",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-039-Gullveig/EN.voice.json",
+          "dialogue_records": "characters/char-039-Gullveig/EN.jsonl",
+          "speech_examples": "characters/char-039-Gullveig/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-039-Gullveig/JA.voice.json",
+          "dialogue_records": "characters/char-039-Gullveig/JA.jsonl",
+          "speech_examples": "characters/char-039-Gullveig/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-039-Gullveig/KO.voice.json",
+          "dialogue_records": "characters/char-039-Gullveig/KO.jsonl",
+          "speech_examples": "characters/char-039-Gullveig/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-039-Gullveig/SC.voice.json",
+          "dialogue_records": "characters/char-039-Gullveig/SC.jsonl",
+          "speech_examples": "characters/char-039-Gullveig/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-039-Gullveig/TC.voice.json",
+          "dialogue_records": "characters/char-039-Gullveig/TC.jsonl",
+          "speech_examples": "characters/char-039-Gullveig/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C040",
+      "source_id": "char-040",
+      "name": "Bibi",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-040-Bibi/EN.voice.json",
+          "dialogue_records": "characters/char-040-Bibi/EN.jsonl",
+          "speech_examples": "characters/char-040-Bibi/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-040-Bibi/JA.voice.json",
+          "dialogue_records": "characters/char-040-Bibi/JA.jsonl",
+          "speech_examples": "characters/char-040-Bibi/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-040-Bibi/KO.voice.json",
+          "dialogue_records": "characters/char-040-Bibi/KO.jsonl",
+          "speech_examples": "characters/char-040-Bibi/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-040-Bibi/SC.voice.json",
+          "dialogue_records": "characters/char-040-Bibi/SC.jsonl",
+          "speech_examples": "characters/char-040-Bibi/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-040-Bibi/TC.voice.json",
+          "dialogue_records": "characters/char-040-Bibi/TC.jsonl",
+          "speech_examples": "characters/char-040-Bibi/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C041",
+      "source_id": "char-041",
+      "name": "Edward",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-041-Edward/EN.voice.json",
+          "dialogue_records": "characters/char-041-Edward/EN.jsonl",
+          "speech_examples": "characters/char-041-Edward/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-041-Edward/JA.voice.json",
+          "dialogue_records": "characters/char-041-Edward/JA.jsonl",
+          "speech_examples": "characters/char-041-Edward/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-041-Edward/KO.voice.json",
+          "dialogue_records": "characters/char-041-Edward/KO.jsonl",
+          "speech_examples": "characters/char-041-Edward/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-041-Edward/SC.voice.json",
+          "dialogue_records": "characters/char-041-Edward/SC.jsonl",
+          "speech_examples": "characters/char-041-Edward/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-041-Edward/TC.voice.json",
+          "dialogue_records": "characters/char-041-Edward/TC.jsonl",
+          "speech_examples": "characters/char-041-Edward/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C042",
+      "source_id": "char-042",
+      "name": "Santa Clauster",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-042-Santa-Clauster/EN.voice.json",
+          "dialogue_records": "characters/char-042-Santa-Clauster/EN.jsonl",
+          "speech_examples": "characters/char-042-Santa-Clauster/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-042-Santa-Clauster/JA.voice.json",
+          "dialogue_records": "characters/char-042-Santa-Clauster/JA.jsonl",
+          "speech_examples": "characters/char-042-Santa-Clauster/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-042-Santa-Clauster/KO.voice.json",
+          "dialogue_records": "characters/char-042-Santa-Clauster/KO.jsonl",
+          "speech_examples": "characters/char-042-Santa-Clauster/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-042-Santa-Clauster/SC.voice.json",
+          "dialogue_records": "characters/char-042-Santa-Clauster/SC.jsonl",
+          "speech_examples": "characters/char-042-Santa-Clauster/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-042-Santa-Clauster/TC.voice.json",
+          "dialogue_records": "characters/char-042-Santa-Clauster/TC.jsonl",
+          "speech_examples": "characters/char-042-Santa-Clauster/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C043",
+      "source_id": "char-043",
+      "name": "Papillon",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-043-Papillon/EN.voice.json",
+          "dialogue_records": "characters/char-043-Papillon/EN.jsonl",
+          "speech_examples": "characters/char-043-Papillon/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-043-Papillon/JA.voice.json",
+          "dialogue_records": "characters/char-043-Papillon/JA.jsonl",
+          "speech_examples": "characters/char-043-Papillon/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-043-Papillon/KO.voice.json",
+          "dialogue_records": "characters/char-043-Papillon/KO.jsonl",
+          "speech_examples": "characters/char-043-Papillon/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-043-Papillon/SC.voice.json",
+          "dialogue_records": "characters/char-043-Papillon/SC.jsonl",
+          "speech_examples": "characters/char-043-Papillon/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-043-Papillon/TC.voice.json",
+          "dialogue_records": "characters/char-043-Papillon/TC.jsonl",
+          "speech_examples": "characters/char-043-Papillon/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C044",
+      "source_id": "char-044",
+      "name": "Hide",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-044-Hide/EN.voice.json",
+          "dialogue_records": "characters/char-044-Hide/EN.jsonl",
+          "speech_examples": "characters/char-044-Hide/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-044-Hide/JA.voice.json",
+          "dialogue_records": "characters/char-044-Hide/JA.jsonl",
+          "speech_examples": "characters/char-044-Hide/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-044-Hide/KO.voice.json",
+          "dialogue_records": "characters/char-044-Hide/KO.jsonl",
+          "speech_examples": "characters/char-044-Hide/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-044-Hide/SC.voice.json",
+          "dialogue_records": "characters/char-044-Hide/SC.jsonl",
+          "speech_examples": "characters/char-044-Hide/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-044-Hide/TC.voice.json",
+          "dialogue_records": "characters/char-044-Hide/TC.jsonl",
+          "speech_examples": "characters/char-044-Hide/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C045",
+      "source_id": "char-045",
+      "name": "Yuri",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-045-Yuri/EN.voice.json",
+          "dialogue_records": "characters/char-045-Yuri/EN.jsonl",
+          "speech_examples": "characters/char-045-Yuri/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-045-Yuri/JA.voice.json",
+          "dialogue_records": "characters/char-045-Yuri/JA.jsonl",
+          "speech_examples": "characters/char-045-Yuri/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-045-Yuri/KO.voice.json",
+          "dialogue_records": "characters/char-045-Yuri/KO.jsonl",
+          "speech_examples": "characters/char-045-Yuri/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-045-Yuri/SC.voice.json",
+          "dialogue_records": "characters/char-045-Yuri/SC.jsonl",
+          "speech_examples": "characters/char-045-Yuri/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-045-Yuri/TC.voice.json",
+          "dialogue_records": "characters/char-045-Yuri/TC.jsonl",
+          "speech_examples": "characters/char-045-Yuri/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C046",
+      "source_id": "char-046",
+      "name": "Harley",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-046-Harley/EN.voice.json",
+          "dialogue_records": "characters/char-046-Harley/EN.jsonl",
+          "speech_examples": "characters/char-046-Harley/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-046-Harley/JA.voice.json",
+          "dialogue_records": "characters/char-046-Harley/JA.jsonl",
+          "speech_examples": "characters/char-046-Harley/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-046-Harley/KO.voice.json",
+          "dialogue_records": "characters/char-046-Harley/KO.jsonl",
+          "speech_examples": "characters/char-046-Harley/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-046-Harley/SC.voice.json",
+          "dialogue_records": "characters/char-046-Harley/SC.jsonl",
+          "speech_examples": "characters/char-046-Harley/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-046-Harley/TC.voice.json",
+          "dialogue_records": "characters/char-046-Harley/TC.jsonl",
+          "speech_examples": "characters/char-046-Harley/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C047",
+      "source_id": "char-047",
+      "name": "Lily & Lyla",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-047-Lily-Lyla/EN.voice.json",
+          "dialogue_records": "characters/char-047-Lily-Lyla/EN.jsonl",
+          "speech_examples": "characters/char-047-Lily-Lyla/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-047-Lily-Lyla/JA.voice.json",
+          "dialogue_records": "characters/char-047-Lily-Lyla/JA.jsonl",
+          "speech_examples": "characters/char-047-Lily-Lyla/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-047-Lily-Lyla/KO.voice.json",
+          "dialogue_records": "characters/char-047-Lily-Lyla/KO.jsonl",
+          "speech_examples": "characters/char-047-Lily-Lyla/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-047-Lily-Lyla/SC.voice.json",
+          "dialogue_records": "characters/char-047-Lily-Lyla/SC.jsonl",
+          "speech_examples": "characters/char-047-Lily-Lyla/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-047-Lily-Lyla/TC.voice.json",
+          "dialogue_records": "characters/char-047-Lily-Lyla/TC.jsonl",
+          "speech_examples": "characters/char-047-Lily-Lyla/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C048",
+      "source_id": "char-048",
+      "name": "Dumble",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-048-Dumble/EN.voice.json",
+          "dialogue_records": "characters/char-048-Dumble/EN.jsonl",
+          "speech_examples": "characters/char-048-Dumble/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-048-Dumble/JA.voice.json",
+          "dialogue_records": "characters/char-048-Dumble/JA.jsonl",
+          "speech_examples": "characters/char-048-Dumble/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-048-Dumble/KO.voice.json",
+          "dialogue_records": "characters/char-048-Dumble/KO.jsonl",
+          "speech_examples": "characters/char-048-Dumble/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-048-Dumble/SC.voice.json",
+          "dialogue_records": "characters/char-048-Dumble/SC.jsonl",
+          "speech_examples": "characters/char-048-Dumble/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-048-Dumble/TC.voice.json",
+          "dialogue_records": "characters/char-048-Dumble/TC.jsonl",
+          "speech_examples": "characters/char-048-Dumble/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C049",
+      "source_id": "char-049",
+      "name": "Bright",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-049-Bright/EN.voice.json",
+          "dialogue_records": "characters/char-049-Bright/EN.jsonl",
+          "speech_examples": "characters/char-049-Bright/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-049-Bright/JA.voice.json",
+          "dialogue_records": "characters/char-049-Bright/JA.jsonl",
+          "speech_examples": "characters/char-049-Bright/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-049-Bright/KO.voice.json",
+          "dialogue_records": "characters/char-049-Bright/KO.jsonl",
+          "speech_examples": "characters/char-049-Bright/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-049-Bright/SC.voice.json",
+          "dialogue_records": "characters/char-049-Bright/SC.jsonl",
+          "speech_examples": "characters/char-049-Bright/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-049-Bright/TC.voice.json",
+          "dialogue_records": "characters/char-049-Bright/TC.jsonl",
+          "speech_examples": "characters/char-049-Bright/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C050",
+      "source_id": "char-050",
+      "name": "Therapy",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-050-Therapy/EN.voice.json",
+          "dialogue_records": "characters/char-050-Therapy/EN.jsonl",
+          "speech_examples": "characters/char-050-Therapy/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-050-Therapy/JA.voice.json",
+          "dialogue_records": "characters/char-050-Therapy/JA.jsonl",
+          "speech_examples": "characters/char-050-Therapy/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-050-Therapy/KO.voice.json",
+          "dialogue_records": "characters/char-050-Therapy/KO.jsonl",
+          "speech_examples": "characters/char-050-Therapy/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-050-Therapy/SC.voice.json",
+          "dialogue_records": "characters/char-050-Therapy/SC.jsonl",
+          "speech_examples": "characters/char-050-Therapy/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-050-Therapy/TC.voice.json",
+          "dialogue_records": "characters/char-050-Therapy/TC.jsonl",
+          "speech_examples": "characters/char-050-Therapy/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C051",
+      "source_id": "char-051",
+      "name": "Beckhen",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-051-Beckhen/EN.voice.json",
+          "dialogue_records": "characters/char-051-Beckhen/EN.jsonl",
+          "speech_examples": "characters/char-051-Beckhen/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-051-Beckhen/JA.voice.json",
+          "dialogue_records": "characters/char-051-Beckhen/JA.jsonl",
+          "speech_examples": "characters/char-051-Beckhen/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-051-Beckhen/KO.voice.json",
+          "dialogue_records": "characters/char-051-Beckhen/KO.jsonl",
+          "speech_examples": "characters/char-051-Beckhen/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-051-Beckhen/SC.voice.json",
+          "dialogue_records": "characters/char-051-Beckhen/SC.jsonl",
+          "speech_examples": "characters/char-051-Beckhen/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-051-Beckhen/TC.voice.json",
+          "dialogue_records": "characters/char-051-Beckhen/TC.jsonl",
+          "speech_examples": "characters/char-051-Beckhen/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C052",
+      "source_id": "char-052",
+      "name": "Windblade",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-052-Windblade/EN.voice.json",
+          "dialogue_records": "characters/char-052-Windblade/EN.jsonl",
+          "speech_examples": "characters/char-052-Windblade/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-052-Windblade/JA.voice.json",
+          "dialogue_records": "characters/char-052-Windblade/JA.jsonl",
+          "speech_examples": "characters/char-052-Windblade/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-052-Windblade/KO.voice.json",
+          "dialogue_records": "characters/char-052-Windblade/KO.jsonl",
+          "speech_examples": "characters/char-052-Windblade/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-052-Windblade/SC.voice.json",
+          "dialogue_records": "characters/char-052-Windblade/SC.jsonl",
+          "speech_examples": "characters/char-052-Windblade/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-052-Windblade/TC.voice.json",
+          "dialogue_records": "characters/char-052-Windblade/TC.jsonl",
+          "speech_examples": "characters/char-052-Windblade/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C053",
+      "source_id": "char-053",
+      "name": "Calibur",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-053-Calibur/EN.voice.json",
+          "dialogue_records": "characters/char-053-Calibur/EN.jsonl",
+          "speech_examples": "characters/char-053-Calibur/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-053-Calibur/JA.voice.json",
+          "dialogue_records": "characters/char-053-Calibur/JA.jsonl",
+          "speech_examples": "characters/char-053-Calibur/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-053-Calibur/KO.voice.json",
+          "dialogue_records": "characters/char-053-Calibur/KO.jsonl",
+          "speech_examples": "characters/char-053-Calibur/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-053-Calibur/SC.voice.json",
+          "dialogue_records": "characters/char-053-Calibur/SC.jsonl",
+          "speech_examples": "characters/char-053-Calibur/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-053-Calibur/TC.voice.json",
+          "dialogue_records": "characters/char-053-Calibur/TC.jsonl",
+          "speech_examples": "characters/char-053-Calibur/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C054",
+      "source_id": "char-054",
+      "name": "Dino",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-054-Dino/EN.voice.json",
+          "dialogue_records": "characters/char-054-Dino/EN.jsonl",
+          "speech_examples": "characters/char-054-Dino/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-054-Dino/JA.voice.json",
+          "dialogue_records": "characters/char-054-Dino/JA.jsonl",
+          "speech_examples": "characters/char-054-Dino/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-054-Dino/KO.voice.json",
+          "dialogue_records": "characters/char-054-Dino/KO.jsonl",
+          "speech_examples": "characters/char-054-Dino/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-054-Dino/SC.voice.json",
+          "dialogue_records": "characters/char-054-Dino/SC.jsonl",
+          "speech_examples": "characters/char-054-Dino/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-054-Dino/TC.voice.json",
+          "dialogue_records": "characters/char-054-Dino/TC.jsonl",
+          "speech_examples": "characters/char-054-Dino/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C055",
+      "source_id": "char-055",
+      "name": "Apollon",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-055-Apollon/EN.voice.json",
+          "dialogue_records": "characters/char-055-Apollon/EN.jsonl",
+          "speech_examples": "characters/char-055-Apollon/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-055-Apollon/JA.voice.json",
+          "dialogue_records": "characters/char-055-Apollon/JA.jsonl",
+          "speech_examples": "characters/char-055-Apollon/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-055-Apollon/KO.voice.json",
+          "dialogue_records": "characters/char-055-Apollon/KO.jsonl",
+          "speech_examples": "characters/char-055-Apollon/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-055-Apollon/SC.voice.json",
+          "dialogue_records": "characters/char-055-Apollon/SC.jsonl",
+          "speech_examples": "characters/char-055-Apollon/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-055-Apollon/TC.voice.json",
+          "dialogue_records": "characters/char-055-Apollon/TC.jsonl",
+          "speech_examples": "characters/char-055-Apollon/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C056",
+      "source_id": "char-056",
+      "name": "Genovia",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-056-Genovia/EN.voice.json",
+          "dialogue_records": "characters/char-056-Genovia/EN.jsonl",
+          "speech_examples": "characters/char-056-Genovia/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-056-Genovia/JA.voice.json",
+          "dialogue_records": "characters/char-056-Genovia/JA.jsonl",
+          "speech_examples": "characters/char-056-Genovia/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-056-Genovia/KO.voice.json",
+          "dialogue_records": "characters/char-056-Genovia/KO.jsonl",
+          "speech_examples": "characters/char-056-Genovia/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-056-Genovia/SC.voice.json",
+          "dialogue_records": "characters/char-056-Genovia/SC.jsonl",
+          "speech_examples": "characters/char-056-Genovia/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-056-Genovia/TC.voice.json",
+          "dialogue_records": "characters/char-056-Genovia/TC.jsonl",
+          "speech_examples": "characters/char-056-Genovia/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C057",
+      "source_id": "char-057",
+      "name": "Pansy",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-057-Pansy/EN.voice.json",
+          "dialogue_records": "characters/char-057-Pansy/EN.jsonl",
+          "speech_examples": "characters/char-057-Pansy/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-057-Pansy/JA.voice.json",
+          "dialogue_records": "characters/char-057-Pansy/JA.jsonl",
+          "speech_examples": "characters/char-057-Pansy/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-057-Pansy/KO.voice.json",
+          "dialogue_records": "characters/char-057-Pansy/KO.jsonl",
+          "speech_examples": "characters/char-057-Pansy/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-057-Pansy/SC.voice.json",
+          "dialogue_records": "characters/char-057-Pansy/SC.jsonl",
+          "speech_examples": "characters/char-057-Pansy/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-057-Pansy/TC.voice.json",
+          "dialogue_records": "characters/char-057-Pansy/TC.jsonl",
+          "speech_examples": "characters/char-057-Pansy/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C058",
+      "source_id": "char-058",
+      "name": "Crocus",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-058-Crocus/EN.voice.json",
+          "dialogue_records": "characters/char-058-Crocus/EN.jsonl",
+          "speech_examples": "characters/char-058-Crocus/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-058-Crocus/JA.voice.json",
+          "dialogue_records": "characters/char-058-Crocus/JA.jsonl",
+          "speech_examples": "characters/char-058-Crocus/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-058-Crocus/KO.voice.json",
+          "dialogue_records": "characters/char-058-Crocus/KO.jsonl",
+          "speech_examples": "characters/char-058-Crocus/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-058-Crocus/SC.voice.json",
+          "dialogue_records": "characters/char-058-Crocus/SC.jsonl",
+          "speech_examples": "characters/char-058-Crocus/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-058-Crocus/TC.voice.json",
+          "dialogue_records": "characters/char-058-Crocus/TC.jsonl",
+          "speech_examples": "characters/char-058-Crocus/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C059",
+      "source_id": "char-059",
+      "name": "Jack O' Lantern",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-059-Jack-O-Lantern/EN.voice.json",
+          "dialogue_records": "characters/char-059-Jack-O-Lantern/EN.jsonl",
+          "speech_examples": "characters/char-059-Jack-O-Lantern/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-059-Jack-O-Lantern/JA.voice.json",
+          "dialogue_records": "characters/char-059-Jack-O-Lantern/JA.jsonl",
+          "speech_examples": "characters/char-059-Jack-O-Lantern/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-059-Jack-O-Lantern/KO.voice.json",
+          "dialogue_records": "characters/char-059-Jack-O-Lantern/KO.jsonl",
+          "speech_examples": "characters/char-059-Jack-O-Lantern/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-059-Jack-O-Lantern/SC.voice.json",
+          "dialogue_records": "characters/char-059-Jack-O-Lantern/SC.jsonl",
+          "speech_examples": "characters/char-059-Jack-O-Lantern/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-059-Jack-O-Lantern/TC.voice.json",
+          "dialogue_records": "characters/char-059-Jack-O-Lantern/TC.jsonl",
+          "speech_examples": "characters/char-059-Jack-O-Lantern/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C060",
+      "source_id": "char-060",
+      "name": "Denali, the Broom Witch",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-060-Denali-the-Broom-Witch/EN.voice.json",
+          "dialogue_records": "characters/char-060-Denali-the-Broom-Witch/EN.jsonl",
+          "speech_examples": "characters/char-060-Denali-the-Broom-Witch/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-060-Denali-the-Broom-Witch/JA.voice.json",
+          "dialogue_records": "characters/char-060-Denali-the-Broom-Witch/JA.jsonl",
+          "speech_examples": "characters/char-060-Denali-the-Broom-Witch/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-060-Denali-the-Broom-Witch/KO.voice.json",
+          "dialogue_records": "characters/char-060-Denali-the-Broom-Witch/KO.jsonl",
+          "speech_examples": "characters/char-060-Denali-the-Broom-Witch/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-060-Denali-the-Broom-Witch/SC.voice.json",
+          "dialogue_records": "characters/char-060-Denali-the-Broom-Witch/SC.jsonl",
+          "speech_examples": "characters/char-060-Denali-the-Broom-Witch/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-060-Denali-the-Broom-Witch/TC.voice.json",
+          "dialogue_records": "characters/char-060-Denali-the-Broom-Witch/TC.jsonl",
+          "speech_examples": "characters/char-060-Denali-the-Broom-Witch/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C061",
+      "source_id": "char-061",
+      "name": "Chichi",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-061-Chichi/EN.voice.json",
+          "dialogue_records": "characters/char-061-Chichi/EN.jsonl",
+          "speech_examples": "characters/char-061-Chichi/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-061-Chichi/JA.voice.json",
+          "dialogue_records": "characters/char-061-Chichi/JA.jsonl",
+          "speech_examples": "characters/char-061-Chichi/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-061-Chichi/KO.voice.json",
+          "dialogue_records": "characters/char-061-Chichi/KO.jsonl",
+          "speech_examples": "characters/char-061-Chichi/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-061-Chichi/SC.voice.json",
+          "dialogue_records": "characters/char-061-Chichi/SC.jsonl",
+          "speech_examples": "characters/char-061-Chichi/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-061-Chichi/TC.voice.json",
+          "dialogue_records": "characters/char-061-Chichi/TC.jsonl",
+          "speech_examples": "characters/char-061-Chichi/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C062",
+      "source_id": "char-062",
+      "name": "Juno",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-062-Juno/EN.voice.json",
+          "dialogue_records": "characters/char-062-Juno/EN.jsonl",
+          "speech_examples": "characters/char-062-Juno/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-062-Juno/JA.voice.json",
+          "dialogue_records": "characters/char-062-Juno/JA.jsonl",
+          "speech_examples": "characters/char-062-Juno/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-062-Juno/KO.voice.json",
+          "dialogue_records": "characters/char-062-Juno/KO.jsonl",
+          "speech_examples": "characters/char-062-Juno/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-062-Juno/SC.voice.json",
+          "dialogue_records": "characters/char-062-Juno/SC.jsonl",
+          "speech_examples": "characters/char-062-Juno/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-062-Juno/TC.voice.json",
+          "dialogue_records": "characters/char-062-Juno/TC.jsonl",
+          "speech_examples": "characters/char-062-Juno/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C063",
+      "source_id": "char-063",
+      "name": "Erise",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-063-Erise/EN.voice.json",
+          "dialogue_records": "characters/char-063-Erise/EN.jsonl",
+          "speech_examples": "characters/char-063-Erise/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-063-Erise/JA.voice.json",
+          "dialogue_records": "characters/char-063-Erise/JA.jsonl",
+          "speech_examples": "characters/char-063-Erise/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-063-Erise/KO.voice.json",
+          "dialogue_records": "characters/char-063-Erise/KO.jsonl",
+          "speech_examples": "characters/char-063-Erise/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-063-Erise/SC.voice.json",
+          "dialogue_records": "characters/char-063-Erise/SC.jsonl",
+          "speech_examples": "characters/char-063-Erise/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-063-Erise/TC.voice.json",
+          "dialogue_records": "characters/char-063-Erise/TC.jsonl",
+          "speech_examples": "characters/char-063-Erise/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C064",
+      "source_id": "char-064",
+      "name": "Geranium",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-064-Geranium/EN.voice.json",
+          "dialogue_records": "characters/char-064-Geranium/EN.jsonl",
+          "speech_examples": "characters/char-064-Geranium/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-064-Geranium/JA.voice.json",
+          "dialogue_records": "characters/char-064-Geranium/JA.jsonl",
+          "speech_examples": "characters/char-064-Geranium/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-064-Geranium/KO.voice.json",
+          "dialogue_records": "characters/char-064-Geranium/KO.jsonl",
+          "speech_examples": "characters/char-064-Geranium/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-064-Geranium/SC.voice.json",
+          "dialogue_records": "characters/char-064-Geranium/SC.jsonl",
+          "speech_examples": "characters/char-064-Geranium/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-064-Geranium/TC.voice.json",
+          "dialogue_records": "characters/char-064-Geranium/TC.jsonl",
+          "speech_examples": "characters/char-064-Geranium/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C065",
+      "source_id": "char-065",
+      "name": "Teresa",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-065-Teresa/EN.voice.json",
+          "dialogue_records": "characters/char-065-Teresa/EN.jsonl",
+          "speech_examples": "characters/char-065-Teresa/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-065-Teresa/JA.voice.json",
+          "dialogue_records": "characters/char-065-Teresa/JA.jsonl",
+          "speech_examples": "characters/char-065-Teresa/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-065-Teresa/KO.voice.json",
+          "dialogue_records": "characters/char-065-Teresa/KO.jsonl",
+          "speech_examples": "characters/char-065-Teresa/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-065-Teresa/SC.voice.json",
+          "dialogue_records": "characters/char-065-Teresa/SC.jsonl",
+          "speech_examples": "characters/char-065-Teresa/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-065-Teresa/TC.voice.json",
+          "dialogue_records": "characters/char-065-Teresa/TC.jsonl",
+          "speech_examples": "characters/char-065-Teresa/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C066",
+      "source_id": "char-066",
+      "name": "Mary",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-066-Mary/EN.voice.json",
+          "dialogue_records": "characters/char-066-Mary/EN.jsonl",
+          "speech_examples": "characters/char-066-Mary/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-066-Mary/JA.voice.json",
+          "dialogue_records": "characters/char-066-Mary/JA.jsonl",
+          "speech_examples": "characters/char-066-Mary/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-066-Mary/KO.voice.json",
+          "dialogue_records": "characters/char-066-Mary/KO.jsonl",
+          "speech_examples": "characters/char-066-Mary/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-066-Mary/SC.voice.json",
+          "dialogue_records": "characters/char-066-Mary/SC.jsonl",
+          "speech_examples": "characters/char-066-Mary/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-066-Mary/TC.voice.json",
+          "dialogue_records": "characters/char-066-Mary/TC.jsonl",
+          "speech_examples": "characters/char-066-Mary/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C067",
+      "source_id": "char-067",
+      "name": "Judith",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-067-Judith/EN.voice.json",
+          "dialogue_records": "characters/char-067-Judith/EN.jsonl",
+          "speech_examples": "characters/char-067-Judith/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-067-Judith/JA.voice.json",
+          "dialogue_records": "characters/char-067-Judith/JA.jsonl",
+          "speech_examples": "characters/char-067-Judith/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-067-Judith/KO.voice.json",
+          "dialogue_records": "characters/char-067-Judith/KO.jsonl",
+          "speech_examples": "characters/char-067-Judith/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-067-Judith/SC.voice.json",
+          "dialogue_records": "characters/char-067-Judith/SC.jsonl",
+          "speech_examples": "characters/char-067-Judith/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-067-Judith/TC.voice.json",
+          "dialogue_records": "characters/char-067-Judith/TC.jsonl",
+          "speech_examples": "characters/char-067-Judith/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C068",
+      "source_id": "char-068",
+      "name": "Selene",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-068-Selene/EN.voice.json",
+          "dialogue_records": "characters/char-068-Selene/EN.jsonl",
+          "speech_examples": "characters/char-068-Selene/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-068-Selene/JA.voice.json",
+          "dialogue_records": "characters/char-068-Selene/JA.jsonl",
+          "speech_examples": "characters/char-068-Selene/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-068-Selene/KO.voice.json",
+          "dialogue_records": "characters/char-068-Selene/KO.jsonl",
+          "speech_examples": "characters/char-068-Selene/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-068-Selene/SC.voice.json",
+          "dialogue_records": "characters/char-068-Selene/SC.jsonl",
+          "speech_examples": "characters/char-068-Selene/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-068-Selene/TC.voice.json",
+          "dialogue_records": "characters/char-068-Selene/TC.jsonl",
+          "speech_examples": "characters/char-068-Selene/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C069",
+      "source_id": "char-069",
+      "name": "Celine",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-069-Celine/EN.voice.json",
+          "dialogue_records": "characters/char-069-Celine/EN.jsonl",
+          "speech_examples": "characters/char-069-Celine/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-069-Celine/JA.voice.json",
+          "dialogue_records": "characters/char-069-Celine/JA.jsonl",
+          "speech_examples": "characters/char-069-Celine/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-069-Celine/KO.voice.json",
+          "dialogue_records": "characters/char-069-Celine/KO.jsonl",
+          "speech_examples": "characters/char-069-Celine/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-069-Celine/SC.voice.json",
+          "dialogue_records": "characters/char-069-Celine/SC.jsonl",
+          "speech_examples": "characters/char-069-Celine/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-069-Celine/TC.voice.json",
+          "dialogue_records": "characters/char-069-Celine/TC.jsonl",
+          "speech_examples": "characters/char-069-Celine/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C070",
+      "source_id": "char-070",
+      "name": "Alia",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-070-Alia/EN.voice.json",
+          "dialogue_records": "characters/char-070-Alia/EN.jsonl",
+          "speech_examples": "characters/char-070-Alia/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-070-Alia/JA.voice.json",
+          "dialogue_records": "characters/char-070-Alia/JA.jsonl",
+          "speech_examples": "characters/char-070-Alia/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-070-Alia/KO.voice.json",
+          "dialogue_records": "characters/char-070-Alia/KO.jsonl",
+          "speech_examples": "characters/char-070-Alia/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-070-Alia/SC.voice.json",
+          "dialogue_records": "characters/char-070-Alia/SC.jsonl",
+          "speech_examples": "characters/char-070-Alia/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-070-Alia/TC.voice.json",
+          "dialogue_records": "characters/char-070-Alia/TC.jsonl",
+          "speech_examples": "characters/char-070-Alia/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C071",
+      "source_id": "char-071",
+      "name": "Anemone",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-071-Anemone/EN.voice.json",
+          "dialogue_records": "characters/char-071-Anemone/EN.jsonl",
+          "speech_examples": "characters/char-071-Anemone/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-071-Anemone/JA.voice.json",
+          "dialogue_records": "characters/char-071-Anemone/JA.jsonl",
+          "speech_examples": "characters/char-071-Anemone/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-071-Anemone/KO.voice.json",
+          "dialogue_records": "characters/char-071-Anemone/KO.jsonl",
+          "speech_examples": "characters/char-071-Anemone/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-071-Anemone/SC.voice.json",
+          "dialogue_records": "characters/char-071-Anemone/SC.jsonl",
+          "speech_examples": "characters/char-071-Anemone/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-071-Anemone/TC.voice.json",
+          "dialogue_records": "characters/char-071-Anemone/TC.jsonl",
+          "speech_examples": "characters/char-071-Anemone/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C072",
+      "source_id": "char-072",
+      "name": "Audrey",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-072-Audrey/EN.voice.json",
+          "dialogue_records": "characters/char-072-Audrey/EN.jsonl",
+          "speech_examples": "characters/char-072-Audrey/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-072-Audrey/JA.voice.json",
+          "dialogue_records": "characters/char-072-Audrey/JA.jsonl",
+          "speech_examples": "characters/char-072-Audrey/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-072-Audrey/KO.voice.json",
+          "dialogue_records": "characters/char-072-Audrey/KO.jsonl",
+          "speech_examples": "characters/char-072-Audrey/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-072-Audrey/SC.voice.json",
+          "dialogue_records": "characters/char-072-Audrey/SC.jsonl",
+          "speech_examples": "characters/char-072-Audrey/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-072-Audrey/TC.voice.json",
+          "dialogue_records": "characters/char-072-Audrey/TC.jsonl",
+          "speech_examples": "characters/char-072-Audrey/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C073",
+      "source_id": "char-073",
+      "name": "Sofia",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-073-Sofia/EN.voice.json",
+          "dialogue_records": "characters/char-073-Sofia/EN.jsonl",
+          "speech_examples": "characters/char-073-Sofia/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-073-Sofia/JA.voice.json",
+          "dialogue_records": "characters/char-073-Sofia/JA.jsonl",
+          "speech_examples": "characters/char-073-Sofia/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-073-Sofia/KO.voice.json",
+          "dialogue_records": "characters/char-073-Sofia/KO.jsonl",
+          "speech_examples": "characters/char-073-Sofia/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-073-Sofia/SC.voice.json",
+          "dialogue_records": "characters/char-073-Sofia/SC.jsonl",
+          "speech_examples": "characters/char-073-Sofia/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-073-Sofia/TC.voice.json",
+          "dialogue_records": "characters/char-073-Sofia/TC.jsonl",
+          "speech_examples": "characters/char-073-Sofia/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C074",
+      "source_id": "char-074",
+      "name": "Leon",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-074-Leon/EN.voice.json",
+          "dialogue_records": "characters/char-074-Leon/EN.jsonl",
+          "speech_examples": "characters/char-074-Leon/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-074-Leon/JA.voice.json",
+          "dialogue_records": "characters/char-074-Leon/JA.jsonl",
+          "speech_examples": "characters/char-074-Leon/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-074-Leon/KO.voice.json",
+          "dialogue_records": "characters/char-074-Leon/KO.jsonl",
+          "speech_examples": "characters/char-074-Leon/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-074-Leon/SC.voice.json",
+          "dialogue_records": "characters/char-074-Leon/SC.jsonl",
+          "speech_examples": "characters/char-074-Leon/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-074-Leon/TC.voice.json",
+          "dialogue_records": "characters/char-074-Leon/TC.jsonl",
+          "speech_examples": "characters/char-074-Leon/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C075",
+      "source_id": "char-075",
+      "name": "Bella",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-075-Bella/EN.voice.json",
+          "dialogue_records": "characters/char-075-Bella/EN.jsonl",
+          "speech_examples": "characters/char-075-Bella/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-075-Bella/JA.voice.json",
+          "dialogue_records": "characters/char-075-Bella/JA.jsonl",
+          "speech_examples": "characters/char-075-Bella/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-075-Bella/KO.voice.json",
+          "dialogue_records": "characters/char-075-Bella/KO.jsonl",
+          "speech_examples": "characters/char-075-Bella/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-075-Bella/SC.voice.json",
+          "dialogue_records": "characters/char-075-Bella/SC.jsonl",
+          "speech_examples": "characters/char-075-Bella/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-075-Bella/TC.voice.json",
+          "dialogue_records": "characters/char-075-Bella/TC.jsonl",
+          "speech_examples": "characters/char-075-Bella/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C076",
+      "source_id": "char-076",
+      "name": "Junia",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-076-Junia/EN.voice.json",
+          "dialogue_records": "characters/char-076-Junia/EN.jsonl",
+          "speech_examples": "characters/char-076-Junia/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-076-Junia/JA.voice.json",
+          "dialogue_records": "characters/char-076-Junia/JA.jsonl",
+          "speech_examples": "characters/char-076-Junia/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-076-Junia/KO.voice.json",
+          "dialogue_records": "characters/char-076-Junia/KO.jsonl",
+          "speech_examples": "characters/char-076-Junia/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-076-Junia/SC.voice.json",
+          "dialogue_records": "characters/char-076-Junia/SC.jsonl",
+          "speech_examples": "characters/char-076-Junia/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-076-Junia/TC.voice.json",
+          "dialogue_records": "characters/char-076-Junia/TC.jsonl",
+          "speech_examples": "characters/char-076-Junia/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C077",
+      "source_id": "char-077",
+      "name": "Blondie",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-077-Blondie/EN.voice.json",
+          "dialogue_records": "characters/char-077-Blondie/EN.jsonl",
+          "speech_examples": "characters/char-077-Blondie/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-077-Blondie/JA.voice.json",
+          "dialogue_records": "characters/char-077-Blondie/JA.jsonl",
+          "speech_examples": "characters/char-077-Blondie/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-077-Blondie/KO.voice.json",
+          "dialogue_records": "characters/char-077-Blondie/KO.jsonl",
+          "speech_examples": "characters/char-077-Blondie/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-077-Blondie/SC.voice.json",
+          "dialogue_records": "characters/char-077-Blondie/SC.jsonl",
+          "speech_examples": "characters/char-077-Blondie/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-077-Blondie/TC.voice.json",
+          "dialogue_records": "characters/char-077-Blondie/TC.jsonl",
+          "speech_examples": "characters/char-077-Blondie/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C078",
+      "source_id": "char-078",
+      "name": "Teresa, the Ghost Bride",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-078-Teresa-the-Ghost-Bride/EN.voice.json",
+          "dialogue_records": "characters/char-078-Teresa-the-Ghost-Bride/EN.jsonl",
+          "speech_examples": "characters/char-078-Teresa-the-Ghost-Bride/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-078-Teresa-the-Ghost-Bride/JA.voice.json",
+          "dialogue_records": "characters/char-078-Teresa-the-Ghost-Bride/JA.jsonl",
+          "speech_examples": "characters/char-078-Teresa-the-Ghost-Bride/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-078-Teresa-the-Ghost-Bride/KO.voice.json",
+          "dialogue_records": "characters/char-078-Teresa-the-Ghost-Bride/KO.jsonl",
+          "speech_examples": "characters/char-078-Teresa-the-Ghost-Bride/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-078-Teresa-the-Ghost-Bride/SC.voice.json",
+          "dialogue_records": "characters/char-078-Teresa-the-Ghost-Bride/SC.jsonl",
+          "speech_examples": "characters/char-078-Teresa-the-Ghost-Bride/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-078-Teresa-the-Ghost-Bride/TC.voice.json",
+          "dialogue_records": "characters/char-078-Teresa-the-Ghost-Bride/TC.jsonl",
+          "speech_examples": "characters/char-078-Teresa-the-Ghost-Bride/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C079",
+      "source_id": "char-079",
+      "name": "Lawrence",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-079-Lawrence/EN.voice.json",
+          "dialogue_records": "characters/char-079-Lawrence/EN.jsonl",
+          "speech_examples": "characters/char-079-Lawrence/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-079-Lawrence/JA.voice.json",
+          "dialogue_records": "characters/char-079-Lawrence/JA.jsonl",
+          "speech_examples": "characters/char-079-Lawrence/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-079-Lawrence/KO.voice.json",
+          "dialogue_records": "characters/char-079-Lawrence/KO.jsonl",
+          "speech_examples": "characters/char-079-Lawrence/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-079-Lawrence/SC.voice.json",
+          "dialogue_records": "characters/char-079-Lawrence/SC.jsonl",
+          "speech_examples": "characters/char-079-Lawrence/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-079-Lawrence/TC.voice.json",
+          "dialogue_records": "characters/char-079-Lawrence/TC.jsonl",
+          "speech_examples": "characters/char-079-Lawrence/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C080",
+      "source_id": "char-080",
+      "name": "Westfield",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-080-Westfield/EN.voice.json",
+          "dialogue_records": "characters/char-080-Westfield/EN.jsonl",
+          "speech_examples": "characters/char-080-Westfield/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-080-Westfield/JA.voice.json",
+          "dialogue_records": "characters/char-080-Westfield/JA.jsonl",
+          "speech_examples": "characters/char-080-Westfield/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-080-Westfield/KO.voice.json",
+          "dialogue_records": "characters/char-080-Westfield/KO.jsonl",
+          "speech_examples": "characters/char-080-Westfield/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-080-Westfield/SC.voice.json",
+          "dialogue_records": "characters/char-080-Westfield/SC.jsonl",
+          "speech_examples": "characters/char-080-Westfield/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-080-Westfield/TC.voice.json",
+          "dialogue_records": "characters/char-080-Westfield/TC.jsonl",
+          "speech_examples": "characters/char-080-Westfield/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C081",
+      "source_id": "char-081",
+      "name": "Monica",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-081-Monica/EN.voice.json",
+          "dialogue_records": "characters/char-081-Monica/EN.jsonl",
+          "speech_examples": "characters/char-081-Monica/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-081-Monica/JA.voice.json",
+          "dialogue_records": "characters/char-081-Monica/JA.jsonl",
+          "speech_examples": "characters/char-081-Monica/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-081-Monica/KO.voice.json",
+          "dialogue_records": "characters/char-081-Monica/KO.jsonl",
+          "speech_examples": "characters/char-081-Monica/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-081-Monica/SC.voice.json",
+          "dialogue_records": "characters/char-081-Monica/SC.jsonl",
+          "speech_examples": "characters/char-081-Monica/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-081-Monica/TC.voice.json",
+          "dialogue_records": "characters/char-081-Monica/TC.jsonl",
+          "speech_examples": "characters/char-081-Monica/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C082",
+      "source_id": "char-082",
+      "name": "Little Santa Mary",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-082-Little-Santa-Mary/EN.voice.json",
+          "dialogue_records": "characters/char-082-Little-Santa-Mary/EN.jsonl",
+          "speech_examples": "characters/char-082-Little-Santa-Mary/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-082-Little-Santa-Mary/JA.voice.json",
+          "dialogue_records": "characters/char-082-Little-Santa-Mary/JA.jsonl",
+          "speech_examples": "characters/char-082-Little-Santa-Mary/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-082-Little-Santa-Mary/KO.voice.json",
+          "dialogue_records": "characters/char-082-Little-Santa-Mary/KO.jsonl",
+          "speech_examples": "characters/char-082-Little-Santa-Mary/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-082-Little-Santa-Mary/SC.voice.json",
+          "dialogue_records": "characters/char-082-Little-Santa-Mary/SC.jsonl",
+          "speech_examples": "characters/char-082-Little-Santa-Mary/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-082-Little-Santa-Mary/TC.voice.json",
+          "dialogue_records": "characters/char-082-Little-Santa-Mary/TC.jsonl",
+          "speech_examples": "characters/char-082-Little-Santa-Mary/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C083",
+      "source_id": "char-083",
+      "name": "Kamala",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-083-Kamala/EN.voice.json",
+          "dialogue_records": "characters/char-083-Kamala/EN.jsonl",
+          "speech_examples": "characters/char-083-Kamala/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-083-Kamala/JA.voice.json",
+          "dialogue_records": "characters/char-083-Kamala/JA.jsonl",
+          "speech_examples": "characters/char-083-Kamala/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-083-Kamala/KO.voice.json",
+          "dialogue_records": "characters/char-083-Kamala/KO.jsonl",
+          "speech_examples": "characters/char-083-Kamala/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-083-Kamala/SC.voice.json",
+          "dialogue_records": "characters/char-083-Kamala/SC.jsonl",
+          "speech_examples": "characters/char-083-Kamala/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-083-Kamala/TC.voice.json",
+          "dialogue_records": "characters/char-083-Kamala/TC.jsonl",
+          "speech_examples": "characters/char-083-Kamala/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C084",
+      "source_id": "char-084",
+      "name": "Lottery Mouse",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-084-Lottery-Mouse/EN.voice.json",
+          "dialogue_records": "characters/char-084-Lottery-Mouse/EN.jsonl",
+          "speech_examples": "characters/char-084-Lottery-Mouse/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-084-Lottery-Mouse/JA.voice.json",
+          "dialogue_records": "characters/char-084-Lottery-Mouse/JA.jsonl",
+          "speech_examples": "characters/char-084-Lottery-Mouse/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-084-Lottery-Mouse/KO.voice.json",
+          "dialogue_records": "characters/char-084-Lottery-Mouse/KO.jsonl",
+          "speech_examples": "characters/char-084-Lottery-Mouse/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-084-Lottery-Mouse/SC.voice.json",
+          "dialogue_records": "characters/char-084-Lottery-Mouse/SC.jsonl",
+          "speech_examples": "characters/char-084-Lottery-Mouse/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-084-Lottery-Mouse/TC.voice.json",
+          "dialogue_records": "characters/char-084-Lottery-Mouse/TC.jsonl",
+          "speech_examples": "characters/char-084-Lottery-Mouse/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C085",
+      "source_id": "char-085",
+      "name": "Lunar New Year Alia",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-085-Lunar-New-Year-Alia/EN.voice.json",
+          "dialogue_records": "characters/char-085-Lunar-New-Year-Alia/EN.jsonl",
+          "speech_examples": "characters/char-085-Lunar-New-Year-Alia/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-085-Lunar-New-Year-Alia/JA.voice.json",
+          "dialogue_records": "characters/char-085-Lunar-New-Year-Alia/JA.jsonl",
+          "speech_examples": "characters/char-085-Lunar-New-Year-Alia/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-085-Lunar-New-Year-Alia/KO.voice.json",
+          "dialogue_records": "characters/char-085-Lunar-New-Year-Alia/KO.jsonl",
+          "speech_examples": "characters/char-085-Lunar-New-Year-Alia/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-085-Lunar-New-Year-Alia/SC.voice.json",
+          "dialogue_records": "characters/char-085-Lunar-New-Year-Alia/SC.jsonl",
+          "speech_examples": "characters/char-085-Lunar-New-Year-Alia/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-085-Lunar-New-Year-Alia/TC.voice.json",
+          "dialogue_records": "characters/char-085-Lunar-New-Year-Alia/TC.jsonl",
+          "speech_examples": "characters/char-085-Lunar-New-Year-Alia/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C086",
+      "source_id": "char-086",
+      "name": "Valentine Genovia",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-086-Valentine-Genovia/EN.voice.json",
+          "dialogue_records": "characters/char-086-Valentine-Genovia/EN.jsonl",
+          "speech_examples": "characters/char-086-Valentine-Genovia/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-086-Valentine-Genovia/JA.voice.json",
+          "dialogue_records": "characters/char-086-Valentine-Genovia/JA.jsonl",
+          "speech_examples": "characters/char-086-Valentine-Genovia/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-086-Valentine-Genovia/KO.voice.json",
+          "dialogue_records": "characters/char-086-Valentine-Genovia/KO.jsonl",
+          "speech_examples": "characters/char-086-Valentine-Genovia/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-086-Valentine-Genovia/SC.voice.json",
+          "dialogue_records": "characters/char-086-Valentine-Genovia/SC.jsonl",
+          "speech_examples": "characters/char-086-Valentine-Genovia/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-086-Valentine-Genovia/TC.voice.json",
+          "dialogue_records": "characters/char-086-Valentine-Genovia/TC.jsonl",
+          "speech_examples": "characters/char-086-Valentine-Genovia/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C087",
+      "source_id": "char-087",
+      "name": "Judith, the Florist Lady",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-087-Judith-the-Florist-Lady/EN.voice.json",
+          "dialogue_records": "characters/char-087-Judith-the-Florist-Lady/EN.jsonl",
+          "speech_examples": "characters/char-087-Judith-the-Florist-Lady/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-087-Judith-the-Florist-Lady/JA.voice.json",
+          "dialogue_records": "characters/char-087-Judith-the-Florist-Lady/JA.jsonl",
+          "speech_examples": "characters/char-087-Judith-the-Florist-Lady/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-087-Judith-the-Florist-Lady/KO.voice.json",
+          "dialogue_records": "characters/char-087-Judith-the-Florist-Lady/KO.jsonl",
+          "speech_examples": "characters/char-087-Judith-the-Florist-Lady/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-087-Judith-the-Florist-Lady/SC.voice.json",
+          "dialogue_records": "characters/char-087-Judith-the-Florist-Lady/SC.jsonl",
+          "speech_examples": "characters/char-087-Judith-the-Florist-Lady/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-087-Judith-the-Florist-Lady/TC.voice.json",
+          "dialogue_records": "characters/char-087-Judith-the-Florist-Lady/TC.jsonl",
+          "speech_examples": "characters/char-087-Judith-the-Florist-Lady/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C088",
+      "source_id": "char-088",
+      "name": "Harley, the Florist",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-088-Harley-the-Florist/EN.voice.json",
+          "dialogue_records": "characters/char-088-Harley-the-Florist/EN.jsonl",
+          "speech_examples": "characters/char-088-Harley-the-Florist/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-088-Harley-the-Florist/JA.voice.json",
+          "dialogue_records": "characters/char-088-Harley-the-Florist/JA.jsonl",
+          "speech_examples": "characters/char-088-Harley-the-Florist/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-088-Harley-the-Florist/KO.voice.json",
+          "dialogue_records": "characters/char-088-Harley-the-Florist/KO.jsonl",
+          "speech_examples": "characters/char-088-Harley-the-Florist/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-088-Harley-the-Florist/SC.voice.json",
+          "dialogue_records": "characters/char-088-Harley-the-Florist/SC.jsonl",
+          "speech_examples": "characters/char-088-Harley-the-Florist/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-088-Harley-the-Florist/TC.voice.json",
+          "dialogue_records": "characters/char-088-Harley-the-Florist/TC.jsonl",
+          "speech_examples": "characters/char-088-Harley-the-Florist/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C089",
+      "source_id": "char-089",
+      "name": "Clara",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-089-Clara/EN.voice.json",
+          "dialogue_records": "characters/char-089-Clara/EN.jsonl",
+          "speech_examples": "characters/char-089-Clara/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-089-Clara/JA.voice.json",
+          "dialogue_records": "characters/char-089-Clara/JA.jsonl",
+          "speech_examples": "characters/char-089-Clara/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-089-Clara/KO.voice.json",
+          "dialogue_records": "characters/char-089-Clara/KO.jsonl",
+          "speech_examples": "characters/char-089-Clara/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-089-Clara/SC.voice.json",
+          "dialogue_records": "characters/char-089-Clara/SC.jsonl",
+          "speech_examples": "characters/char-089-Clara/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-089-Clara/TC.voice.json",
+          "dialogue_records": "characters/char-089-Clara/TC.jsonl",
+          "speech_examples": "characters/char-089-Clara/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C090",
+      "source_id": "char-090",
+      "name": "Katrina",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-090-Katrina/EN.voice.json",
+          "dialogue_records": "characters/char-090-Katrina/EN.jsonl",
+          "speech_examples": "characters/char-090-Katrina/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-090-Katrina/JA.voice.json",
+          "dialogue_records": "characters/char-090-Katrina/JA.jsonl",
+          "speech_examples": "characters/char-090-Katrina/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-090-Katrina/KO.voice.json",
+          "dialogue_records": "characters/char-090-Katrina/KO.jsonl",
+          "speech_examples": "characters/char-090-Katrina/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-090-Katrina/SC.voice.json",
+          "dialogue_records": "characters/char-090-Katrina/SC.jsonl",
+          "speech_examples": "characters/char-090-Katrina/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-090-Katrina/TC.voice.json",
+          "dialogue_records": "characters/char-090-Katrina/TC.jsonl",
+          "speech_examples": "characters/char-090-Katrina/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C091",
+      "source_id": "char-091",
+      "name": "Anemone",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-091-Anemone/EN.voice.json",
+          "dialogue_records": "characters/char-091-Anemone/EN.jsonl",
+          "speech_examples": "characters/char-091-Anemone/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-091-Anemone/JA.voice.json",
+          "dialogue_records": "characters/char-091-Anemone/JA.jsonl",
+          "speech_examples": "characters/char-091-Anemone/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-091-Anemone/KO.voice.json",
+          "dialogue_records": "characters/char-091-Anemone/KO.jsonl",
+          "speech_examples": "characters/char-091-Anemone/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-091-Anemone/SC.voice.json",
+          "dialogue_records": "characters/char-091-Anemone/SC.jsonl",
+          "speech_examples": "characters/char-091-Anemone/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-091-Anemone/TC.voice.json",
+          "dialogue_records": "characters/char-091-Anemone/TC.jsonl",
+          "speech_examples": "characters/char-091-Anemone/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C092",
+      "source_id": "char-092",
+      "name": "Themis",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-092-Themis/EN.voice.json",
+          "dialogue_records": "characters/char-092-Themis/EN.jsonl",
+          "speech_examples": "characters/char-092-Themis/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-092-Themis/JA.voice.json",
+          "dialogue_records": "characters/char-092-Themis/JA.jsonl",
+          "speech_examples": "characters/char-092-Themis/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-092-Themis/KO.voice.json",
+          "dialogue_records": "characters/char-092-Themis/KO.jsonl",
+          "speech_examples": "characters/char-092-Themis/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-092-Themis/SC.voice.json",
+          "dialogue_records": "characters/char-092-Themis/SC.jsonl",
+          "speech_examples": "characters/char-092-Themis/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-092-Themis/TC.voice.json",
+          "dialogue_records": "characters/char-092-Themis/TC.jsonl",
+          "speech_examples": "characters/char-092-Themis/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C093",
+      "source_id": "char-093",
+      "name": "Bella",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-093-Bella/EN.voice.json",
+          "dialogue_records": "characters/char-093-Bella/EN.jsonl",
+          "speech_examples": "characters/char-093-Bella/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-093-Bella/JA.voice.json",
+          "dialogue_records": "characters/char-093-Bella/JA.jsonl",
+          "speech_examples": "characters/char-093-Bella/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-093-Bella/KO.voice.json",
+          "dialogue_records": "characters/char-093-Bella/KO.jsonl",
+          "speech_examples": "characters/char-093-Bella/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-093-Bella/SC.voice.json",
+          "dialogue_records": "characters/char-093-Bella/SC.jsonl",
+          "speech_examples": "characters/char-093-Bella/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-093-Bella/TC.voice.json",
+          "dialogue_records": "characters/char-093-Bella/TC.jsonl",
+          "speech_examples": "characters/char-093-Bella/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C094",
+      "source_id": "char-094",
+      "name": "Leon",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-094-Leon/EN.voice.json",
+          "dialogue_records": "characters/char-094-Leon/EN.jsonl",
+          "speech_examples": "characters/char-094-Leon/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-094-Leon/JA.voice.json",
+          "dialogue_records": "characters/char-094-Leon/JA.jsonl",
+          "speech_examples": "characters/char-094-Leon/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-094-Leon/KO.voice.json",
+          "dialogue_records": "characters/char-094-Leon/KO.jsonl",
+          "speech_examples": "characters/char-094-Leon/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-094-Leon/SC.voice.json",
+          "dialogue_records": "characters/char-094-Leon/SC.jsonl",
+          "speech_examples": "characters/char-094-Leon/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-094-Leon/TC.voice.json",
+          "dialogue_records": "characters/char-094-Leon/TC.jsonl",
+          "speech_examples": "characters/char-094-Leon/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C095",
+      "source_id": "char-095",
+      "name": "Lawrence",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-095-Lawrence/EN.voice.json",
+          "dialogue_records": "characters/char-095-Lawrence/EN.jsonl",
+          "speech_examples": "characters/char-095-Lawrence/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-095-Lawrence/JA.voice.json",
+          "dialogue_records": "characters/char-095-Lawrence/JA.jsonl",
+          "speech_examples": "characters/char-095-Lawrence/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-095-Lawrence/KO.voice.json",
+          "dialogue_records": "characters/char-095-Lawrence/KO.jsonl",
+          "speech_examples": "characters/char-095-Lawrence/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-095-Lawrence/SC.voice.json",
+          "dialogue_records": "characters/char-095-Lawrence/SC.jsonl",
+          "speech_examples": "characters/char-095-Lawrence/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-095-Lawrence/TC.voice.json",
+          "dialogue_records": "characters/char-095-Lawrence/TC.jsonl",
+          "speech_examples": "characters/char-095-Lawrence/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C096",
+      "source_id": "char-096",
+      "name": "Estelle",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-096-Estelle/EN.voice.json",
+          "dialogue_records": "characters/char-096-Estelle/EN.jsonl",
+          "speech_examples": "characters/char-096-Estelle/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-096-Estelle/JA.voice.json",
+          "dialogue_records": "characters/char-096-Estelle/JA.jsonl",
+          "speech_examples": "characters/char-096-Estelle/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-096-Estelle/KO.voice.json",
+          "dialogue_records": "characters/char-096-Estelle/KO.jsonl",
+          "speech_examples": "characters/char-096-Estelle/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-096-Estelle/SC.voice.json",
+          "dialogue_records": "characters/char-096-Estelle/SC.jsonl",
+          "speech_examples": "characters/char-096-Estelle/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-096-Estelle/TC.voice.json",
+          "dialogue_records": "characters/char-096-Estelle/TC.jsonl",
+          "speech_examples": "characters/char-096-Estelle/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C097",
+      "source_id": "char-097",
+      "name": "Lyla",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-097-Lyla/EN.voice.json",
+          "dialogue_records": "characters/char-097-Lyla/EN.jsonl",
+          "speech_examples": "characters/char-097-Lyla/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-097-Lyla/JA.voice.json",
+          "dialogue_records": "characters/char-097-Lyla/JA.jsonl",
+          "speech_examples": "characters/char-097-Lyla/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-097-Lyla/KO.voice.json",
+          "dialogue_records": "characters/char-097-Lyla/KO.jsonl",
+          "speech_examples": "characters/char-097-Lyla/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-097-Lyla/SC.voice.json",
+          "dialogue_records": "characters/char-097-Lyla/SC.jsonl",
+          "speech_examples": "characters/char-097-Lyla/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-097-Lyla/TC.voice.json",
+          "dialogue_records": "characters/char-097-Lyla/TC.jsonl",
+          "speech_examples": "characters/char-097-Lyla/TC.speech.txt"
+        }
+      }
+    },
+    {
+      "id": "C098",
+      "source_id": "char-098",
+      "name": "Selene",
+      "languages": {
+        "EN": {
+          "voice_profile": "characters/char-098-Selene/EN.voice.json",
+          "dialogue_records": "characters/char-098-Selene/EN.jsonl",
+          "speech_examples": "characters/char-098-Selene/EN.speech.txt"
+        },
+        "JA": {
+          "voice_profile": "characters/char-098-Selene/JA.voice.json",
+          "dialogue_records": "characters/char-098-Selene/JA.jsonl",
+          "speech_examples": "characters/char-098-Selene/JA.speech.txt"
+        },
+        "KO": {
+          "voice_profile": "characters/char-098-Selene/KO.voice.json",
+          "dialogue_records": "characters/char-098-Selene/KO.jsonl",
+          "speech_examples": "characters/char-098-Selene/KO.speech.txt"
+        },
+        "SC": {
+          "voice_profile": "characters/char-098-Selene/SC.voice.json",
+          "dialogue_records": "characters/char-098-Selene/SC.jsonl",
+          "speech_examples": "characters/char-098-Selene/SC.speech.txt"
+        },
+        "TC": {
+          "voice_profile": "characters/char-098-Selene/TC.voice.json",
+          "dialogue_records": "characters/char-098-Selene/TC.jsonl",
+          "speech_examples": "characters/char-098-Selene/TC.speech.txt"
+        }
+      }
+    }
+  ]
+}

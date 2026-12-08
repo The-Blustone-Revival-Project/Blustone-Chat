@@ -1,0 +1,24 @@
+{
+  "openai_api_key": "",
+  "administrator_handles": [],
+  "portrait_cdn_base_url": "",
+  "fan_art_cdn_base_url": "",
+  "fan_art_max_records": 1,
+  "fan_art_max_viewed_records": 5,
+  "max_hunter_bots": 3,
+  "max_prior_scene_segments": 5,
+  "character_knowledge_limits": {
+    "limit": 20,
+    "max_roles": 3,
+    "max_goals": 2
+  },
+  "scene_log_retention_days": {
+    "production": 30
+  },
+  "discord_tokens": {
+    "C001": "",
+    "C003": "",
+    "C009": "",
+    "customer-service": ""
+  }
+}

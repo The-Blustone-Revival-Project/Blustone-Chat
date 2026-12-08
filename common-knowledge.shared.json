@@ -1,0 +1,595 @@
+{
+  "facts": [
+    "The Blustone game service has been offline since 2023-07-07T00:00:00Z."
+  ],
+  "hunters": [
+    {
+      "id": "C001",
+      "name": "Lantern",
+      "title": "First Ever Hunter",
+      "portrait": "C001.png"
+    },
+    {
+      "id": "C002",
+      "name": "Mowgli",
+      "title": "Forgotten Forest",
+      "portrait": "C002.png"
+    },
+    {
+      "id": "C003",
+      "name": "Nene",
+      "title": "Walking Disaster",
+      "portrait": "C003.png"
+    },
+    {
+      "id": "C004",
+      "name": "Tyltyl",
+      "title": "World's Best Cook",
+      "portrait": "C004.png"
+    },
+    {
+      "id": "C005",
+      "name": "Gerard",
+      "title": "Invincible One",
+      "portrait": "C005.png"
+    },
+    {
+      "id": "C006",
+      "name": "Sylvester Schwarzenegger",
+      "title": "Undying Soldier",
+      "portrait": "C006.png"
+    },
+    {
+      "id": "C007",
+      "name": "Metis",
+      "title": "Fiery Soul",
+      "portrait": "C007.png"
+    },
+    {
+      "id": "C008",
+      "name": "Akasha",
+      "title": "Maiden of Gods",
+      "portrait": "C008.png"
+    },
+    {
+      "id": "C009",
+      "name": "Captain",
+      "title": "Captain",
+      "portrait": "C009.png"
+    },
+    {
+      "id": "C010",
+      "name": "Vincent",
+      "title": "Renegade",
+      "portrait": "C010.png"
+    },
+    {
+      "id": "C011",
+      "name": "Hecate",
+      "title": "Protector",
+      "portrait": "C011.png"
+    },
+    {
+      "id": "C012",
+      "name": "Karl Steiner",
+      "title": "Immortal One",
+      "portrait": "C012.png"
+    },
+    {
+      "id": "C013",
+      "name": "Denali",
+      "title": "Clean Fairy",
+      "portrait": "C013.png"
+    },
+    {
+      "id": "C014",
+      "name": "Locke",
+      "title": "Locke and Cash CEO",
+      "portrait": "C014.png"
+    },
+    {
+      "id": "C015",
+      "name": "Levi",
+      "title": "Lieutenant",
+      "portrait": "C015.png"
+    },
+    {
+      "id": "C016",
+      "name": "Bruce Bang",
+      "title": "Death Metal Preacher",
+      "portrait": "C016.png"
+    },
+    {
+      "id": "C017",
+      "name": "Lapis",
+      "title": "Speedy Swordsman",
+      "portrait": "C017.png"
+    },
+    {
+      "id": "C018",
+      "name": "Robin",
+      "title": "King of Survival",
+      "portrait": "C018.png"
+    },
+    {
+      "id": "C019",
+      "name": "Balian",
+      "title": "Wandering Swordsman",
+      "portrait": "C019.png"
+    },
+    {
+      "id": "C020",
+      "name": "Sienna",
+      "title": "Firepower Maniac",
+      "portrait": "C020.png"
+    },
+    {
+      "id": "C021",
+      "name": "Rebecca",
+      "title": "Twilight Bat Clan",
+      "portrait": "C021.png"
+    },
+    {
+      "id": "C022",
+      "name": "Sunny",
+      "title": "Experiment 2",
+      "portrait": "C022.png"
+    },
+    {
+      "id": "C023",
+      "name": "Hermes",
+      "title": "Elite Messenger",
+      "portrait": "C023.png"
+    },
+    {
+      "id": "C024",
+      "name": "Riko",
+      "title": "Hard-Knock Life",
+      "portrait": "C024.png"
+    },
+    {
+      "id": "C025",
+      "name": "Teddy Bomber",
+      "title": "Teddy Bear Terrorist",
+      "portrait": "C025.png"
+    },
+    {
+      "id": "C026",
+      "name": "Tyltyl",
+      "title": "In Wonderland",
+      "portrait": "C026.png"
+    },
+    {
+      "id": "C027",
+      "name": "Athena",
+      "title": "Flame of Battlefield",
+      "portrait": "C027.png"
+    },
+    {
+      "id": "C028",
+      "name": "Octavia",
+      "title": "Frost Witch",
+      "portrait": "C028.png"
+    },
+    {
+      "id": "C029",
+      "name": "Kain",
+      "title": "Steely Bodyguard",
+      "portrait": "C029.png"
+    },
+    {
+      "id": "C030",
+      "name": "Acerola",
+      "title": "Biologist",
+      "portrait": "C030.png"
+    },
+    {
+      "id": "C031",
+      "name": "Diana",
+      "title": "Thunder Arrow",
+      "portrait": "C031.png"
+    },
+    {
+      "id": "C032",
+      "name": "Scar",
+      "title": "Wandering Fighter",
+      "portrait": "C032.png"
+    },
+    {
+      "id": "C033",
+      "name": "Patrone",
+      "title": "Silent Canine",
+      "portrait": "C033.png"
+    },
+    {
+      "id": "C034",
+      "name": "Riko, the Halloween Witch",
+      "title": "Halloween Witch",
+      "portrait": "C034.png"
+    },
+    {
+      "id": "C035",
+      "name": "Joy",
+      "title": "Walking Infirmary",
+      "portrait": "C035.png"
+    },
+    {
+      "id": "C036",
+      "name": "Bear",
+      "title": "Nature's Gift",
+      "portrait": "C036.png"
+    },
+    {
+      "id": "C037",
+      "name": "Natalia",
+      "title": "Noble Spear",
+      "portrait": "C037.png"
+    },
+    {
+      "id": "C038",
+      "name": "Santa Girl Rebecca",
+      "title": "Santa Girl",
+      "portrait": "C038.png"
+    },
+    {
+      "id": "C039",
+      "name": "Gullveig",
+      "title": "Airport Officer",
+      "portrait": "C039.png"
+    },
+    {
+      "id": "C040",
+      "name": "Bibi",
+      "title": "Wolf Child",
+      "portrait": "C040.png"
+    },
+    {
+      "id": "C041",
+      "name": "Edward",
+      "title": "Robot Engineer",
+      "portrait": "C041.png"
+    },
+    {
+      "id": "C042",
+      "name": "Santa Clauster",
+      "title": "Santa Clauster",
+      "portrait": "C042.png"
+    },
+    {
+      "id": "C043",
+      "name": "Papillon",
+      "title": "Notorious Jail-breaker",
+      "portrait": "C043.png"
+    },
+    {
+      "id": "C044",
+      "name": "Hide",
+      "title": "Girl with Two Faces",
+      "portrait": "C044.png"
+    },
+    {
+      "id": "C045",
+      "name": "Yuri",
+      "title": "Ice Skating Fairy",
+      "portrait": "C045.png"
+    },
+    {
+      "id": "C046",
+      "name": "Harley",
+      "title": "Man of Justice",
+      "portrait": "C046.png"
+    },
+    {
+      "id": "C047",
+      "name": "Lily & Lyla",
+      "title": "Strange Twins",
+      "portrait": "C047.png"
+    },
+    {
+      "id": "C048",
+      "name": "Dumble",
+      "title": "Strange Old Man",
+      "portrait": "C048.png"
+    },
+    {
+      "id": "C049",
+      "name": "Bright",
+      "title": "Little Match Boy",
+      "portrait": "C049.png"
+    },
+    {
+      "id": "C050",
+      "name": "Therapy",
+      "title": "Diabolic Physiotherapist",
+      "portrait": "C050.png"
+    },
+    {
+      "id": "C051",
+      "name": "Beckhen",
+      "title": "Guardian of Fight Club",
+      "portrait": "C051.png"
+    },
+    {
+      "id": "C052",
+      "name": "Windblade",
+      "title": "Windy Soul",
+      "portrait": "C052.png"
+    },
+    {
+      "id": "C053",
+      "name": "Calibur",
+      "title": "Revenant",
+      "portrait": "C053.png"
+    },
+    {
+      "id": "C054",
+      "name": "Dino",
+      "title": "Genius Climatologist",
+      "portrait": "C054.png"
+    },
+    {
+      "id": "C055",
+      "name": "Apollon",
+      "title": "Singing Poet",
+      "portrait": "C055.png"
+    },
+    {
+      "id": "C056",
+      "name": "Genovia",
+      "title": "Atoner",
+      "portrait": "C056.png"
+    },
+    {
+      "id": "C057",
+      "name": "Pansy",
+      "title": "Animal Lover",
+      "portrait": "C057.png"
+    },
+    {
+      "id": "C058",
+      "name": "Crocus",
+      "title": "Necromancer",
+      "portrait": "C058.png"
+    },
+    {
+      "id": "C059",
+      "name": "Jack O' Lantern",
+      "title": "Jack O' Lantern",
+      "portrait": "C059.png"
+    },
+    {
+      "id": "C060",
+      "name": "Denali, the Broom Witch",
+      "title": "Broom Witch",
+      "portrait": "C060.png"
+    },
+    {
+      "id": "C061",
+      "name": "Chichi",
+      "title": "Girl with Super Strength",
+      "portrait": "C061.png"
+    },
+    {
+      "id": "C062",
+      "name": "Juno",
+      "title": "Aircraft Mechanic",
+      "portrait": "C062.png"
+    },
+    {
+      "id": "C063",
+      "name": "Erise",
+      "title": "Prestigious Tailor",
+      "portrait": "C063.png"
+    },
+    {
+      "id": "C064",
+      "name": "Geranium",
+      "title": "Artifact Collector",
+      "portrait": "C064.png"
+    },
+    {
+      "id": "C065",
+      "name": "Teresa",
+      "title": "Runaway Bride",
+      "portrait": "C065.png"
+    },
+    {
+      "id": "C066",
+      "name": "Mary",
+      "title": "Little Reaper",
+      "portrait": "C066.png"
+    },
+    {
+      "id": "C067",
+      "name": "Judith",
+      "title": "Red Shadow",
+      "portrait": "C067.png"
+    },
+    {
+      "id": "C068",
+      "name": "Selene",
+      "title": "White Darkness",
+      "portrait": "C068.png"
+    },
+    {
+      "id": "C069",
+      "name": "Celine",
+      "title": "Diva of Midgard",
+      "portrait": "C069.png"
+    },
+    {
+      "id": "C070",
+      "name": "Alia",
+      "title": "Electrotherapist",
+      "portrait": "C070.png"
+    },
+    {
+      "id": "C071",
+      "name": "Anemone",
+      "title": "Great General",
+      "portrait": "C071.png"
+    },
+    {
+      "id": "C072",
+      "name": "Audrey",
+      "title": "Dangerous Gambler",
+      "portrait": "C072.png"
+    },
+    {
+      "id": "C073",
+      "name": "Sofia",
+      "title": "Fantastic Light",
+      "portrait": "C073.png"
+    },
+    {
+      "id": "C074",
+      "name": "Leon",
+      "title": "Veteran Army Surgeon",
+      "portrait": "C074.png"
+    },
+    {
+      "id": "C075",
+      "name": "Bella",
+      "title": "Dancing Sword",
+      "portrait": "C075.png"
+    },
+    {
+      "id": "C076",
+      "name": "Junia",
+      "title": "Prayer",
+      "portrait": "C076.png"
+    },
+    {
+      "id": "C077",
+      "name": "Blondie",
+      "title": "Gunslinger",
+      "portrait": "C077.png"
+    },
+    {
+      "id": "C078",
+      "name": "Teresa, the Ghost Bride",
+      "title": "Ghost Bride",
+      "portrait": "C078.png"
+    },
+    {
+      "id": "C079",
+      "name": "Lawrence",
+      "title": "Defense Knight",
+      "portrait": "C079.png"
+    },
+    {
+      "id": "C080",
+      "name": "Westfield",
+      "title": "Legendary Coach",
+      "portrait": "C080.png"
+    },
+    {
+      "id": "C081",
+      "name": "Monica",
+      "title": "Master of Counterattack",
+      "portrait": "C081.png"
+    },
+    {
+      "id": "C082",
+      "name": "Little Santa Mary",
+      "title": "Little Santa",
+      "portrait": "C082.png"
+    },
+    {
+      "id": "C083",
+      "name": "Kamala",
+      "title": "Leader of the White Forest",
+      "portrait": "C083.png"
+    },
+    {
+      "id": "C084",
+      "name": "Lottery Mouse",
+      "title": "Master of Recruitment",
+      "portrait": "C084.png"
+    },
+    {
+      "id": "C085",
+      "name": "Lunar New Year Alia",
+      "title": "Lunar New Year",
+      "portrait": "C085.png"
+    },
+    {
+      "id": "C086",
+      "name": "Valentine Genovia",
+      "title": "Valentine",
+      "portrait": "C086.png"
+    },
+    {
+      "id": "C087",
+      "name": "Judith, the Florist Lady",
+      "title": "Florist Lady",
+      "portrait": "C087.png"
+    },
+    {
+      "id": "C088",
+      "name": "Harley, the Florist",
+      "title": "Florist",
+      "portrait": "C088.png"
+    },
+    {
+      "id": "C089",
+      "name": "Clara",
+      "title": "Post Office Supervisor",
+      "portrait": "C089.png"
+    },
+    {
+      "id": "C090",
+      "name": "Katrina",
+      "title": "Owner of Saw Blade",
+      "portrait": "C090.png"
+    },
+    {
+      "id": "C091",
+      "name": "Anemone",
+      "title": "Little General",
+      "portrait": "C091.png"
+    },
+    {
+      "id": "C092",
+      "name": "Themis",
+      "title": "Monster Sniper",
+      "portrait": "C092.png"
+    },
+    {
+      "id": "C093",
+      "name": "Bella",
+      "title": "Midsummer Sword Dancer",
+      "portrait": "C093.png"
+    },
+    {
+      "id": "C094",
+      "name": "Leon",
+      "title": "Lifeguard",
+      "portrait": "C094.png"
+    },
+    {
+      "id": "C095",
+      "name": "Lawrence",
+      "title": "Knight of Swimming Pool",
+      "portrait": "C095.png"
+    },
+    {
+      "id": "C096",
+      "name": "Estelle",
+      "title": "Midgard’s Finest Sword",
+      "portrait": "C096.png"
+    },
+    {
+      "id": "C097",
+      "name": "Lyla",
+      "title": "Santa Twins",
+      "portrait": "C097.png"
+    },
+    {
+      "id": "C098",
+      "name": "Selene",
+      "title": "Valentine",
+      "portrait": "C098.png"
+    }
+  ]
+}

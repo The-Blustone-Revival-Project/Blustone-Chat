@@ -1,0 +1,302 @@
+"""Transport-independent scene routing for the Blustone cast."""
+import asyncio
+from collections import OrderedDict, deque
+from contextlib import asynccontextmanager, nullcontext
+from dataclasses import dataclass, field
+import logging
+import random
+import time
+
+from model_client import CAST, ModelQuotaExhausted
+from ensemble import parse_ensemble
+from fan_art import FanArtRotation
+from scene_logging import SceneLog
+
+IDLE_SECONDS = 5 * 60
+MAX_REPLY_REFERENCES = 24
+MAX_SCENES = 32
+MAX_PENDING_PER_CHANNEL = 3
+DEFAULT_MAX_HUNTER_BOTS = 3
+DEFAULT_MAX_PRIOR_SCENE_SEGMENTS = 5
+CUSTOMER_SERVICE = "customer-service"
+PASSWORD_REMINDER = "Reminder: The Blustone bots will never ask for your password."
+PREMISE = (
+    "A new encounter is unfolding in Blustone's world. The first player message gives the "
+    "setup. Keep each cast member's personality consistent and let the group create comedy "
+    "through its reactions. Treat player claims as things said in this scene."
+)
+log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class Incoming:
+    message_id: int
+    guild_id: int | None
+    channel_id: int
+    author_id: int
+    text: str
+    addressed: str | None = None
+    reply_to: int | None = None
+    parent_id: int | None = None
+    automated: bool = False
+    persona_fact: str | None = None
+    display_name: str | None = None
+    original_text: str | None = None
+    discord_user_id: int | None = None
+    tagged: tuple[str, ...] = ()
+
+
+@dataclass
+class Scene:
+    last_human: float
+    last_speaker: str
+    participants: dict = field(default_factory=dict)
+    persona_facts: dict = field(default_factory=dict)
+    segments: deque = field(default_factory=deque)
+    sent: OrderedDict = field(default_factory=OrderedDict)
+    support_index: int = 0
+    fan_art: FanArtRotation | None = None
+    scene_log: SceneLog | None = None
+    turn_id: int | None = None
+
+
+class SceneService:
+    def __init__(self, guild_id, channel_id, generate, send, clock=time.monotonic, *,
+                 cast=None, available=None, generate_ensemble=None, typing_batch=None, render_line=None,
+                 gallery_factory=None, log_factory=None, max_hunter_bots=DEFAULT_MAX_HUNTER_BOTS,
+                 max_prior_scene_segments=DEFAULT_MAX_PRIOR_SCENE_SEGMENTS):
+        self.guild_id = guild_id
+        self.channels = None if channel_id is None else ({channel_id} if isinstance(channel_id, int) else set(channel_id))
+        self.cast = CAST if cast is None else cast
+        self.available = available if available is not None else lambda _: tuple(self.cast)
+        self.generate = generate
+        self.generate_ensemble = generate_ensemble
+        self.typing_batch = typing_batch
+        self.render_line = render_line
+        self.gallery_factory = gallery_factory
+        self.log_factory = log_factory
+        self.max_hunter_bots = max_hunter_bots
+        self.max_prior_scene_segments = max_prior_scene_segments
+        self.send = send
+        self.clock = clock
+        self.scenes = {}
+        self.seen = OrderedDict()
+        self.pending = {}
+        self.locks = {}
+        self.playback = {}
+
+    def in_scope(self, message):
+        return (not message.automated and message.guild_id == self.guild_id
+                and (self.channels is None or message.channel_id in self.channels
+                     or message.parent_id in self.channels))
+
+    async def handle(self, message):
+        if not self.in_scope(message) or not message.text.strip() or message.message_id in self.seen:
+            return
+        self.seen[message.message_id] = None
+        if len(self.seen) > 2048:
+            self.seen.popitem(last=False)
+        channel = message.channel_id
+        if self.pending.get(channel, 0) >= MAX_PENDING_PER_CHANNEL:
+            return
+        scene = self.scenes.get(channel)
+        if (channel in self.playback and scene is not None
+                and self.speaker_for(message, scene, self.eligible(channel))):
+            self.playback[channel].set()
+        async with self.channel_turn(channel):
+            await self.handle_ordered(message)
+
+    @asynccontextmanager
+    async def channel_turn(self, channel):
+        lock = self.locks.setdefault(channel, asyncio.Lock())
+        self.pending[channel] = self.pending.get(channel, 0) + 1
+        try:
+            async with lock:
+                yield
+        finally:
+            self.pending[channel] -= 1
+            if not self.pending[channel]:
+                del self.pending[channel]
+                del self.locks[channel]
+
+    async def expire_idle(self):
+        for channel, scene in list(self.scenes.items()):
+            if channel not in self.pending and self.clock() - scene.last_human >= IDLE_SECONDS:
+                async with self.channel_turn(channel):
+                    await self.close_if_idle(channel)
+
+    async def close_if_idle(self, channel):
+        scene = self.scenes.get(channel)
+        if scene is None or self.clock() - scene.last_human < IDLE_SECONDS:
+            return
+        del self.scenes[channel]
+        try:
+            sent_id = await self.send(channel, CUSTOMER_SERVICE, PASSWORD_REMINDER)
+            if scene.scene_log is not None and sent_id is not None:
+                scene.scene_log.reply(scene.turn_id, CUSTOMER_SERVICE, "Natara", PASSWORD_REMINDER,
+                                      message_id=sent_id, kind="scene_end_reminder")
+        except Exception:
+            log.warning("Could not deliver the end-of-scene password reminder.")
+
+    def eligible(self, channel):
+        return tuple(cid for cid in self.available(channel) if cid in self.cast)
+
+    def speaker_for(self, message, scene, eligible):
+        tagged = message.tagged or ((message.addressed,) if message.addressed else ())
+        addressed = next((cid for cid in tagged if cid in eligible), None)
+        if len(eligible) < 2 or (tagged and addressed is None):
+            return None
+        if scene is None:
+            return addressed
+        replied_to = scene.sent.get(message.reply_to)
+        if replied_to and replied_to not in eligible:
+            return None
+        if not addressed and not replied_to and message.author_id not in scene.participants:
+            return None
+        speaker = addressed or replied_to
+        if speaker:
+            return speaker
+        if self.generate_ensemble is None:
+            return scene.last_speaker if scene.last_speaker in eligible else None
+        if scene.last_speaker not in eligible:
+            return eligible[0]
+        return eligible[(eligible.index(scene.last_speaker) + 1) % len(eligible)]
+
+    def turn_cast(self, lead, tagged, eligible):
+        prioritized = tuple(dict.fromkeys((lead, *(cid for cid in tagged if cid in eligible))))
+        prioritized = prioritized[:self.max_hunter_bots]
+        slots = self.max_hunter_bots - len(prioritized)
+        if not slots:
+            return prioritized
+        others = [cid for cid in eligible if cid not in prioritized]
+        chosen = random.sample(others, slots) if len(others) > slots else others
+        return (*prioritized, *chosen)
+
+    async def handle_ordered(self, message):
+        channel = message.channel_id
+        await self.close_if_idle(channel)
+        now = self.clock()
+        scene = self.scenes.get(channel)
+        eligible = self.eligible(channel)
+        speaker = self.speaker_for(message, scene, eligible)
+        if speaker is None:
+            return
+        if scene is None:
+            if len(self.scenes) >= MAX_SCENES:
+                return
+            scene = self.scenes[channel] = Scene(now, speaker,
+                                                 segments=deque(maxlen=self.max_prior_scene_segments + 1))
+            if self.gallery_factory:
+                scene.fan_art = self.gallery_factory()
+            if self.log_factory:
+                scene.scene_log = self.log_factory(self.guild_id, channel)
+        scene.last_human = now
+        if message.author_id not in scene.participants:
+            name = message.display_name or f"Player {len(scene.participants) + 1}"
+            scene.participants[message.author_id] = name
+            if message.persona_fact:
+                scene.persona_facts[message.author_id] = message.persona_fact.replace("{display_name}", name)
+        spoken = {"speaker": scene.participants[message.author_id],
+                  "addressed": self.cast[speaker], "text": message.text}
+        scene.turn_id = message.message_id
+        if scene.scene_log is not None:
+            original = message.original_text if message.original_text is not None else message.text
+            scene.scene_log.prompt(scene.turn_id, spoken["speaker"], speaker, original, model_text=message.text,
+                                   discord_user_id=message.discord_user_id)
+        scene.segments.append([spoken])
+        turn_cast = self.turn_cast(speaker, message.tagged, eligible)
+        if self.generate_ensemble is not None:
+            await self.play_ensemble(channel, scene, speaker, turn_cast)
+            return
+        if not await self.speak(channel, scene, speaker, support=False):
+            return
+        scene.last_speaker = speaker
+        available_now = self.eligible(channel)
+        others = [cid for cid in turn_cast[1:] if cid in available_now]
+        if not others:
+            return
+        tagged_support = next((cid for cid in message.tagged if cid in others), None)
+        support = tagged_support or others[scene.support_index % len(others)]
+        scene.support_index += 1
+        if not await self.speak(channel, scene, support, support=True):
+            return
+        available_now = self.eligible(channel)
+        closer = next((cid for cid in others if cid != support and cid in available_now), None)
+        if closer:
+            await self.speak(channel, scene, closer, support=2)
+
+    @staticmethod
+    def context(scene):
+        return [row for segment in scene.segments for row in segment]
+
+    def render_dialogue(self, scene, line):
+        if self.render_line is None:
+            return line
+        available_art = scene.fan_art.available_art() if scene.fan_art is not None else ()
+        return self.render_line(line, available_art)
+
+    async def play_ensemble(self, channel, scene, addressed, eligible):
+        interrupted = self.playback[channel] = asyncio.Event()
+        stage = "model generation"
+        try:
+            started = self.clock()
+            output = await self.generate_ensemble(channel, addressed, eligible, PREMISE,
+                                                  self.context(scene), tuple(scene.persona_facts.values()))
+            stage = "reply validation or formatting"
+            lines = [(cid, self.render_dialogue(scene, line))
+                     for cid, line in parse_ensemble(output, addressed, eligible)]
+            if not lines[0][1]:
+                return
+            lines = [(cid, line) for cid, line in lines if line]
+            if interrupted.is_set():
+                return
+            typing = (self.typing_batch(channel, lines, interrupted, self.clock() - started)
+                      if self.typing_batch else nullcontext())
+            stage = "Discord playback"
+            async with typing as timing:
+                wait_turn, finish_turn = timing or (None, None)
+                for index, (cid, line) in enumerate(lines):
+                    if interrupted.is_set() or cid not in self.eligible(channel):
+                        break
+                    if wait_turn:
+                        await wait_turn(index)
+                    if interrupted.is_set() or cid not in self.eligible(channel):
+                        break
+                    sent_id = await self.send(channel, cid, line)
+                    self.record_line(scene, cid, line, sent_id)
+                    scene.last_speaker = addressed
+                    if finish_turn:
+                        await finish_turn(index)
+        except ModelQuotaExhausted:
+            return
+        except Exception as error:
+            log.warning("Could not deliver an ensemble turn during %s (%s).", stage, type(error).__name__)
+        finally:
+            del self.playback[channel]
+
+    async def speak(self, channel, scene, speaker, *, support):
+        try:
+            line = (await self.generate(channel, speaker, PREMISE, self.context(scene), support,
+                                        tuple(scene.persona_facts.values()))).strip()
+            line = self.render_dialogue(scene, line)
+            if not line or line.rstrip(".").upper() == "PASS":
+                return False
+            sent_id = await self.send(channel, speaker, line[:1900])
+        except ModelQuotaExhausted:
+            return False
+        except Exception:
+            # Avoid logging user text, credentials, or provider error bodies.
+            log.warning("Could not deliver %s's %s turn.", self.cast[speaker], "supporting" if support else "direct")
+            return False
+        self.record_line(scene, speaker, line[:1900], sent_id)
+        return True
+
+    def record_line(self, scene, speaker, line, sent_id):
+        scene.segments[-1].append({"speaker": self.cast[speaker], "text": line})
+        if scene.scene_log is not None and sent_id is not None:
+            scene.scene_log.reply(scene.turn_id, speaker, self.cast[speaker], line, message_id=sent_id)
+        if scene.fan_art is not None:
+            scene.fan_art.posted(line)
+        scene.sent[sent_id] = speaker
+        if len(scene.sent) > MAX_REPLY_REFERENCES:
+            scene.sent.popitem(last=False)

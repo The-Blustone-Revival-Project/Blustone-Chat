@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.venv/
+.env
+/discord-notes.txt
+/source-material/
+/.source-material-copy/
+/profile-build/
+/discord-config.json
+/docker-config/
+/common-knowledge.json
+/remembered-facts.sqlite3*
+/scene-logs/

@@ -1,0 +1,62 @@
+# Blustone Chat
+
+Blustone Chat runs English-language ensemble scenes in Discord. Natara listens for players, and each hunter posts through their own Discord account. See the [Discord production setup](discord-setup.md) for configuration, startup, and logging.
+
+The Blustone deployment requires access to the private `blustone-chat-assets` repository and generated character profiles. The separate checkout holds artwork, media catalogs, and the source snapshot. Check it out alongside this repository or set `BLUSTONE_CONTENT_DIR` to its location. The dialogue corpus uses Git LFS. In that checkout, `source-material` holds the dialogue exports, five dialogue JET packs, lore, and the `INGAME_TALK.db` and `CHAR_STR.db` exports. Paths in this app's `characters.json` are relative to the content checkout.
+
+Model-facing text uses YAML. Images travel as image inputs, and ensemble replies use the Responses API's structured response format.
+
+## License
+
+Copyright © 2026 Nick Stinger.
+
+Blustone Chat software is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). This license applies to the software in this repository. The separate private assets and source material are outside its scope.
+
+Blustone Chat is an independent fan project. It references character names, titles, and lore from Blustone. Rights in the original game material remain with their respective holders.
+
+## Verify a public checkout
+
+With Python 3.13 and Docker Compose, run the unit tests and the Docker smoke test:
+
+```sh
+python -m pip install -r requirements.txt
+python -m unittest
+python tests/smoke_docker.py
+```
+
+The smoke test creates synthetic fixtures, builds the Linux image, and checks configuration and state persistence in containers with networking disabled. It needs no private checkout or API credentials. Docker needs network access during the image build to fetch the base image and dependencies.
+
+## Build the full roster profiles
+
+```powershell
+py build_profiles.py --local-only
+py build_profiles.py
+py build_speech_directions.py
+py build_comedy_directions.py
+```
+
+The local-only build indexes every story scene in which a roster character has attributed dialogue and exports that character’s speech profiles for all available languages. The second command uses GPT-6.2 Sol with `NARRATIVE_API_KEY` to propose source-linked facts, roles, goals, relationships, and beliefs. It reviews English scene data with localized rows filling missing entries. Scene links travel with the input so alternate paths can be distinguished.
+
+Generated files are in `profile-build`. Each character gets a `knowledge.json` with their scene index and proposed facts, along with their language-specific `*.voice.json` files. The report lists any failed batch and characters without story scenes. Repeat the same command to reuse completed checkpoints and retry failures. Generated knowledge is mechanically checked for valid citations and direct character involvement. The Discord service uses these profiles for live validation, selecting baseline context and scene-relevant facts from the current speaker's knowledge.
+
+Reviewed gender, species, tribe, and upbringing are tracked in `character-identities.json`. Evidence references point to English dialogue by resource, scene, and entry ID. Run `py build_profiles.py --identity-only` to update existing profiles without API calls. The live prompt receives the current speaker's identity fields. Source references stay in the local profiles.
+
+The full catalog’s gender and species labels were imported from the edited hunter catalog CSV.
+
+Game cards for the same hunter share their knowledge at runtime. Each card keeps its own voice profile, title, and official portrait. The model can choose a base or alternate portrait from the catalog. When it chooses a portrait, the service can supply the CDN image before posting so the hunters can comment on visible details.
+
+### Natara
+
+Natara is a female Sapien and an out-of-game customer service persona. Her current Discord replies report service status without model calls. When her persona is developed, she will have her own model configuration and instructions, separate from the hunter ensemble.
+
+The profile build extracts English character titles from the `001|TITLE` through `499|TITLE` records in the local `CHAR_STR.db/live.jsonl` export and refreshes the `hunters` list in the tracked `common-knowledge.shared.json`. Each hunter has an ID, name, title, and official portrait filename. Edit the `facts` list to maintain shared game lore. Run `py build_profiles.py --runtime-data-only` to refresh the catalog without rebuilding character profiles or making API calls.
+
+The Discord service reads shared lore and titles from the built file. This material sits outside the per-character knowledge cap. Keep Discord usernames and player-specific lore in the optional, Git-ignored `common-knowledge.json` under `discord_users`. That lore applies only when the corresponding player is in the scene.
+
+The speech-direction build selects up to 24 speech examples per character and language, sampling different sources, emotions, and deliveries. It writes individualized guidance to `speech-directions.json` in each character folder and reports coverage in `speech-report.json`. The underlying language profile and full speech export remain available as evidence.
+
+`curated-character-knowledge.json` holds reviewed dialogue and lore facts with citations. The profile build validates their references.
+
+For characters with no attributed story dialogue, `profile-seeds.json` records the small amount of knowledge supported directly by battle and victory lines.
+
+The comedy build drafts English guidance for characters outside the live trio using linked dialogue exchanges. It keeps alternate branches visible, checks citations against the character's own sampled exchanges, and flags thin evidence. Drafts and the confidence report are written to `profile-build/comedy` for review before enabling them in Discord.

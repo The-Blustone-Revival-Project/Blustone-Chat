@@ -1,0 +1,36 @@
+services:
+  bot:
+    build: .
+    image: blustone-chat:local
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 30s
+    volumes:
+      - type: bind
+        source: ${BLUSTONE_CONFIG_DIR:-./docker-config}
+        target: /config
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${BLUSTONE_PROFILES_DIR:-./profile-build/characters}
+        target: /app/profile-build/characters
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: volume
+        source: bot-state
+        target: /state
+      - type: bind
+        source: ${BLUSTONE_CONTENT_DIR:-../blustone-chat-assets}/catalogs
+        target: /content/catalogs
+        read_only: true
+        bind:
+          create_host_path: false
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  bot-state:
