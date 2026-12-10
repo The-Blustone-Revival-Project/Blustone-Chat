@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import yaml
 
-from attack_videos import link_attack_videos
+from attack_videos import finish_attack_reply, link_attack_videos
 from discord_service import ensemble_typing, send_scene_message
 from ensemble import ensemble_payload, parse_ensemble
 from fan_art import FanArtRotation, validate_fan_art_limit
@@ -22,6 +22,48 @@ def turn(*lines):
 
 
 class EnsemblePromptTests(unittest.TestCase):
+    def test_attack_reply_uses_only_the_tool_approved_clip(self):
+        draft = turn(("C001", "Watch this. [[attack:C003]]"))
+        stripped = finish_attack_reply(draft, None, ensemble=True)
+        self.assertEqual(parse_ensemble(stripped, "C001", ("C001",)), [("C001", "Watch this.")])
+        approved = finish_attack_reply(draft, "C001", ensemble=True)
+        self.assertEqual(parse_ensemble(approved, "C001", ("C001",)), [
+            ("C001", "Watch this.\n[[attack:C001]]"),
+        ])
+
+    def test_scene_action_and_discord_styles_survive_reply_validation(self):
+        text = "**Careful!** That was ***almost*** a disaster.\n\n*A book falls off the table.*\n\n||It was the manual.||"
+        parsed = parse_ensemble(turn(("C001", text)), "C001", ("C001",))
+        self.assertEqual(parsed, [("C001", text)])
+        self.assertEqual(link_portraits(parsed[0][1], (), ""), text)
+
+    def test_gallery_tool_only_exposes_unseen_art_after_a_draw_and_forces_its_link(self):
+        base = "https://cdn.example.test/fan/"
+        item = {"id": "FA001", "filename": "tree.jpg", "characters": ["C010"]}
+        gallery = FanArtRotation([item], base)
+        actor = {"name": "Lantern", "profile": {"character_direction": "Direct", "locale_direction": []},
+                 "knowledge": []}
+        request = ensemble_payload({"C001": actor}, "C001", "Gallery.", [], {})
+        gallery.attach(request, tool_turn=1)
+        self.assertIsInstance(request["input"][-1]["content"], dict)
+        self.assertEqual(gallery.available_art(), [])
+        _, draw = gallery.offer()
+        details, image = draw()
+        self.assertEqual(yaml.safe_load(details["text"])["depicted_characters"], ["C010"])
+        self.assertEqual(image["image_url"], base + item["filename"])
+        self.assertFalse(gallery.seen)
+        self.assertIsNone(gallery.offer())
+        output = gallery.ensure_shown(turn(("C001", "Look at those branches.")), ensemble=True)
+        line = parse_ensemble(output, "C001", ("C001",))[0][1]
+        self.assertIn("[[fan-art:FA001]]", line)
+        gallery.posted(link_portraits(line, (), "", fan_art=gallery.available_art(), fan_art_cdn=base))
+        self.assertEqual(gallery.seen, {"FA001"})
+        follow_up = ensemble_payload({"C001": actor}, "C001", "Gallery.", [], {})
+        gallery.attach(follow_up, tool_turn=2)
+        self.assertEqual(follow_up["input"][-1]["content"][1]["image_url"], base + item["filename"])
+        self.assertEqual(follow_up["input"][-2]["content"]["fan_art"]["depicted_characters_by_image"],
+                         {"FA001": ["C010"]})
+
     def test_official_portrait_review_preserves_fan_art_and_cached_prefix(self):
         actor = {"name": "Denali", "profile": {"character_direction": "Direct", "locale_direction": []},
                  "knowledge": []}
@@ -198,6 +240,27 @@ class EnsemblePromptTests(unittest.TestCase):
 
 
 class EnsembleSceneTests(unittest.IsolatedAsyncioTestCase):
+    async def test_hunter_reaction_targets_previous_hunter_and_stays_out_of_dialogue(self):
+        posted, reactions = [], []
+
+        async def generate(*_):
+            return turn(("C001", "First. [[react:eyes]]"),
+                        ("C003", "Second. [[react:laugh]]"),
+                        ("C001", "Third. [[react:agree]]"))
+
+        async def send(channel, cid, line):
+            posted.append((cid, line))
+            return 100 + len(posted)
+
+        async def react(channel, cid, message_id, emoji):
+            reactions.append((channel, cid, message_id, emoji))
+
+        service = SceneService(1, 2, None, send, available=lambda _: ("C001", "C003"),
+                               generate_ensemble=generate, react=react)
+        await service.handle(Incoming(1, 1, 2, 3, "Hello.", tagged=("C001",)))
+        self.assertEqual(posted, [("C001", "First."), ("C003", "Second."), ("C001", "Third.")])
+        self.assertEqual(reactions, [(2, "C003", 101, "😂")])
+
     async def test_tagged_hunters_fill_context_before_random_channel_hunters(self):
         cast = {f"C{i:03}": f"Hunter {i}" for i in range(1, 12)}
         eligible = tuple(cast)[:10]

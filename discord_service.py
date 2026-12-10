@@ -10,7 +10,7 @@ import re
 import sqlite3
 import time
 
-from attack_videos import has_attack_video, link_attack_videos, load_attack_videos
+from attack_videos import ATTACK_VIDEO_TOOL, finish_attack_reply, has_attack_video, link_attack_videos, load_attack_videos
 from content_paths import CATALOG_ROOT
 from discord_config import (
     Config, load_actors, load_common_knowledge, read_config, relevant_knowledge,
@@ -20,6 +20,7 @@ from ensemble import ensemble_payload, parse_ensemble
 from fan_art import FanArtRotation, load_fan_art
 from hunter_variants import identity_cards
 from model_client import CAST, ROOT, ModelQuotaExhausted, payload, respond
+from model_prompt import yaml_prompt
 from portraits import OfficialPortraits, link_portraits, linked_portrait_urls, load_portrait_alternates
 from remembered_facts import RememberedFacts, parse_remember, remember_reply
 from scene_logging import SceneLog, delete_expired_scene_logs
@@ -209,15 +210,14 @@ def accessible(client, guild_id, channel, discord):
 
 async def run(discord, config, cast, common_knowledge, known_users, fan_art, reply_mode="ensemble", *,
               scene_log_dir=None, portrait_alternates=(), attack_videos=None,
-              memory_db=ROOT / "remembered-facts.sqlite3"):
+              memory_db=ROOT / "remembered-facts.sqlite3", fan_art_tool=False):
     memory = RememberedFacts(memory_db)
     portraits = OfficialPortraits(common_knowledge["hunters"], config.portrait_cdn_base_url, portrait_alternates)
     attack_videos = attack_videos or {}
     attack_video_urls = set(attack_videos.values())
     common_knowledge = {**common_knowledge, "portrait_links_available": bool(config.portrait_cdn_base_url),
                         "portrait_aliases": portraits.aliases(),
-                        "alternate_portraits": list(portrait_alternates) if portraits.urls else [],
-                        "attack_video_hunters": sorted(attack_videos)}
+                        "alternate_portraits": list(portrait_alternates) if portraits.urls else []}
     model_slots = asyncio.Semaphore(3)
     clients = {}
     quota_error = None
@@ -272,7 +272,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
                 scene.scene_log.reply(scene.turn_id, CUSTOMER_SERVICE, "Natara", natara_status(quota_error),
                                       message_id=message.id, kind="appearance_closure_notice")
 
-    async def request_model(guild_id, channel_id, character_id, request):
+    async def request_model(guild_id, channel_id, character_id, request, *, functions=()):
         nonlocal quota_error
         try:
             async with model_slots:
@@ -281,7 +281,9 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
                 scene = services[guild_id].scenes[channel_id]
                 on_request = (partial(scene.scene_log.model_request, scene.turn_id, character_id)
                               if scene.scene_log is not None else None)
-                text, _ = await asyncio.to_thread(respond, request, config.llm_token, on_request=on_request)
+                options = {"functions": functions} if functions else {}
+                text, _ = await asyncio.to_thread(respond, request, config.llm_token,
+                                                  on_request=on_request, **options)
         except ModelQuotaExhausted as error:
             if quota_error is None:
                 quota_error = error.code
@@ -340,12 +342,36 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
             return selected, common
 
         async def reply_with_portraits(channel, cid, request, transcript, *, ensemble_cast=None):
+            scene = service.scenes[channel]
+            gallery = scene.fan_art
+            gallery.attach(request, tool_turn=scene.turn_id if fan_art_tool else None)
             recent = portraits.recent(transcript)
             portraits.attach(request, recent)
-            draft = await request_model(guild_id, channel, cid, request)
+            gallery_tool = gallery.offer() if fan_art_tool else None
+            functions = [gallery_tool] if gallery_tool is not None else []
+            selected_video = None
+
+            def find_attack_video(arguments):
+                nonlocal selected_video
+                hunter = arguments.get("hunter_id") if isinstance(arguments, dict) else None
+                if isinstance(hunter, str) and hunter in attack_videos:
+                    selected_video = hunter
+                    return yaml_prompt({"available": True, "show_in_reply": f"[[attack:{hunter}]]"})
+                return yaml_prompt({"available": False})
+
+            def finish(output):
+                return finish_attack_reply(output, selected_video, ensemble=ensemble_cast is not None)
+
+            if attack_videos:
+                functions.append((ATTACK_VIDEO_TOOL, find_attack_video))
+            draft = await request_model(guild_id, channel, cid, request, functions=functions)
+            if fan_art_tool and gallery.pending is not None and gallery.pending["id"] not in gallery.seen:
+                if ensemble_cast is not None:
+                    parse_ensemble(draft, cid, ensemble_cast)
+                return finish(gallery.ensure_shown(draft, ensemble=ensemble_cast is not None))
             choices = portraits.selected(draft)
             if set(choices) <= set(recent):
-                return draft
+                return finish(draft)
             if ensemble_cast is not None:
                 original = parse_ensemble(draft, cid, ensemble_cast)
             portraits.attach(request, (*choices, *recent), draft=draft)
@@ -354,14 +380,14 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
                 if ensemble_cast is not None:
                     revised_lines = parse_ensemble(revised, cid, ensemble_cast)
                     if [speaker for speaker, _ in revised_lines] != [speaker for speaker, _ in original]:
-                        return draft
+                        return finish(draft)
                 if portraits.selected(revised) == choices:
-                    return revised
+                    return finish(revised)
             except ModelQuotaExhausted:
                 raise
             except (RuntimeError, ValueError) as error:
                 log.warning("Could not appraise an official portrait (%s).", type(error).__name__)
-            return draft
+            return finish(draft)
 
         async def generate(channel, cid, premise, transcript, supporting, player_facts):
             if not can_send(channel, cid):
@@ -369,7 +395,6 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
             selected, common = await context((cid,), transcript)
             request = payload(cid, selected[cid], {"premise": premise}, transcript, supporting,
                               common_knowledge=common, player_facts=player_facts)
-            service.scenes[channel].fan_art.attach(request)
 
             async def model_reply():
                 return await reply_with_portraits(channel, cid, request, transcript)
@@ -380,7 +405,6 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
         async def generate_ensemble(channel, addressed, eligible, premise, transcript, player_facts):
             selected, common = await context(eligible, transcript)
             request = ensemble_payload(selected, addressed, premise, transcript, common, player_facts=player_facts)
-            service.scenes[channel].fan_art.attach(request)
             destination = destination_for(channel, addressed)
             async with show_typing(destination, discord.HTTPException):
                 return await reply_with_portraits(channel, addressed, request, transcript, ensemble_cast=eligible)
@@ -400,14 +424,25 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
                                                **art_options)
             return message.id
 
+        async def react(channel, cid, message_id, emoji):
+            if can_send(channel, cid):
+                try:
+                    message = destination_for(channel, cid).get_partial_message(message_id)
+                    await message.add_reaction(emoji)
+                    log.info("Added hunter reaction (hunter=%s message=%s channel=%s).", cid, message_id, channel)
+                except discord.HTTPException as error:
+                    log.warning("Discord rejected a hunter reaction (hunter=%s message=%s channel=%s status=%s).",
+                                cid, message_id, channel, error.status)
+
         service = SceneService(guild_id, None, generate, send,
                                cast=characters,
                                available=available,
                                generate_ensemble=generate_ensemble if reply_mode == "ensemble" else None,
                                typing_batch=typing_batch, render_line=render_line, gallery_factory=make_gallery,
-                               log_factory=make_log if scene_log_dir is not None else None,
+                               log_factory=make_log if scene_log_dir is not None else None, react=react,
                                max_hunter_bots=config.max_hunter_bots,
-                               max_prior_scene_segments=config.max_prior_scene_segments)
+                               max_prior_scene_segments=config.max_prior_scene_segments,
+                               idle_seconds=config.scene_timeout_minutes * 60)
         return service
 
     ready = {cid: asyncio.Event() for cid in clients}
@@ -434,10 +469,14 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
             if accessible(natara, guild_id, message.channel, discord):
                 await send_status(natara.get_partial_messageable(message.channel.id, guild_id=guild_id))
             return
-        if not message.content.strip():
-            return
         accounts = {client.user.id: cid for cid, client in clients.items()
                     if cid != CUSTOMER_SERVICE and client.user and client.user.id in mentioned}
+        has_text = bool(message.content.strip())
+        if accounts:
+            log.info("Received hunter mention (message=%s channel=%s has_text=%s).",
+                     message.id, message.channel.id, has_text)
+        if not has_text:
+            return
         if quota_error is not None:
             if accounts:
                 await notify_closed(guild_id, message.channel.id)
@@ -548,6 +587,8 @@ def main():
     parser.add_argument("--private-knowledge", type=Path, default=ROOT / "common-knowledge.json",
                         help="Optional private common knowledge JSON file.")
     parser.add_argument("--reply-mode", choices=("ensemble", "sequential"), default="ensemble")
+    parser.add_argument("--fan-art-tool", action="store_true", help="Enable the experimental on-demand fan art tool.")
+    parser.add_argument("--full-voice", action="store_true", help="Use experimental full-dialogue English voice directions.")
     parser.add_argument("--scene-log-dir", type=Path, default=ROOT / "scene-logs")
     parser.add_argument("--memory-db", type=Path, default=ROOT / "remembered-facts.sqlite3",
                         help="SQLite file for administrator-saved facts.")
@@ -556,7 +597,7 @@ def main():
     try:
         default = ROOT / "discord-config.json"
         config = read_config(args.config or default) if args.config or default.is_file() else legacy_config(read_environment())
-        cast = load_actors(config)
+        cast = load_actors(config, full_voice=args.full_voice)
         common_knowledge, known_users = load_common_knowledge(
             ROOT / "common-knowledge.shared.json", args.private_knowledge,
         )
@@ -576,7 +617,7 @@ def main():
         args.memory_db.parent.mkdir(parents=True, exist_ok=True)
         asyncio.run(run(discord, config, cast, common_knowledge, known_users, fan_art, args.reply_mode,
                         scene_log_dir=args.scene_log_dir, portrait_alternates=alternates,
-                        attack_videos=attack_videos, memory_db=args.memory_db))
+                        attack_videos=attack_videos, memory_db=args.memory_db, fan_art_tool=args.fan_art_tool))
     except KeyboardInterrupt:
         return
     except (ValueError, RuntimeError, ImportError, OSError) as error:

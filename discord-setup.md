@@ -46,6 +46,8 @@ Set `portrait_cdn_base_url` in the private config to the HTTPS directory contain
 
 ## Fan art
 
+To try on-demand fan art in development, start the service with `--fan-art-tool`. The model can request one random unseen image for the current player turn. The service includes the image in the Discord reply and remembers it for follow-up discussion after it is posted. Requests without a tool call receive no unseen artwork.
+
 Set `fan_art_cdn_base_url` to the published fan art directory. The gallery starts at a random piece in each scene. The model receives the queued artwork and decides whether to show it. The gallery advances when a bot successfully posts the artwork. Player wording does not directly select or advance the queue.
 
 `fan_art_max_records` caps unseen images per model request and defaults to `1`. `fan_art_max_viewed_records` separately caps the recently viewed images attached from the scene and defaults to `5`. A piece stays classified as viewed for the life of the scene even if it falls out of the recent list. Set the unseen cap to `0` to disable fan art, or the viewed cap to `0` to omit images from scene history.
@@ -80,7 +82,7 @@ py -m venv .venv
 
 Mention a cast member with Discord's mention picker to start a scene. The service asks the model for one coordinated beat using up to `max_hunter_bots` profiles, which defaults to three. Eligible tagged hunters fill the slots in mention order, with the first tag leading. Randomly selected hunters who can participate in that channel fill the remaining slots. A reply to a bot leads with that bot when there are no tags, and on unaddressed follow-ups the lead rotates among eligible characters. After the model replies, the planned speakers begin typing with a slight stagger and post in order from their own accounts. An eligible player follow-up interrupts any remaining lines and stops refreshing their typing indicators. Only posted lines become part of the scene. Use `--reply-mode sequential` to compare with the original separate-request behavior.
 
-Private facts in the ensemble request are labeled with their character IDs. The model is instructed to keep them with their owners until they are said aloud. The service ignores automated messages. After five minutes without a relevant human turn, customer service posts one password reminder in the same channel or thread. Her reminder is fixed text and requires no model call.
+Private facts in the ensemble request are labeled with their character IDs. The model is instructed to keep them with their owners until they are said aloud. The service ignores automated messages. A scene expires silently after `scene_timeout_minutes` without a relevant human turn. The setting accepts a positive whole number of minutes and defaults to 10.
 
 A hunter may speak more than once in an ensemble exchange. Each line posts in the model's order, and a returning hunter starts typing again after their earlier line has posted.
 

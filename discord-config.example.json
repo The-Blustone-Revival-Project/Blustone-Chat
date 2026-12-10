@@ -7,6 +7,7 @@
   "fan_art_max_viewed_records": 5,
   "max_hunter_bots": 3,
   "max_prior_scene_segments": 5,
+  "scene_timeout_minutes": 10,
   "character_knowledge_limits": {
     "limit": 20,
     "max_roles": 3,

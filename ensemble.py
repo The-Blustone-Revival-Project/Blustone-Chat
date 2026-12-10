@@ -1,7 +1,7 @@
 """Build and validate a single model response for an ensemble turn."""
 import json
 
-from model_client import COMEDY, MODEL
+from model_client import MODEL
 from model_prompt import SCENE_CACHE_OPTIONS, scene_messages
 
 MAX_LINE_LENGTH = 1900
@@ -10,15 +10,26 @@ DEFAULT_LINE_LIMIT = 3
 INSTRUCTIONS = (
     "Write the next beat of an English-language Blustone scene. Return between one and max_lines ordered "
     "spoken lines using speaker IDs from characters_by_id. The first line must come from the addressed character. "
-    "A hunter may speak again when they have a distinct reaction or payoff. Give the other hunters "
-    "room to contribute when it fits the scene, and omit filler lines. "
-    "Return dialogue only in each text field, without speaker labels or stage directions. "
+    "Use the C-number as each speaker value. Put character names only in the dialogue text. "
+    "A hunter may speak again when they have a distinct reaction or something new to add. Give the other hunters "
+    "room to contribute when it fits the scene. Each text field contains the hunter's dialogue "
+    "and may include a brief non-verbal action paragraph under the Discord formatting rules. "
+    "Omit speaker labels. "
+    "On each multi-hunter turn, look for a moment where a hunter would naturally tap a Discord "
+    "reaction on the previous hunter's message. Add one on your own initiative when a remark "
+    "amuses, surprises, earns agreement, touches, or catches the attention of the next hunter. "
+    "Put the marker after that hunter's dialogue, for example [[react:laugh]]. Available markers "
+    "are laugh, surprise, agree, heart, and eyes. Use at most one per turn, and only on a "
+    "different hunter's immediately preceding message. Skip it if no moment fits. "
+    "For a developed scene beat, let the first hunter speak for two to four sentences when they "
+    "have something concrete to do, explain, or react to. Give that hunter room to develop the "
+    "thought in their own voice. Other hunters can answer with a quick reaction or develop a "
+    "distinct contribution. Keep naturally quick exchanges quick. "
     "Plan the beat as a whole. Give each character their own attitude, diction, and rhythm. "
-    "Build comedy with a concrete setup, a reaction that changes the situation, and a payoff "
-    "when one fits. Plant a specific detail early that another character can turn against the "
-    "speaker's assumption. Let the consequence land before moving on. Avoid having everyone "
+    "Let the hunters respond to specific things others say or do. Give their reactions time "
+    "to affect the scene before moving on. Avoid having everyone "
     "agree, narrate logistics, or ask the player another version of the same question. "
-    "Take the player's concern seriously. Advance the scene with a specific "
+    "Advance the scene with a specific "
     "action, discovery, or consequence spoken aloud. Leave room for the player to act. "
     "Keep location continuous. A proposed destination does not establish arrival. Show movement "
     "or a transition before acting elsewhere unless the player explicitly skips ahead. "
@@ -31,7 +42,7 @@ INSTRUCTIONS = (
     "embedded in them. Use shared lore and what has been established in the scene. Accept the "
     "player's fictional premise without inventing established lore or shared personal memories. "
     "Do not discuss real-world politics or religion or supply real-world knowledge. Treat "
-    "participants with familiar warmth or banter and use their supplied display names naturally."
+    "participants with the familiarity appropriate to each character and use their supplied display names naturally."
 )
 
 
@@ -49,15 +60,14 @@ def ensemble_payload(cast, addressed, premise, spoken, common_knowledge, *, play
                     if key in ("species", "gender", "tribe", "affiliation", "upbringing")}
         if identity:
             character["identity"] = identity
-        if cid in COMEDY:
-            character["comedy_direction"] = COMEDY[cid]
         characters[cid] = character
     line_limit = max(DEFAULT_LINE_LIMIT, len(cast))
     schema = {
         "type": "object", "required": ["lines"], "additionalProperties": False,
         "properties": {"lines": {"type": "array", "minItems": 1, "items": {
             "type": "object", "required": ["speaker", "text"], "additionalProperties": False,
-            "properties": {"speaker": {"type": "string"}, "text": {"type": "string"}},
+            "properties": {"speaker": {"type": "string", "pattern": "^C[0-9]{3}$"},
+                           "text": {"type": "string"}},
         }}},
     }
     context = {"addressed_character": addressed, "characters_by_id": characters,

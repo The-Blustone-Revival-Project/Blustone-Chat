@@ -49,11 +49,13 @@ Game cards for the same hunter share their knowledge at runtime. Each card keeps
 
 Natara is a female Sapien and an out-of-game customer service persona. Her current Discord replies report service status without model calls. When her persona is developed, she will have her own model configuration and instructions, separate from the hunter ensemble.
 
-The profile build extracts English character titles from the `001|TITLE` through `499|TITLE` records in the local `CHAR_STR.db/live.jsonl` export and refreshes the `hunters` list in the tracked `common-knowledge.shared.json`. Each hunter has an ID, name, title, and official portrait filename. Edit the `facts` list to maintain shared game lore. Run `py build_profiles.py --runtime-data-only` to refresh the catalog without rebuilding character profiles or making API calls.
+The profile build extracts English character titles from the `001|TITLE` through `499|TITLE` records in the local `CHAR_STR.db/live.jsonl` export and refreshes the `hunters` list in the tracked `common-knowledge.shared.json`. Each hunter has an ID, name, title, official portrait filename, and gender from `character-identities.json`. Edit the `facts` list to maintain shared game lore. Run `py build_profiles.py --runtime-data-only` to refresh the catalog without rebuilding character profiles or making API calls.
 
 The Discord service reads shared lore and titles from the built file. This material sits outside the per-character knowledge cap. Keep Discord usernames and player-specific lore in the optional, Git-ignored `common-knowledge.json` under `discord_users`. That lore applies only when the corresponding player is in the scene.
 
 The speech-direction build selects up to 24 speech examples per character and language, sampling different sources, emotions, and deliveries. It writes individualized guidance to `speech-directions.json` in each character folder and reports coverage in `speech-report.json`. The underlying language profile and full speech export remain available as evidence.
+
+For the experimental English voices, run `py build_speech_directions.py --full-dialogue` to analyze each hunter's complete attributed English speech and write `full-speech-directions.json`. Repeat `--character C001` with whichever hunter IDs you want to build in a smaller run. Start the service with `--full-voice` to use the resulting guidance during live chat.
 
 `curated-character-knowledge.json` holds reviewed dialogue and lore facts with citations. The profile build validates their references.
 

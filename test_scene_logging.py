@@ -110,9 +110,9 @@ class SceneLoggingTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(prompts[0]["discord_user_id"], "1234567890123456789")
             self.assertEqual(prompts[0]["guild_id"], 7)
             self.assertEqual(prompts[0]["channel_id"], 20)
-            self.assertEqual([row["kind"] for row in replies], ["dialogue", "scene_end_reminder"])
-            self.assertEqual([row["message_id"] for row in replies], [201, 202])
-            self.assertEqual([row["sequence"] for row in prompts + replies], [1, 2, 3])
+            self.assertEqual([row["kind"] for row in replies], ["dialogue"])
+            self.assertEqual([row["message_id"] for row in replies], [201])
+            self.assertEqual([row["sequence"] for row in prompts + replies], [1, 2])
             self.assertTrue(all(row["scene_id"] == scene_log.scene_id and row["turn_id"] == 100
                                 for row in prompts + replies))
             self.assertTrue(all(row["timestamp"].endswith("+00:00") for row in prompts + replies))

@@ -16,7 +16,7 @@ from discord_config import load_common_knowledge, read_config, relevant_knowledg
 from model_prompt import wire_request
 from model_client import payload
 from remembered_facts import RememberedFacts, parse_remember, remember_reply
-from scene_service import CUSTOMER_SERVICE, IDLE_SECONDS, PASSWORD_REMINDER, Incoming, SceneService
+from scene_service import CUSTOMER_SERVICE, IDLE_SECONDS, Incoming, SceneService
 
 
 class SceneTests(unittest.IsolatedAsyncioTestCase):
@@ -83,27 +83,38 @@ class SceneTests(unittest.IsolatedAsyncioTestCase):
         await self.event(2, user=99, text="Off-topic")
         self.now = IDLE_SECONDS
         await self.event(3)
-        self.assertEqual(self.posts[2:], [(2, CUSTOMER_SERVICE, PASSWORD_REMINDER)])
+        self.assertEqual(self.posts[2:], [])
         await self.event(4, addressed="C009", text="New premise")
         self.assertEqual(self.calls[2][1], [{"speaker": "Player 1", "addressed": "Captain",
                                              "text": "New premise"}])
 
-    async def test_sweep_posts_one_reminder_in_the_scene_thread(self):
+    async def test_sweep_expires_the_scene_thread_silently(self):
         await self.event(1, addressed=CUSTOMER_SERVICE)
         self.assertFalse(self.posts)
         await self.event(2, addressed="C001", channel_id=3, parent_id=2)
         self.now = IDLE_SECONDS
         await self.service.expire_idle()
         await self.service.expire_idle()
-        self.assertEqual(self.posts[2:], [(3, CUSTOMER_SERVICE, PASSWORD_REMINDER)])
+        self.assertNotIn(3, self.service.scenes)
+        self.assertEqual(self.posts[2:], [])
         self.assertEqual(len(self.calls), 2)
 
-    async def test_direct_mention_after_expiry_posts_reminder_before_new_scene(self):
+    async def test_custom_scene_timeout_controls_sweep(self):
+        self.service.idle_seconds = 15 * 60
+        await self.event(1, addressed="C001")
+        self.now = IDLE_SECONDS
+        await self.service.expire_idle()
+        self.assertIn(2, self.service.scenes)
+        self.now = 15 * 60
+        await self.service.expire_idle()
+        self.assertNotIn(2, self.service.scenes)
+
+    async def test_direct_mention_after_expiry_starts_a_new_scene_silently(self):
         await self.event(1, addressed="C001")
         self.now = IDLE_SECONDS
         await self.event(2, addressed="C009")
-        self.assertEqual([post[1] for post in self.posts[2:4]],
-                         [CUSTOMER_SERVICE, "C009"])
+        self.assertEqual(self.posts[2][1], "C009")
+        self.assertNotIn(CUSTOMER_SERVICE, [post[1] for post in self.posts])
 
     async def test_threads_keep_distinct_scenes_and_duplicates_drop(self):
         await self.event(1, addressed="C001", text="First scene")
@@ -314,6 +325,15 @@ class GatewayTests(unittest.TestCase):
             config = read_config(file)
             self.assertEqual(set(config.tokens), {"C001", "C003", "C009", "C026", CUSTOMER_SERVICE})
             self.assertNotIn("llm-secret", repr(config))
+            self.assertEqual(config.scene_timeout_minutes, 10)
+            raw["scene_timeout_minutes"] = 15
+            file.write_text(json.dumps(raw), encoding="utf-8")
+            self.assertEqual(read_config(file).scene_timeout_minutes, 15)
+            raw["scene_timeout_minutes"] = True
+            file.write_text(json.dumps(raw), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "scene_timeout_minutes"):
+                read_config(file)
+            del raw["scene_timeout_minutes"]
             raw["discord_tokens"].pop(CUSTOMER_SERVICE)
             file.write_text(json.dumps(raw), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "Natara"):
@@ -372,7 +392,7 @@ class GatewayTests(unittest.TestCase):
             shared = Path(folder) / "shared.json"
             private = Path(folder) / "private.json"
             hunters = [{"id": "C001", "name": "Lantern", "title": "First Ever Hunter",
-                        "portrait": "C001.png"}]
+                        "portrait": "C001.png", "gender": "M"}]
             shared.write_text(json.dumps({"facts": ["Shared lore."], "hunters": hunters}),
                               encoding="utf-8")
             expected = {"facts": ("Shared lore.",), "hunters": hunters}

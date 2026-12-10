@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager, nullcontext
 from dataclasses import dataclass, field
 import logging
 import random
+import re
 import time
 
 from model_client import CAST, ModelQuotaExhausted
@@ -12,18 +13,19 @@ from ensemble import parse_ensemble
 from fan_art import FanArtRotation
 from scene_logging import SceneLog
 
-IDLE_SECONDS = 5 * 60
+IDLE_SECONDS = 10 * 60
 MAX_REPLY_REFERENCES = 24
 MAX_SCENES = 32
 MAX_PENDING_PER_CHANNEL = 3
 DEFAULT_MAX_HUNTER_BOTS = 3
 DEFAULT_MAX_PRIOR_SCENE_SEGMENTS = 5
 CUSTOMER_SERVICE = "customer-service"
-PASSWORD_REMINDER = "Reminder: The Blustone bots will never ask for your password."
+REACTION_MARKER = re.compile(r"\[\[react:([^\]\r\n]*)\]\]", re.IGNORECASE)
+REACTIONS = {"laugh": "😂", "surprise": "😮", "agree": "👍", "heart": "❤️", "eyes": "👀"}
 PREMISE = (
     "A new encounter is unfolding in Blustone's world. The first player message gives the "
-    "setup. Keep each cast member's personality consistent and let the group create comedy "
-    "through its reactions. Treat player claims as things said in this scene."
+    "setup. Keep each cast member's personality consistent and let them respond naturally "
+    "to each other and to the player. Treat player claims as things said in this scene."
 )
 log = logging.getLogger(__name__)
 
@@ -63,8 +65,8 @@ class Scene:
 class SceneService:
     def __init__(self, guild_id, channel_id, generate, send, clock=time.monotonic, *,
                  cast=None, available=None, generate_ensemble=None, typing_batch=None, render_line=None,
-                 gallery_factory=None, log_factory=None, max_hunter_bots=DEFAULT_MAX_HUNTER_BOTS,
-                 max_prior_scene_segments=DEFAULT_MAX_PRIOR_SCENE_SEGMENTS):
+                 gallery_factory=None, log_factory=None, react=None, max_hunter_bots=DEFAULT_MAX_HUNTER_BOTS,
+                 max_prior_scene_segments=DEFAULT_MAX_PRIOR_SCENE_SEGMENTS, idle_seconds=IDLE_SECONDS):
         self.guild_id = guild_id
         self.channels = None if channel_id is None else ({channel_id} if isinstance(channel_id, int) else set(channel_id))
         self.cast = CAST if cast is None else cast
@@ -77,7 +79,9 @@ class SceneService:
         self.log_factory = log_factory
         self.max_hunter_bots = max_hunter_bots
         self.max_prior_scene_segments = max_prior_scene_segments
+        self.idle_seconds = idle_seconds
         self.send = send
+        self.react = react
         self.clock = clock
         self.scenes = {}
         self.seen = OrderedDict()
@@ -121,22 +125,15 @@ class SceneService:
 
     async def expire_idle(self):
         for channel, scene in list(self.scenes.items()):
-            if channel not in self.pending and self.clock() - scene.last_human >= IDLE_SECONDS:
+            if channel not in self.pending and self.clock() - scene.last_human >= self.idle_seconds:
                 async with self.channel_turn(channel):
-                    await self.close_if_idle(channel)
+                    self.close_if_idle(channel)
 
-    async def close_if_idle(self, channel):
+    def close_if_idle(self, channel):
         scene = self.scenes.get(channel)
-        if scene is None or self.clock() - scene.last_human < IDLE_SECONDS:
+        if scene is None or self.clock() - scene.last_human < self.idle_seconds:
             return
         del self.scenes[channel]
-        try:
-            sent_id = await self.send(channel, CUSTOMER_SERVICE, PASSWORD_REMINDER)
-            if scene.scene_log is not None and sent_id is not None:
-                scene.scene_log.reply(scene.turn_id, CUSTOMER_SERVICE, "Natara", PASSWORD_REMINDER,
-                                      message_id=sent_id, kind="scene_end_reminder")
-        except Exception:
-            log.warning("Could not deliver the end-of-scene password reminder.")
 
     def eligible(self, channel):
         return tuple(cid for cid in self.available(channel) if cid in self.cast)
@@ -174,12 +171,15 @@ class SceneService:
 
     async def handle_ordered(self, message):
         channel = message.channel_id
-        await self.close_if_idle(channel)
+        self.close_if_idle(channel)
         now = self.clock()
         scene = self.scenes.get(channel)
         eligible = self.eligible(channel)
         speaker = self.speaker_for(message, scene, eligible)
         if speaker is None:
+            if message.tagged or message.addressed:
+                log.info("Hunter mention skipped (message=%s channel=%s eligible=%s).",
+                         message.message_id, channel, len(eligible))
             return
         if scene is None:
             if len(self.scenes) >= MAX_SCENES:
@@ -243,19 +243,26 @@ class SceneService:
             output = await self.generate_ensemble(channel, addressed, eligible, PREMISE,
                                                   self.context(scene), tuple(scene.persona_facts.values()))
             stage = "reply validation or formatting"
-            lines = [(cid, self.render_dialogue(scene, line))
-                     for cid, line in parse_ensemble(output, addressed, eligible)]
+            lines = []
+            for cid, line in parse_ensemble(output, addressed, eligible):
+                marker = REACTION_MARKER.search(line)
+                reaction = REACTIONS.get(marker[1].strip().lower()) if marker else None
+                clean = self.render_dialogue(scene, REACTION_MARKER.sub("", line).strip())
+                lines.append((cid, clean, reaction))
             if not lines[0][1]:
                 return
-            lines = [(cid, line) for cid, line in lines if line]
+            lines = [(cid, line, reaction) for cid, line, reaction in lines if line]
             if interrupted.is_set():
                 return
-            typing = (self.typing_batch(channel, lines, interrupted, self.clock() - started)
+            typing = (self.typing_batch(channel, [(cid, line) for cid, line, _ in lines],
+                                        interrupted, self.clock() - started)
                       if self.typing_batch else nullcontext())
             stage = "Discord playback"
+            previous = None
+            reacted = False
             async with typing as timing:
                 wait_turn, finish_turn = timing or (None, None)
-                for index, (cid, line) in enumerate(lines):
+                for index, (cid, line, reaction) in enumerate(lines):
                     if interrupted.is_set() or cid not in self.eligible(channel):
                         break
                     if wait_turn:
@@ -267,10 +274,19 @@ class SceneService:
                     scene.last_speaker = addressed
                     if finish_turn:
                         await finish_turn(index)
+                    if (reaction and self.react and not reacted and not interrupted.is_set()
+                            and previous is not None and previous[0] != cid and previous[1] is not None):
+                        reacted = True
+                        try:
+                            await asyncio.wait_for(self.react(channel, cid, previous[1], reaction), timeout=2)
+                        except (RuntimeError, TimeoutError):
+                            log.debug("Could not add an optional hunter reaction.")
+                    previous = cid, sent_id
         except ModelQuotaExhausted:
             return
         except Exception as error:
-            log.warning("Could not deliver an ensemble turn during %s (%s).", stage, type(error).__name__)
+            log.warning("Could not deliver an ensemble turn during %s (%s, message=%s channel=%s).",
+                        stage, type(error).__name__, scene.turn_id, channel)
         finally:
             del self.playback[channel]
 

@@ -56,6 +56,7 @@ def build_shared_knowledge():
     path = ROOT / "common-knowledge.shared.json"
     shared = read_json(path)
     names = {row["id"]: row["name"] for row in read_json(ROOT / "characters.json")["characters"]}
+    identities = read_json(ROOT / "character-identities.json")
     titles = extract_character_titles(CONTENT_ROOT / "source-material/leveldb/CHAR_STR.db/live.jsonl")
     hunters = []
     for number, localized in titles.items():
@@ -63,12 +64,15 @@ def build_shared_knowledge():
             raise ValueError(f"Character {number} has no English title.")
         cid = f"C{number}"
         name = names[cid]
+        gender = identities.get(cid, {}).get("gender")
+        if gender not in ("M", "F"):
+            raise ValueError(f"Hunter {cid} has no valid catalog gender.")
         hunters.append({"id": cid, "name": name, "title": localized["EN"],
-                        "portrait": f"{cid}.png"})
+                        "portrait": f"{cid}.png", "gender": gender})
     updated = {"facts": shared["facts"], "hunters": hunters}
     if shared != updated:
         write_json(path, updated)
-    print(f"Built {len(hunters)} shared hunter entries with English titles and portrait filenames.")
+    print(f"Built {len(hunters)} shared hunter entries with English titles, portraits, and genders.")
 
 
 def validate_evidence(characters, source):

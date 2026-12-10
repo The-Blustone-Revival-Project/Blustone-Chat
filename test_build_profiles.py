@@ -5,10 +5,17 @@ import unittest
 from unittest.mock import patch
 
 from build_profiles import extract_batch, scene_payloads
-from build_speech_directions import sample, summarize
+from build_speech_directions import full_dialogue, sample, summarize
 
 
 class ProfileBuildTests(unittest.TestCase):
+    def test_full_dialogue_keeps_all_speech_without_sampling_or_truncating(self):
+        spoken = [str(i) + "x" * 400 for i in range(30)]
+        rows = [{"text": line, "text_type": "speech"} for line in spoken]
+        rows.extend([{"text": "Scene instruction", "text_type": "action"},
+                     {"text": "<color=red> </color>", "text_type": "speech"}])
+        self.assertEqual(full_dialogue(rows), spoken)
+
     def test_localized_missing_entry_and_branch_are_preserved(self):
         def row(cid, entry, locale, links):
             return {"character": cid, "actor_id": cid, "entry_id": entry,

@@ -9,11 +9,12 @@ from model_client import ROOT, read_json
 from fan_art import DEFAULT_FAN_ART_LIMIT, DEFAULT_VIEWED_FAN_ART_LIMIT, validate_fan_art_limit
 from hunter_variants import identity_cards, lyla_knowledge
 from portraits import normalize_portrait_cdn
-from scene_service import CUSTOMER_SERVICE, DEFAULT_MAX_HUNTER_BOTS, DEFAULT_MAX_PRIOR_SCENE_SEGMENTS
+from scene_service import CUSTOMER_SERVICE, DEFAULT_MAX_HUNTER_BOTS, DEFAULT_MAX_PRIOR_SCENE_SEGMENTS, IDLE_SECONDS
 from scene_logging import scene_log_retention
 
 FACT_PRIORITY = {"common_knowledge": 1, "role": 2, "goal": 3}
 DEFAULT_KNOWLEDGE_LIMITS = {"limit": 20, "max_roles": 3, "max_goals": 2}
+DEFAULT_SCENE_TIMEOUT_MINUTES = IDLE_SECONDS // 60
 
 
 def knowledge_limits(value):
@@ -36,10 +37,10 @@ def load_common_knowledge(shared_path, private_path):
     if not isinstance(hunters, list) or not hunters:
         raise ValueError("Shared common knowledge needs a nonempty hunters list.")
     for hunter in hunters:
-        if (not isinstance(hunter, dict) or set(hunter) != {"id", "name", "title", "portrait"}
+        if (not isinstance(hunter, dict) or set(hunter) != {"id", "name", "title", "portrait", "gender"}
                 or not all(isinstance(value, str) and value.strip() for value in hunter.values())
                 or not re.fullmatch(r"C[0-9]{3}", hunter["id"]) or hunter["id"] in ids
-                or hunter["portrait"] != f"{hunter['id']}.png"):
+                or hunter["portrait"] != f"{hunter['id']}.png" or hunter["gender"] not in ("M", "F")):
             raise ValueError("Invalid hunter entry in shared common knowledge.")
         ids.add(hunter["id"])
     private = read_json(private_path) if private_path.is_file() else {"discord_users": {}}
@@ -74,6 +75,7 @@ class Config:
     max_hunter_bots: int = DEFAULT_MAX_HUNTER_BOTS
     knowledge_limits: dict = field(default_factory=lambda: knowledge_limits({}))
     max_prior_scene_segments: int = DEFAULT_MAX_PRIOR_SCENE_SEGMENTS
+    scene_timeout_minutes: int = DEFAULT_SCENE_TIMEOUT_MINUTES
 
 
 def read_config(path):
@@ -84,7 +86,7 @@ def read_config(path):
     required = {"openai_api_key", "discord_tokens"}
     optional = {"administrator_handles", "portrait_cdn_base_url", "fan_art_cdn_base_url",
                 "fan_art_max_records", "fan_art_max_viewed_records", "scene_log_retention_days",
-                "max_hunter_bots", "character_knowledge_limits", "max_prior_scene_segments"}
+                "max_hunter_bots", "character_knowledge_limits", "max_prior_scene_segments", "scene_timeout_minutes"}
     if not isinstance(raw, dict) or not required <= set(raw) <= required | optional:
         raise ValueError("The file needs openai_api_key and discord_tokens. Guilds and channels are discovered from Discord.")
     names = roster_names()
@@ -114,6 +116,9 @@ def read_config(path):
     max_prior_scene_segments = raw.get("max_prior_scene_segments", DEFAULT_MAX_PRIOR_SCENE_SEGMENTS)
     if type(max_prior_scene_segments) is not int or max_prior_scene_segments < 0:
         raise ValueError("max_prior_scene_segments must be a nonnegative integer.")
+    scene_timeout_minutes = raw.get("scene_timeout_minutes", DEFAULT_SCENE_TIMEOUT_MINUTES)
+    if type(scene_timeout_minutes) is not int or scene_timeout_minutes < 1:
+        raise ValueError("scene_timeout_minutes must be a positive integer.")
     return Config(key.strip(), tokens, names, frozenset(handle.casefold() for handle in administrators),
                   normalize_portrait_cdn(raw.get("portrait_cdn_base_url", "")),
                   normalize_portrait_cdn(raw.get("fan_art_cdn_base_url", ""), "fan_art_cdn_base_url"),
@@ -121,13 +126,15 @@ def read_config(path):
                   validate_fan_art_limit(raw.get("fan_art_max_viewed_records", DEFAULT_VIEWED_FAN_ART_LIMIT),
                                          "fan_art_max_viewed_records"),
                   scene_log_retention(raw.get("scene_log_retention_days", {})), max_hunter_bots,
-                  knowledge_limits(raw.get("character_knowledge_limits", {})), max_prior_scene_segments)
+                  knowledge_limits(raw.get("character_knowledge_limits", {})), max_prior_scene_segments,
+                  scene_timeout_minutes)
 
 
-def load_actors(config):
+def load_actors(config, *, full_voice=False):
     """Load actors belonging to the configured service accounts."""
     requested = set(config.tokens) - {CUSTOMER_SERVICE}
     cast = {}
+    speech_file = "full-speech-directions.json" if full_voice else "speech-directions.json"
 
     def read_knowledge(cid):
         record = read_json(ROOT / "profile-build" / "characters" / cid / "knowledge.json")
@@ -139,7 +146,7 @@ def load_actors(config):
         folder = ROOT / "profile-build" / "characters" / cid
         try:
             profile = read_json(folder / "EN.voice.json")
-            speech = read_json(folder / "speech-directions.json")["EN"]["direction"]
+            speech = read_json(folder / speech_file)["EN"]["direction"]
             knowledge = read_knowledge(cid)
             entries = list(knowledge["entries"])
             for linked in identity_cards(cid):
@@ -148,7 +155,7 @@ def load_actors(config):
             if cid == "C097":
                 entries.extend(lyla_knowledge(read_knowledge("C047")["entries"]))
         except (OSError, KeyError, ValueError):
-            raise ValueError(f"Build the English runtime profiles before enabling {cid}.") from None
+            raise ValueError(f"Build the English runtime profiles before enabling {cid} ({speech_file}).") from None
         if profile["roster_id"] != cid or knowledge["id"] != cid:
             raise ValueError(f"Profile identity mismatch for {cid}.")
         unique_entries = {}
@@ -156,8 +163,8 @@ def load_actors(config):
             key = " ".join(entry["fact"].casefold().split())
             unique_entries.setdefault(key, entry)
         cast[cid] = {"name": config.names[cid], "profile": {
-            "character_direction": profile.get("character_direction"),
-            "locale_direction": [speech],
+            "character_direction": speech if full_voice else profile.get("character_direction"),
+            "locale_direction": [] if full_voice else [speech],
         }, "knowledge": list(unique_entries.values()),
             "identity": knowledge.get("identity", {})}
     return cast

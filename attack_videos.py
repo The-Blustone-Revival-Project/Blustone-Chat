@@ -3,11 +3,19 @@ import json
 import re
 
 ATTACK_VIDEO_INSTRUCTIONS = (
-    "If a player wants to see a hunter's attack or special move, you may share their clip using "
-    "[[attack:C001]] at the end of the reply, substituting an ID from attack_video_hunters. "
-    "Use the exact card ID when a costume has its own gameplay. Treat the videos as optional "
-    "illustrations. Do not invent video links or claim to have watched a clip."
+    "If a player wants to see a hunter's attack or a demonstration would help the exchange, call "
+    "find_attack_video with the exact hunter ID from the catalog. If a clip is available, use "
+    "the returned marker at the end of the reply. If none is available, say so when relevant. "
+    "Treat the clip as an optional illustration. Do not invent video links or claim to have watched it."
 )
+ATTACK_VIDEO_TOOL = {
+    "type": "function", "name": "find_attack_video", "strict": True,
+    "description": "Find the official special-move clip for one hunter or gameplay card.",
+    "parameters": {
+        "type": "object", "properties": {"hunter_id": {"type": "string", "pattern": "^C[0-9]{3}$"}},
+        "required": ["hunter_id"], "additionalProperties": False,
+    },
+}
 WATCH_PREFIX = "https://www.youtube.com/watch?v="
 ATTACK_MARKER = re.compile(r"[ \t]*\[\[attack:([^\]\r\n]+)\]\][ \t]*", re.IGNORECASE)
 
@@ -44,3 +52,21 @@ def link_attack_videos(text, videos):
 
 def has_attack_video(text, videos):
     return any(line.strip() in videos for line in text.splitlines())
+
+
+def finish_attack_reply(output, selected, *, ensemble):
+    """Use only a clip approved for this reply, and keep its link when a draft omits it."""
+    if selected is None and not ATTACK_MARKER.search(output):
+        return output
+    reply = json.loads(output) if ensemble else {"lines": [{"text": output}]}
+    rows = reply["lines"]
+    marker = f"[[attack:{selected}]]" if selected else None
+    chosen = next((row for row in rows if marker and marker.casefold() in row["text"].casefold()), rows[0])
+    for row in rows:
+        row["text"] = ATTACK_MARKER.sub(" ", row["text"]).strip()
+    if marker:
+        text = chosen["text"][:1780].rstrip()
+        chosen["text"] = marker if text.rstrip(".").upper() == "PASS" else f"{text}\n{marker}".strip()
+    if ensemble:
+        return json.dumps(reply, ensure_ascii=False)
+    return chosen["text"]
