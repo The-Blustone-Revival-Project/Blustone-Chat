@@ -42,7 +42,8 @@ def load_portrait_alternates(path, hunters):
         owner = entry["hunter_id"]
         shifted_id = f"C{int(owner[1:]) + 500:03}"
         versioned = re.fullmatch(re.escape(owner) + r"-V[0-9]+(?:-[0-9]+){3}", entry["id"])
-        if entry["id"] not in (owner + "A", shifted_id) and not versioned:
+        letter_variant = re.fullmatch(re.escape(owner) + r"[A-Z]", entry["id"])
+        if entry["id"] != shifted_id and not letter_variant and not versioned:
             raise ValueError(f"Invalid alternate portrait ID for {owner}.")
         seen.add(entry["id"])
     return catalog
