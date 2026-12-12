@@ -767,7 +767,6 @@
       "portrait": "C085.png",
       "gender": "F",
       "element": "Fire",
-      "element_status": "episode_only",
       "combat_class": "Support"
     },
     {
@@ -785,8 +784,7 @@
       "title": "Florist Lady",
       "portrait": "C087.png",
       "gender": "F",
-      "element": "Fire",
-      "element_status": "estimated",
+      "element": "Ice",
       "combat_class": "Bomber"
     },
     {
@@ -795,8 +793,7 @@
       "title": "Florist",
       "portrait": "C088.png",
       "gender": "M",
-      "element": "Ice",
-      "element_status": "estimated",
+      "element": "Lightning",
       "combat_class": "Defense"
     },
     {
