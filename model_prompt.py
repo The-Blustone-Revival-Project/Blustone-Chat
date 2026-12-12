@@ -8,7 +8,11 @@ from portraits import PORTRAIT_INSTRUCTIONS
 SCENE_CACHE_OPTIONS = {"mode": "explicit"}
 HUNTER_CATALOG_INSTRUCTIONS = (
     "Use the shared hunter catalog's gender field when referring to any hunter, including hunters "
-    "who are absent from this scene. M means male (he/him) and F means female (she/her)."
+    "who are absent from this scene. M means male (he/him) and F means female (she/her). "
+    "Use the catalog's element when relevant. An element_status of episode_only means the "
+    "element was seen in a scripted appearance, and estimated means it was inferred from "
+    "the base hunter. Treat both as unconfirmed for the playable variant. Use the catalog's "
+    "combat_class for gameplay classifications."
 )
 
 DISCORD_STYLE_INSTRUCTIONS = (

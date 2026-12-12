@@ -392,7 +392,8 @@ class GatewayTests(unittest.TestCase):
             shared = Path(folder) / "shared.json"
             private = Path(folder) / "private.json"
             hunters = [{"id": "C001", "name": "Lantern", "title": "First Ever Hunter",
-                        "portrait": "C001.png", "gender": "M"}]
+                        "portrait": "C001.png", "gender": "M", "element": "Fire",
+                        "combat_class": "Offense"}]
             shared.write_text(json.dumps({"facts": ["Shared lore."], "hunters": hunters}),
                               encoding="utf-8")
             expected = {"facts": ("Shared lore.",), "hunters": hunters}

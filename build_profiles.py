@@ -57,6 +57,8 @@ def build_shared_knowledge():
     shared = read_json(path)
     names = {row["id"]: row["name"] for row in read_json(ROOT / "characters.json")["characters"]}
     identities = read_json(ROOT / "character-identities.json")
+    elements = read_json(ROOT / "hunter-elements.json")
+    combat_classes = read_json(ROOT / "hunter-combat-classes.json")
     titles = extract_character_titles(CONTENT_ROOT / "source-material/leveldb/CHAR_STR.db/live.jsonl")
     hunters = []
     for number, localized in titles.items():
@@ -67,12 +69,24 @@ def build_shared_knowledge():
         gender = identities.get(cid, {}).get("gender")
         if gender not in ("M", "F"):
             raise ValueError(f"Hunter {cid} has no valid catalog gender.")
-        hunters.append({"id": cid, "name": name, "title": localized["EN"],
-                        "portrait": f"{cid}.png", "gender": gender})
+        assignment = elements.get(cid, {})
+        element = assignment.get("element")
+        if element not in ("Fire", "Ice", "Lightning"):
+            raise ValueError(f"Hunter {cid} has no valid catalog element.")
+        class_assignment = combat_classes.get(cid, {})
+        combat_class = class_assignment.get("combat_class")
+        if combat_class not in ("Offense", "Defense", "Bomber", "Support"):
+            raise ValueError(f"Hunter {cid} has no valid catalog combat class.")
+        hunter = {"id": cid, "name": name, "title": localized["EN"],
+                  "portrait": f"{cid}.png", "gender": gender, "element": element}
+        if "element_status" in assignment:
+            hunter["element_status"] = assignment["element_status"]
+        hunter["combat_class"] = combat_class
+        hunters.append(hunter)
     updated = {"facts": shared["facts"], "hunters": hunters}
     if shared != updated:
         write_json(path, updated)
-    print(f"Built {len(hunters)} shared hunter entries with English titles, portraits, and genders.")
+    print(f"Built {len(hunters)} shared hunter entries with English titles, portraits, genders, elements, and combat classes.")
 
 
 def validate_evidence(characters, source):

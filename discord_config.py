@@ -36,11 +36,16 @@ def load_common_knowledge(shared_path, private_path):
     ids = set()
     if not isinstance(hunters, list) or not hunters:
         raise ValueError("Shared common knowledge needs a nonempty hunters list.")
+    required = {"id", "name", "title", "portrait", "gender", "element", "combat_class"}
+    allowed = required | {"element_status"}
     for hunter in hunters:
-        if (not isinstance(hunter, dict) or set(hunter) != {"id", "name", "title", "portrait", "gender"}
+        if (not isinstance(hunter, dict) or not required <= hunter.keys() <= allowed
                 or not all(isinstance(value, str) and value.strip() for value in hunter.values())
                 or not re.fullmatch(r"C[0-9]{3}", hunter["id"]) or hunter["id"] in ids
-                or hunter["portrait"] != f"{hunter['id']}.png" or hunter["gender"] not in ("M", "F")):
+                or hunter["portrait"] != f"{hunter['id']}.png" or hunter["gender"] not in ("M", "F")
+                or hunter["element"] not in ("Fire", "Ice", "Lightning")
+                or hunter.get("element_status") not in (None, "episode_only", "estimated")
+                or hunter["combat_class"] not in ("Offense", "Defense", "Bomber", "Support")):
             raise ValueError("Invalid hunter entry in shared common knowledge.")
         ids.add(hunter["id"])
     private = read_json(private_path) if private_path.is_file() else {"discord_users": {}}
@@ -162,8 +167,18 @@ def load_actors(config, *, full_voice=False):
         for entry in entries:
             key = " ".join(entry["fact"].casefold().split())
             unique_entries.setdefault(key, entry)
+        direction = speech if full_voice else profile.get("character_direction")
+        if cid == "C010":
+            vincent_direction = (
+                "Vincent regards the Captain with contempt. Let that show in his disdain and "
+                "cutting remarks when it fits the exchange. When speaking directly to him, "
+                "Vincent usually says 'you' and never addresses him as 'Captain'. When speaking "
+                "to the crew, Vincent may say 'your captain' or mock the title as 'your little "
+                "captain game' when it fits."
+            )
+            direction = " ".join(filter(None, (direction, vincent_direction)))
         cast[cid] = {"name": config.names[cid], "profile": {
-            "character_direction": speech if full_voice else profile.get("character_direction"),
+            "character_direction": direction,
             "locale_direction": [] if full_voice else [speech],
         }, "knowledge": list(unique_entries.values()),
             "identity": knowledge.get("identity", {})}

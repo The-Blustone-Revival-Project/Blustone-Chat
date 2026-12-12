@@ -1,6 +1,7 @@
 {
   "facts": [
-    "The Blustone game service has been offline since 2023-07-07T00:00:00Z."
+    "The Blustone game service has been offline since 2023-07-07T00:00:00Z.",
+    "Vincent is the Captain's antagonist and is not a member of the Captain's hunter team."
   ],
   "hunters": [
     {
@@ -8,686 +9,885 @@
       "name": "Lantern",
       "title": "First Ever Hunter",
       "portrait": "C001.png",
-      "gender": "M"
+      "gender": "M",
+      "element": "Fire",
+      "combat_class": "Bomber"
     },
     {
       "id": "C002",
       "name": "Mowgli",
       "title": "Forgotten Forest",
       "portrait": "C002.png",
-      "gender": "M"
+      "gender": "M",
+      "element": "Lightning",
+      "combat_class": "Offense"
     },
     {
       "id": "C003",
       "name": "Nene",
       "title": "Walking Disaster",
       "portrait": "C003.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Ice",
+      "combat_class": "Defense"
     },
     {
       "id": "C004",
       "name": "Tyltyl",
       "title": "World's Best Cook",
       "portrait": "C004.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Fire",
+      "combat_class": "Support"
     },
     {
       "id": "C005",
       "name": "Gerard",
       "title": "Invincible One",
       "portrait": "C005.png",
-      "gender": "M"
+      "gender": "M",
+      "element": "Ice",
+      "combat_class": "Defense"
     },
     {
       "id": "C006",
       "name": "Sylvester Schwarzenegger",
       "title": "Undying Soldier",
       "portrait": "C006.png",
-      "gender": "M"
+      "gender": "M",
+      "element": "Fire",
+      "combat_class": "Offense"
     },
     {
       "id": "C007",
       "name": "Metis",
       "title": "Fiery Soul",
       "portrait": "C007.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Fire",
+      "combat_class": "Bomber"
     },
     {
       "id": "C008",
       "name": "Akasha",
       "title": "Maiden of Gods",
       "portrait": "C008.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Lightning",
+      "combat_class": "Support"
     },
     {
       "id": "C009",
       "name": "Captain",
       "title": "Captain",
       "portrait": "C009.png",
-      "gender": "M"
+      "gender": "M",
+      "element": "Lightning",
+      "combat_class": "Defense"
     },
     {
       "id": "C010",
       "name": "Vincent",
       "title": "Renegade",
       "portrait": "C010.png",
-      "gender": "M"
+      "gender": "M",
+      "element": "Lightning",
+      "combat_class": "Offense"
     },
     {
       "id": "C011",
       "name": "Hecate",
       "title": "Protector",
       "portrait": "C011.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Fire",
+      "combat_class": "Defense"
     },
     {
       "id": "C012",
       "name": "Karl Steiner",
       "title": "Immortal One",
       "portrait": "C012.png",
-      "gender": "M"
+      "gender": "M",
+      "element": "Lightning",
+      "combat_class": "Offense"
     },
     {
       "id": "C013",
       "name": "Denali",
       "title": "Clean Fairy",
       "portrait": "C013.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Fire",
+      "combat_class": "Support"
     },
     {
       "id": "C014",
       "name": "Locke",
       "title": "Locke and Cash CEO",
       "portrait": "C014.png",
-      "gender": "M"
+      "gender": "M",
+      "element": "Ice",
+      "combat_class": "Bomber"
     },
     {
       "id": "C015",
       "name": "Levi",
       "title": "Lieutenant",
       "portrait": "C015.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Ice",
+      "combat_class": "Bomber"
     },
     {
       "id": "C016",
       "name": "Bruce Bang",
       "title": "Death Metal Preacher",
       "portrait": "C016.png",
-      "gender": "M"
+      "gender": "M",
+      "element": "Ice",
+      "combat_class": "Support"
     },
     {
       "id": "C017",
       "name": "Lapis",
       "title": "Speedy Swordsman",
       "portrait": "C017.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Ice",
+      "combat_class": "Offense"
     },
     {
       "id": "C018",
       "name": "Robin",
       "title": "King of Survival",
       "portrait": "C018.png",
-      "gender": "M"
+      "gender": "M",
+      "element": "Ice",
+      "combat_class": "Defense"
     },
     {
       "id": "C019",
       "name": "Balian",
       "title": "Wandering Swordsman",
       "portrait": "C019.png",
-      "gender": "M"
+      "gender": "M",
+      "element": "Lightning",
+      "combat_class": "Offense"
     },
     {
       "id": "C020",
       "name": "Sienna",
       "title": "Firepower Maniac",
       "portrait": "C020.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Lightning",
+      "combat_class": "Bomber"
     },
     {
       "id": "C021",
       "name": "Rebecca",
       "title": "Twilight Bat Clan",
       "portrait": "C021.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Fire",
+      "combat_class": "Offense"
     },
     {
       "id": "C022",
       "name": "Sunny",
       "title": "Experiment 2",
       "portrait": "C022.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Ice",
+      "combat_class": "Support"
     },
     {
       "id": "C023",
       "name": "Hermes",
       "title": "Elite Messenger",
       "portrait": "C023.png",
-      "gender": "M"
+      "gender": "M",
+      "element": "Fire",
+      "combat_class": "Offense"
     },
     {
       "id": "C024",
       "name": "Riko",
       "title": "Hard-Knock Life",
       "portrait": "C024.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Lightning",
+      "combat_class": "Defense"
     },
     {
       "id": "C025",
       "name": "Teddy Bomber",
       "title": "Teddy Bear Terrorist",
       "portrait": "C025.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Fire",
+      "combat_class": "Bomber"
     },
     {
       "id": "C026",
       "name": "Tyltyl",
       "title": "In Wonderland",
       "portrait": "C026.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Lightning",
+      "combat_class": "Support"
     },
     {
       "id": "C027",
       "name": "Athena",
       "title": "Flame of Battlefield",
       "portrait": "C027.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Fire",
+      "combat_class": "Defense"
     },
     {
       "id": "C028",
       "name": "Octavia",
       "title": "Frost Witch",
       "portrait": "C028.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Ice",
+      "combat_class": "Offense"
     },
     {
       "id": "C029",
       "name": "Kain",
       "title": "Steely Bodyguard",
       "portrait": "C029.png",
-      "gender": "M"
+      "gender": "M",
+      "element": "Lightning",
+      "combat_class": "Defense"
     },
     {
       "id": "C030",
       "name": "Acerola",
       "title": "Biologist",
       "portrait": "C030.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Lightning",
+      "combat_class": "Support"
     },
     {
       "id": "C031",
       "name": "Diana",
       "title": "Thunder Arrow",
       "portrait": "C031.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Lightning",
+      "combat_class": "Bomber"
     },
     {
       "id": "C032",
       "name": "Scar",
       "title": "Wandering Fighter",
       "portrait": "C032.png",
-      "gender": "M"
+      "gender": "M",
+      "element": "Ice",
+      "combat_class": "Offense"
     },
     {
       "id": "C033",
       "name": "Patrone",
       "title": "Silent Canine",
       "portrait": "C033.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Ice",
+      "combat_class": "Bomber"
     },
     {
       "id": "C034",
       "name": "Riko, the Halloween Witch",
       "title": "Halloween Witch",
       "portrait": "C034.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Ice",
+      "combat_class": "Defense"
     },
     {
       "id": "C035",
       "name": "Joy",
       "title": "Walking Infirmary",
       "portrait": "C035.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Fire",
+      "combat_class": "Support"
     },
     {
       "id": "C036",
       "name": "Bear",
       "title": "Nature's Gift",
       "portrait": "C036.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Lightning",
+      "combat_class": "Defense"
     },
     {
       "id": "C037",
       "name": "Natalia",
       "title": "Noble Spear",
       "portrait": "C037.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Ice",
+      "combat_class": "Offense"
     },
     {
       "id": "C038",
       "name": "Santa Girl Rebecca",
       "title": "Santa Girl",
       "portrait": "C038.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Fire",
+      "combat_class": "Offense"
     },
     {
       "id": "C039",
       "name": "Gullveig",
       "title": "Airport Officer",
       "portrait": "C039.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Lightning",
+      "combat_class": "Bomber"
     },
     {
       "id": "C040",
       "name": "Bibi",
       "title": "Wolf Child",
       "portrait": "C040.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Lightning",
+      "combat_class": "Offense"
     },
     {
       "id": "C041",
       "name": "Edward",
       "title": "Robot Engineer",
       "portrait": "C041.png",
-      "gender": "M"
+      "gender": "M",
+      "element": "Lightning",
+      "combat_class": "Defense"
     },
     {
       "id": "C042",
       "name": "Santa Clauster",
       "title": "Santa Clauster",
       "portrait": "C042.png",
-      "gender": "M"
+      "gender": "M",
+      "element": "Fire",
+      "combat_class": "Offense"
     },
     {
       "id": "C043",
       "name": "Papillon",
       "title": "Notorious Jail-breaker",
       "portrait": "C043.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Ice",
+      "combat_class": "Defense"
     },
     {
       "id": "C044",
       "name": "Hide",
       "title": "Girl with Two Faces",
       "portrait": "C044.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Fire",
+      "combat_class": "Offense"
     },
     {
       "id": "C045",
       "name": "Yuri",
       "title": "Ice Skating Fairy",
       "portrait": "C045.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Ice",
+      "combat_class": "Offense"
     },
     {
       "id": "C046",
       "name": "Harley",
       "title": "Man of Justice",
       "portrait": "C046.png",
-      "gender": "M"
+      "gender": "M",
+      "element": "Ice",
+      "combat_class": "Defense"
     },
     {
       "id": "C047",
       "name": "Lily & Lyla",
       "title": "Strange Twins",
       "portrait": "C047.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Fire",
+      "combat_class": "Offense"
     },
     {
       "id": "C048",
       "name": "Dumble",
       "title": "Strange Old Man",
       "portrait": "C048.png",
-      "gender": "M"
+      "gender": "M",
+      "element": "Ice",
+      "combat_class": "Defense"
     },
     {
       "id": "C049",
       "name": "Bright",
       "title": "Little Match Boy",
       "portrait": "C049.png",
-      "gender": "M"
+      "gender": "M",
+      "element": "Fire",
+      "combat_class": "Support"
     },
     {
       "id": "C050",
       "name": "Therapy",
       "title": "Diabolic Physiotherapist",
       "portrait": "C050.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Ice",
+      "combat_class": "Support"
     },
     {
       "id": "C051",
       "name": "Beckhen",
       "title": "Guardian of Fight Club",
       "portrait": "C051.png",
-      "gender": "M"
+      "gender": "M",
+      "element": "Ice",
+      "combat_class": "Offense"
     },
     {
       "id": "C052",
       "name": "Windblade",
       "title": "Windy Soul",
       "portrait": "C052.png",
-      "gender": "M"
+      "gender": "M",
+      "element": "Lightning",
+      "combat_class": "Offense"
     },
     {
       "id": "C053",
       "name": "Calibur",
       "title": "Revenant",
       "portrait": "C053.png",
-      "gender": "M"
+      "gender": "M",
+      "element": "Fire",
+      "combat_class": "Defense"
     },
     {
       "id": "C054",
       "name": "Dino",
       "title": "Genius Climatologist",
       "portrait": "C054.png",
-      "gender": "M"
+      "gender": "M",
+      "element": "Ice",
+      "combat_class": "Bomber"
     },
     {
       "id": "C055",
       "name": "Apollon",
       "title": "Singing Poet",
       "portrait": "C055.png",
-      "gender": "M"
+      "gender": "M",
+      "element": "Fire",
+      "combat_class": "Bomber"
     },
     {
       "id": "C056",
       "name": "Genovia",
       "title": "Atoner",
       "portrait": "C056.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Ice",
+      "combat_class": "Offense"
     },
     {
       "id": "C057",
       "name": "Pansy",
       "title": "Animal Lover",
       "portrait": "C057.png",
-      "gender": "M"
+      "gender": "M",
+      "element": "Ice",
+      "combat_class": "Support"
     },
     {
       "id": "C058",
       "name": "Crocus",
       "title": "Necromancer",
       "portrait": "C058.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Lightning",
+      "combat_class": "Support"
     },
     {
       "id": "C059",
       "name": "Jack O' Lantern",
       "title": "Jack O' Lantern",
       "portrait": "C059.png",
-      "gender": "M"
+      "gender": "M",
+      "element": "Fire",
+      "combat_class": "Bomber"
     },
     {
       "id": "C060",
       "name": "Denali, the Broom Witch",
       "title": "Broom Witch",
       "portrait": "C060.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Fire",
+      "combat_class": "Support"
     },
     {
       "id": "C061",
       "name": "Chichi",
       "title": "Girl with Super Strength",
       "portrait": "C061.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Lightning",
+      "combat_class": "Offense"
     },
     {
       "id": "C062",
       "name": "Juno",
       "title": "Aircraft Mechanic",
       "portrait": "C062.png",
-      "gender": "M"
+      "gender": "M",
+      "element": "Fire",
+      "combat_class": "Defense"
     },
     {
       "id": "C063",
       "name": "Erise",
       "title": "Prestigious Tailor",
       "portrait": "C063.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Lightning",
+      "combat_class": "Defense"
     },
     {
       "id": "C064",
       "name": "Geranium",
       "title": "Artifact Collector",
       "portrait": "C064.png",
-      "gender": "M"
+      "gender": "M",
+      "element": "Lightning",
+      "combat_class": "Bomber"
     },
     {
       "id": "C065",
       "name": "Teresa",
       "title": "Runaway Bride",
       "portrait": "C065.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Fire",
+      "combat_class": "Support"
     },
     {
       "id": "C066",
       "name": "Mary",
       "title": "Little Reaper",
       "portrait": "C066.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Fire",
+      "combat_class": "Offense"
     },
     {
       "id": "C067",
       "name": "Judith",
       "title": "Red Shadow",
       "portrait": "C067.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Fire",
+      "combat_class": "Bomber"
     },
     {
       "id": "C068",
       "name": "Selene",
       "title": "White Darkness",
       "portrait": "C068.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Ice",
+      "combat_class": "Bomber"
     },
     {
       "id": "C069",
       "name": "Celine",
       "title": "Diva of Midgard",
       "portrait": "C069.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Ice",
+      "combat_class": "Support"
     },
     {
       "id": "C070",
       "name": "Alia",
       "title": "Electrotherapist",
       "portrait": "C070.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Lightning",
+      "combat_class": "Support"
     },
     {
       "id": "C071",
       "name": "Anemone",
       "title": "Great General",
       "portrait": "C071.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Fire",
+      "combat_class": "Defense"
     },
     {
       "id": "C072",
       "name": "Audrey",
       "title": "Dangerous Gambler",
       "portrait": "C072.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Lightning",
+      "combat_class": "Bomber"
     },
     {
       "id": "C073",
       "name": "Sofia",
       "title": "Fantastic Light",
       "portrait": "C073.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Fire",
+      "combat_class": "Support"
     },
     {
       "id": "C074",
       "name": "Leon",
       "title": "Veteran Army Surgeon",
       "portrait": "C074.png",
-      "gender": "M"
+      "gender": "M",
+      "element": "Ice",
+      "combat_class": "Support"
     },
     {
       "id": "C075",
       "name": "Bella",
       "title": "Dancing Sword",
       "portrait": "C075.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Ice",
+      "combat_class": "Offense"
     },
     {
       "id": "C076",
       "name": "Junia",
       "title": "Prayer",
       "portrait": "C076.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Ice",
+      "combat_class": "Defense"
     },
     {
       "id": "C077",
       "name": "Blondie",
       "title": "Gunslinger",
       "portrait": "C077.png",
-      "gender": "M"
+      "gender": "M",
+      "element": "Fire",
+      "combat_class": "Bomber"
     },
     {
       "id": "C078",
       "name": "Teresa, the Ghost Bride",
       "title": "Ghost Bride",
       "portrait": "C078.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Ice",
+      "combat_class": "Support"
     },
     {
       "id": "C079",
       "name": "Lawrence",
       "title": "Defense Knight",
       "portrait": "C079.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Fire",
+      "combat_class": "Defense"
     },
     {
       "id": "C080",
       "name": "Westfield",
       "title": "Legendary Coach",
       "portrait": "C080.png",
-      "gender": "M"
+      "gender": "M",
+      "element": "Lightning",
+      "combat_class": "Support"
     },
     {
       "id": "C081",
       "name": "Monica",
       "title": "Master of Counterattack",
       "portrait": "C081.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Lightning",
+      "combat_class": "Defense"
     },
     {
       "id": "C082",
       "name": "Little Santa Mary",
       "title": "Little Santa",
       "portrait": "C082.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Lightning",
+      "combat_class": "Offense"
     },
     {
       "id": "C083",
       "name": "Kamala",
       "title": "Leader of the White Forest",
       "portrait": "C083.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Ice",
+      "combat_class": "Defense"
     },
     {
       "id": "C084",
       "name": "Lottery Mouse",
       "title": "Master of Recruitment",
       "portrait": "C084.png",
-      "gender": "M"
+      "gender": "M",
+      "element": "Ice",
+      "combat_class": "Bomber"
     },
     {
       "id": "C085",
       "name": "Lunar New Year Alia",
       "title": "Lunar New Year",
       "portrait": "C085.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Fire",
+      "element_status": "episode_only",
+      "combat_class": "Support"
     },
     {
       "id": "C086",
       "name": "Valentine Genovia",
       "title": "Valentine",
       "portrait": "C086.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Fire",
+      "combat_class": "Offense"
     },
     {
       "id": "C087",
       "name": "Judith, the Florist Lady",
       "title": "Florist Lady",
       "portrait": "C087.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Fire",
+      "element_status": "estimated",
+      "combat_class": "Bomber"
     },
     {
       "id": "C088",
       "name": "Harley, the Florist",
       "title": "Florist",
       "portrait": "C088.png",
-      "gender": "M"
+      "gender": "M",
+      "element": "Ice",
+      "element_status": "estimated",
+      "combat_class": "Defense"
     },
     {
       "id": "C089",
       "name": "Clara",
       "title": "Post Office Supervisor",
       "portrait": "C089.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Lightning",
+      "combat_class": "Support"
     },
     {
       "id": "C090",
       "name": "Katrina",
       "title": "Owner of Saw Blade",
       "portrait": "C090.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Lightning",
+      "combat_class": "Offense"
     },
     {
       "id": "C091",
       "name": "Anemone",
       "title": "Little General",
       "portrait": "C091.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Lightning",
+      "combat_class": "Defense"
     },
     {
       "id": "C092",
       "name": "Themis",
       "title": "Monster Sniper",
       "portrait": "C092.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Fire",
+      "combat_class": "Bomber"
     },
     {
       "id": "C093",
       "name": "Bella",
       "title": "Midsummer Sword Dancer",
       "portrait": "C093.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Fire",
+      "combat_class": "Offense"
     },
     {
       "id": "C094",
       "name": "Leon",
       "title": "Lifeguard",
       "portrait": "C094.png",
-      "gender": "M"
+      "gender": "M",
+      "element": "Lightning",
+      "combat_class": "Support"
     },
     {
       "id": "C095",
       "name": "Lawrence",
       "title": "Knight of Swimming Pool",
       "portrait": "C095.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Ice",
+      "combat_class": "Defense"
     },
     {
       "id": "C096",
       "name": "Estelle",
       "title": "Midgard’s Finest Sword",
       "portrait": "C096.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Fire",
+      "combat_class": "Offense"
     },
     {
       "id": "C097",
       "name": "Lyla",
       "title": "Santa Twins",
       "portrait": "C097.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Lightning",
+      "combat_class": "Offense"
     },
     {
       "id": "C098",
       "name": "Selene",
       "title": "Valentine",
       "portrait": "C098.png",
-      "gender": "F"
+      "gender": "F",
+      "element": "Lightning",
+      "combat_class": "Bomber"
     }
   ]
 }
