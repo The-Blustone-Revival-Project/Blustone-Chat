@@ -36,6 +36,7 @@ from service_health import (
     ORIGINAL_SHUTDOWN, SERVICE_ROLES, ServiceHealth, asks_service_health,
     discord_timestamp,
 )
+from service_metrics import configure as configure_metrics, elapsed_ms, emit
 
 BOT_NAMES = {**CAST, CUSTOMER_SERVICE: "Natara"}
 QUOTA_NOTICE_COOLDOWN = 60
@@ -610,11 +611,14 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
                 status = NATARA_CHAT_UNAVAILABLE
             elif direct_message:
                 status = f"{status}\n\n{NATARA_PLATFORM_OFFLINE}"
+        started = time.monotonic()
         try:
             sent = await destination.send(status, allowed_mentions=discord.AllowedMentions.none())
         except discord.HTTPException:
+            emit("discord_delivery", speaker="natara", outcome="error", duration_ms=elapsed_ms(started))
             log.warning("Natara could not deliver the service status.")
             return None
+        emit("discord_delivery", speaker="natara", outcome="success", duration_ms=elapsed_ms(started))
         if conversation is not None and config.max_prior_scene_segments:
             now = time.monotonic()
             previous = natara_history.get(conversation)
@@ -796,9 +800,15 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
                     return None
                 raise RuntimeError("The speaker is no longer available in the scene.")
             destination = destination_for(channel, cid)
-            message = await send_scene_message(destination, discord, text, portraits.entries,
-                                               config.portrait_cdn_base_url, attack_video_urls=attack_video_urls,
-                                               **art_options)
+            started = time.monotonic()
+            try:
+                message = await send_scene_message(destination, discord, text, portraits.entries,
+                                                   config.portrait_cdn_base_url, attack_video_urls=attack_video_urls,
+                                                   **art_options)
+            except (discord.HTTPException, OSError):
+                emit("discord_delivery", speaker="hunter", outcome="error", duration_ms=elapsed_ms(started))
+                raise
+            emit("discord_delivery", speaker="hunter", outcome="success", duration_ms=elapsed_ms(started))
             return message.id
 
         async def react(channel, cid, message_id, emoji):
@@ -994,25 +1004,38 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
                 if isinstance(error, ModelQuotaExhausted):
                     await asyncio.sleep(60)
 
+    def readiness_snapshot():
+        discord_ready = armed.is_set() and natara_connected.is_set()
+        pv_status = pv.health if pv is not None else "not_configured"
+        service_ready = discord_ready and (pv is None or pv_status == "connected")
+        ai_status = "unknown"
+        if quota_error is not None:
+            ai_status = "unavailable"
+        elif ai_observation is not None and time.monotonic() - ai_observation[1] <= 300:
+            ai_status = ai_observation[0]
+        return {
+            "status": "ok" if service_ready else "unavailable",
+            "discord": "connected" if discord_ready else "not_ready",
+            "platform_v_account_management": pv_status,
+            "ai": ai_status,
+        }
+
+    async def report_metrics():
+        while True:
+            emit("service_health", **readiness_snapshot(),
+                 connected_bots=sum(client.is_ready() for client in clients.values()),
+                 active_scenes=sum(len(service.scenes) for service in services.values()),
+                 queued_feedback=feedback_queue.qsize())
+            await asyncio.sleep(30)
+
     health_runner = None
     if readyz_address is not None:
         from aiohttp import web
 
         async def readyz(request):
-            discord_ready = armed.is_set() and natara_connected.is_set()
-            pv_ready = pv is None or pv.health == "connected"
-            service_ready = discord_ready and pv_ready
-            ai_status = "unknown"
-            if quota_error is not None:
-                ai_status = "unavailable"
-            elif ai_observation is not None and time.monotonic() - ai_observation[1] <= 300:
-                ai_status = ai_observation[0]
-            return web.json_response({
-                "status": "ok" if service_ready else "unavailable",
-                "discord": "connected" if discord_ready else "not_ready",
-                "platform_v_account_management": pv.health if pv is not None else "not_configured",
-                "ai": ai_status,
-            }, status=200 if service_ready else 503, headers={"Cache-Control": "no-store"})
+            snapshot = readiness_snapshot()
+            return web.json_response(snapshot, status=200 if snapshot["status"] == "ok" else 503,
+                                     headers={"Cache-Control": "no-store"})
 
         app = web.Application()
         app.router.add_get("/readyz", readyz)
@@ -1026,6 +1049,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
         log.info("Readiness endpoint listening on %s:%s.", *readyz_address)
 
     sweeper = asyncio.create_task(expire_scenes())
+    metrics_reporter = asyncio.create_task(report_metrics())
     health_poll = asyncio.create_task(health.poll())
     feedback_worker = asyncio.create_task(collect_feedback())
     pv_tasks = ([asyncio.create_task(pv.monitor()), asyncio.create_task(pv.expire_exports(discord, natara, armed))]
@@ -1049,6 +1073,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
             await health_runner.cleanup()
         readiness.cancel()
         sweeper.cancel()
+        metrics_reporter.cancel()
         health_poll.cancel()
         feedback_worker.cancel()
         for task in pv_tasks:
@@ -1059,7 +1084,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
         await asyncio.gather(*(client.close() for client in clients.values()), return_exceptions=True)
         for task in tasks:
             task.cancel()
-        await asyncio.gather(*tasks, readiness, sweeper, health_poll, feedback_worker, *pv_tasks,
+        await asyncio.gather(*tasks, readiness, sweeper, metrics_reporter, health_poll, feedback_worker, *pv_tasks,
                              return_exceptions=True)
 
 
@@ -1080,6 +1105,7 @@ def main():
                         help="Enable the readiness endpoint on this port.")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
+    configure_metrics()
     try:
         default = ROOT / "discord-config.json"
         config = read_config(args.config or default) if args.config or default.is_file() else legacy_config(read_environment())

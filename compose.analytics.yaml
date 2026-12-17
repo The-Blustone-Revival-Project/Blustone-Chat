@@ -1,0 +1,31 @@
+services:
+  bot:
+    labels:
+      observability_collect: "true"
+
+  alloy:
+    image: grafana/alloy:v1.22.1@sha256:74a1164f67d9ca7aa08e2d83cbe757bfcc1347376f89b90ac41ab1b668881ee9
+    user: "473:473"
+    group_add:
+      - "${CHAT_DOCKER_SOCKET_GID:?Set CHAT_DOCKER_SOCKET_GID to the host socket group ID}"
+    command: [run, --disable-reporting, --storage.path=/var/lib/alloy/data, /etc/alloy/config.alloy]
+    environment:
+      CHAT_COMPOSE_PROJECT: "${COMPOSE_PROJECT_NAME:?Set COMPOSE_PROJECT_NAME to the Chat Compose project}"
+      CHAT_LOKI_PUSH_URL: "${CHAT_LOKI_PUSH_URL:?Set CHAT_LOKI_PUSH_URL to the private Loki push endpoint}"
+    volumes:
+      - ./analytics/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - type: bind
+        source: "${CHAT_ALLOY_DATA_DIR:?Set CHAT_ALLOY_DATA_DIR to the Alloy state directory}"
+        target: /var/lib/alloy/data
+        bind:
+          create_host_path: false
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    restart: unless-stopped
+    logging:
+      driver: local
+      options: {max-size: "10m", max-file: "3"}

@@ -16,3 +16,8 @@
 !scene_service.py
 !characters.json
 !common-knowledge.shared.json
+!hunter_variants.py
+!player_feedback.py
+!pv_commands.py
+!service_health.py
+!service_metrics.py

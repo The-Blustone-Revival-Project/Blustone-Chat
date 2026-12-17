@@ -16,6 +16,7 @@ import time
 from urllib.parse import urlsplit
 from weakref import WeakValueDictionary
 
+from service_metrics import elapsed_ms, emit
 
 PREFIX = "/internal/natara/v1"
 ACCOUNT_SITE = "https://pv-prd.vshower.com/en/login.html"
@@ -219,7 +220,12 @@ class PVClient:
             raise ValueError("Configure the Natara PV bridge, origin, CA and client identity files.")
         return cls(*values, state_dir / "pv-operations.sqlite3", export_hours=export_hours)
 
-    async def call(self, method, path, *, actor=None, body=b"", key=None, revision=None):
+    async def call(self, method, path, *, actor=None, body=b"", key=None, revision=None, probe=False):
+        # Use the static route family and never emit player, world, or request identifiers.
+        family = path.split("/", 2)[1].split("?", 1)[0]
+        if family not in {"catalog", "me", "players", "servers", "principals", "settings"}:
+            family = "other"
+        started = time.monotonic()
         args = [*self.args, "-method", method, "-path", PREFIX + path]
         if actor:
             args += ["-actor", actor]
@@ -236,8 +242,13 @@ class PVClient:
             if (not isinstance(response, dict) or type(response.get("status")) is not int
                     or "body" not in response):
                 raise ValueError("Invalid bridge response")
+            status = response["status"]
+            emit("pv_request", family=family, method=method, http_status=status, duration_ms=elapsed_ms(started),
+                 outcome="probe" if probe else "success" if 200 <= status < 300 else "http_error")
             return response
         except (OSError, subprocess.SubprocessError, ValueError):
+            emit("pv_request", family=family, method=method, duration_ms=elapsed_ms(started),
+                 outcome="probe_error" if probe else "transport_error")
             raise PVUnavailable("Platform-V did not return an authoritative response.") from None
 
     def prepare(self, key, actor, method, path, body, revision):
@@ -265,9 +276,9 @@ class PVClient:
     async def monitor(self):
         while True:
             try:
-                result = await self.call("GET", "/catalog?language=en")
+                result = await self.call("GET", "/catalog?language=en", probe=True)
                 # The player handler checks manage scope before requiring a human actor.
-                account = await self.call("GET", "/players/me")
+                account = await self.call("GET", "/players/me", probe=True)
                 scoped = account["status"] == 400 and error_code(account) == "invalid_actor"
                 self.health = "connected" if result["status"] in (200, 409) and scoped else "unavailable"
             except PVUnavailable:

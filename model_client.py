@@ -1,11 +1,13 @@
 """Build model prompts and send requests to the Responses API."""
 import json
 from pathlib import Path
+import time
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 
 from model_prompt import SCENE_CACHE_OPTIONS, scene_messages, wire_request
+from service_metrics import elapsed_ms, emit, token_counts
 
 ROOT = Path(__file__).resolve().parent
 MODEL = "gpt-6.2-sol"
@@ -127,6 +129,7 @@ def _send_response(wire, key, on_request):
                   headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
     if on_request is not None:
         on_request(wire)
+    started = time.monotonic()
     try:
         with urlopen(req, timeout=120) as response:
             result = json.load(response)
@@ -137,13 +140,22 @@ def _send_response(wire, key, on_request):
             error = {}
         error = error if isinstance(error, dict) else {}
         code = error.get("code") or error.get("type")
-        if exc.code in (400, 402, 403, 429) and isinstance(code, str) and code in QUOTA_ERRORS:
+        quota = exc.code in (400, 402, 403, 429) and isinstance(code, str) and code in QUOTA_ERRORS
+        emit("model_request", outcome="quota" if quota else "http_error", http_status=exc.code,
+             duration_ms=elapsed_ms(started))
+        if quota:
             raise ModelQuotaExhausted(code) from None
         if exc.code == 429 or 500 <= exc.code <= 599:
             raise ModelTemporarilyUnavailable(f"OpenAI HTTP {exc.code}") from None
         raise RuntimeError(f"OpenAI HTTP {exc.code} ({code})") from None
+    except (OSError, ValueError):
+        emit("model_request", outcome="transport_error", duration_ms=elapsed_ms(started))
+        raise
     if result.get("status") != "completed":
+        emit("model_request", outcome="incomplete", duration_ms=elapsed_ms(started),
+             **token_counts(result.get("usage")))
         raise RuntimeError(f"Missing complete model reply ({result.get('status')})")
+    emit("model_request", outcome="success", duration_ms=elapsed_ms(started), **token_counts(result.get("usage")))
     return result
 
 

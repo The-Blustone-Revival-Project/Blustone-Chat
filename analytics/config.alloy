@@ -1,0 +1,54 @@
+discovery.docker "chat" {
+  host = "unix:///var/run/docker.sock"
+  refresh_interval = "5s"
+}
+
+discovery.relabel "chat" {
+  targets = discovery.docker.chat.targets
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    regex = sys.env("CHAT_COMPOSE_PROJECT")
+    action = "keep"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    regex = "bot"
+    action = "keep"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_observability_collect"]
+    regex = "true"
+    action = "keep"
+  }
+  rule {
+    target_label = "job"
+    replacement = "blustone-chat"
+  }
+  rule {
+    target_label = "service_name"
+    replacement = "chat"
+  }
+}
+
+loki.source.docker "chat" {
+  host = "unix:///var/run/docker.sock"
+  targets = discovery.relabel.chat.output
+  refresh_interval = "5s"
+  forward_to = [loki.process.chat.receiver]
+}
+
+loki.process "chat" {
+  forward_to = [loki.write.external.receiver]
+  // The application emits this marker only for dedicated metrics events.
+  stage.match {
+    selector = `{job="blustone-chat"} !~ "^\\{\"schema\":\"blustone_chat\\.v1\",\"event\":"`
+    action = "drop"
+    drop_counter_reason = "non_metric_chat_log"
+  }
+}
+
+loki.write "external" {
+  endpoint {
+    url = sys.env("CHAT_LOKI_PUSH_URL")
+  }
+}
