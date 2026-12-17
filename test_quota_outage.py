@@ -4,7 +4,7 @@ from io import BytesIO
 import json
 from types import SimpleNamespace as NS
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from urllib.error import HTTPError
 
 from discord_service import run
@@ -54,6 +54,9 @@ class DiscordQuotaTests(unittest.IsolatedAsyncioTestCase):
                 await self.on_ready()
                 await self.closed.wait()
 
+            def is_ready(self):
+                return not self.closed.is_set()
+
             async def close(self):
                 self.closed.set()
 
@@ -83,6 +86,7 @@ class DiscordQuotaTests(unittest.IsolatedAsyncioTestCase):
             pass
 
         discord = NS(Client=Client, Intents=NS(none=lambda: NS(message_content=False)),
+                     ChannelType=NS(private="private"),
                      Status=NS(invisible="invisible"),
                      AllowedMentions=NS(none=lambda: None), DiscordException=DiscordError,
                      HTTPException=DiscordError, LoginFailure=DiscordError, PrivilegedIntentsRequired=DiscordError)
@@ -90,7 +94,8 @@ class DiscordQuotaTests(unittest.IsolatedAsyncioTestCase):
                     names={"C001": "Lantern", "C003": "Nene", CUSTOMER_SERVICE: "Natara"},
                     llm_token="dummy", portrait_cdn_base_url="", fan_art_cdn_base_url="",
                     fan_art_max_records=0, fan_art_max_viewed_records=0, max_hunter_bots=3,
-                    knowledge_limits={}, max_prior_scene_segments=5, scene_timeout_minutes=10, administrators=set())
+                    knowledge_limits={}, max_prior_scene_segments=5, scene_timeout_minutes=10, administrators=set(),
+                    development_discord_invite_url="", developer_discord_ids=(), developers={})
         cast = {cid: {"name": config.names[cid], "profile": {"character_direction": "Direct",
                  "locale_direction": []}, "knowledge": []} for cid in ("C001", "C003")}
 
@@ -119,6 +124,9 @@ class DiscordQuotaTests(unittest.IsolatedAsyncioTestCase):
             return json.dumps({"lines": lines}), {}
 
         with (patch("discord_service.accessible", return_value=True),
+              patch("discord_service.natara_commands", return_value=NS(sync=AsyncMock())),
+              patch("discord_service.ServiceHealth.poll", new_callable=AsyncMock),
+              patch("discord_service.natara_reply", side_effect=RuntimeError("offline fixture")) as natara_model,
               patch("discord_service.log.info", side_effect=log_info),
               patch("discord_service.ensemble_typing", side_effect=skip_pacing),
               patch("discord_service.RememberedFacts", return_value=NS(for_character=lambda cid: ([], []))),
@@ -143,11 +151,20 @@ class DiscordQuotaTests(unittest.IsolatedAsyncioTestCase):
                 reply.reference = NS(resolved=NS(author=natara.user))
                 await natara.on_message(reply)
                 dm = player_message(99, 13)
-                dm.guild, dm.channel, dm.mentions = None, natara, []
+                dm.guild, dm.channel, dm.mentions = None, NS(id=21, type="private", send=natara.send, typing=natara.typing), []
                 await natara.on_message(dm)
+                dm.channel.type = "group"
+                await natara.on_message(dm)
+                dm.channel.type = "private"
                 model.assert_not_called()
+                self.assertEqual(natara_model.call_count, 3)
+                self.assertEqual(len(natara_model.call_args_list[1].kwargs["history"]), 1)
+                self.assertEqual(natara_model.call_args_list[2].kwargs["history"], ())
+                self.assertEqual(natara_model.call_args.kwargs["operating_characters"], ["Lantern", "Nene"])
                 self.assertEqual([record[0] for record in posts], [13, 13, 13])
                 self.assertTrue(all("Character appearances are open." in text for _, text in posts))
+                self.assertNotIn("Player account", posts[0][1])
+                self.assertIn("Player account and game server management are unavailable", posts[2][1])
 
                 tagged = player_message(100, 12)
                 tagged.mentions.append(NS(id=11))

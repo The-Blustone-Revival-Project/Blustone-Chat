@@ -57,6 +57,8 @@ The build reads combat classes from `hunter-combat-classes.json`. All 98 classes
 
 The Discord service reads shared lore and titles from the built file. This material sits outside the per-character knowledge cap. Keep Discord usernames and player-specific lore in the optional, Git-ignored `common-knowledge.json` under `discord_users`. That lore applies only when the corresponding player is in the scene.
 
+Configure Natara's development team under `developers` in the private Discord config, keyed by Discord user ID. Each entry can include `administrator: true` to allow `!remember` and a `lore` string for hunter scenes involving that developer. Natara resolves display names from Discord. The legacy `developer_discord_ids` list still works for display and tone, and `administrator_handles` can still authorize other accounts.
+
 The speech-direction build selects up to 24 speech examples per character and language, sampling different sources, emotions, and deliveries. It writes individualized guidance to `speech-directions.json` in each character folder and reports coverage in `speech-report.json`. The underlying language profile and full speech export remain available as evidence.
 
 For the experimental English voices, run `py build_speech_directions.py --full-dialogue` to analyze each hunter's complete attributed English speech and write `full-speech-directions.json`. Repeat `--character C001` with whichever hunter IDs you want to build in a smaller run. Start the service with `--full-voice` to use the resulting guidance during live chat.

@@ -6,6 +6,11 @@ from portraits import PORTRAIT_INSTRUCTIONS
 
 
 SCENE_CACHE_OPTIONS = {"mode": "explicit"}
+DEVELOPER_BANTER = (
+    "Treat verified developers with the familiarity of close friends. Affectionate snark, "
+    "dry asides, and playful ribbing are welcome when the moment fits. Keep it personal to "
+    "what they said and in the speaker's own voice. Be supportive when they are genuinely upset."
+)
 HUNTER_CATALOG_INSTRUCTIONS = (
     "Use the shared hunter catalog's gender field when referring to any hunter, including hunters "
     "who are absent from this scene. M means male (he/him) and F means female (she/her). "
@@ -73,7 +78,9 @@ def scene_messages(instructions, common_knowledge, turn, user, *, player_facts=(
     """Keep the reusable YAML prefix ahead of all turn-specific data."""
     prefix = {
         "instructions": " ".join((instructions, HUNTER_CATALOG_INSTRUCTIONS,
-                                  DISCORD_STYLE_INSTRUCTIONS, PORTRAIT_INSTRUCTIONS)),
+                                  DISCORD_STYLE_INSTRUCTIONS, PORTRAIT_INSTRUCTIONS,
+                                  "For players identified as verified developers in present_player_facts:",
+                                  DEVELOPER_BANTER)),
         "fan_art_instructions": FAN_ART_INSTRUCTIONS,
         "attack_video_instructions": ATTACK_VIDEO_INSTRUCTIONS,
         "common_knowledge": common_knowledge or {},

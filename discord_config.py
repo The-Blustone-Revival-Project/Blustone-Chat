@@ -81,6 +81,9 @@ class Config:
     knowledge_limits: dict = field(default_factory=lambda: knowledge_limits({}))
     max_prior_scene_segments: int = DEFAULT_MAX_PRIOR_SCENE_SEGMENTS
     scene_timeout_minutes: int = DEFAULT_SCENE_TIMEOUT_MINUTES
+    development_discord_invite_url: str = ""
+    developer_discord_ids: tuple[str, ...] = ()
+    developers: dict = field(default_factory=dict, repr=False)
 
 
 def read_config(path):
@@ -91,7 +94,8 @@ def read_config(path):
     required = {"openai_api_key", "discord_tokens"}
     optional = {"administrator_handles", "portrait_cdn_base_url", "fan_art_cdn_base_url",
                 "fan_art_max_records", "fan_art_max_viewed_records", "scene_log_retention_days",
-                "max_hunter_bots", "character_knowledge_limits", "max_prior_scene_segments", "scene_timeout_minutes"}
+                "max_hunter_bots", "character_knowledge_limits", "max_prior_scene_segments", "scene_timeout_minutes",
+                "development_discord_invite_url", "developer_discord_ids", "developers"}
     if not isinstance(raw, dict) or not required <= set(raw) <= required | optional:
         raise ValueError("The file needs openai_api_key and discord_tokens. Guilds and channels are discovered from Discord.")
     names = roster_names()
@@ -124,6 +128,21 @@ def read_config(path):
     scene_timeout_minutes = raw.get("scene_timeout_minutes", DEFAULT_SCENE_TIMEOUT_MINUTES)
     if type(scene_timeout_minutes) is not int or scene_timeout_minutes < 1:
         raise ValueError("scene_timeout_minutes must be a positive integer.")
+    invite = raw.get("development_discord_invite_url", "")
+    if not isinstance(invite, str) or (invite and not re.fullmatch(
+            r"https://(?:discord\.gg/|discord\.com/invite/)[A-Za-z0-9_-]+", invite)):
+        raise ValueError("development_discord_invite_url must be an HTTPS Discord server invite or empty.")
+    legacy_developers = raw.get("developer_discord_ids", [])
+    developers = raw.get("developers", {})
+    if not isinstance(developers, dict) or not isinstance(legacy_developers, list) or not all(
+            isinstance(user_id, str) and re.fullmatch(r"[1-9][0-9]{16,19}", user_id)
+            and int(user_id) < 2**64 for user_id in (*developers, *legacy_developers)):
+        raise ValueError("Developer entries must use Discord user IDs as decimal strings.")
+    for developer in developers.values():
+        if (not isinstance(developer, dict) or not developer.keys() <= {"administrator", "lore"}
+                or type(developer.get("administrator", False)) is not bool
+                or ("lore" in developer and (not isinstance(developer["lore"], str) or not developer["lore"].strip()))):
+            raise ValueError("Each developer entry may specify an administrator boolean and nonempty lore.")
     return Config(key.strip(), tokens, names, frozenset(handle.casefold() for handle in administrators),
                   normalize_portrait_cdn(raw.get("portrait_cdn_base_url", "")),
                   normalize_portrait_cdn(raw.get("fan_art_cdn_base_url", ""), "fan_art_cdn_base_url"),
@@ -132,7 +151,8 @@ def read_config(path):
                                          "fan_art_max_viewed_records"),
                   scene_log_retention(raw.get("scene_log_retention_days", {})), max_hunter_bots,
                   knowledge_limits(raw.get("character_knowledge_limits", {})), max_prior_scene_segments,
-                  scene_timeout_minutes)
+                  scene_timeout_minutes, invite, tuple(dict.fromkeys((*developers, *legacy_developers))),
+                  developers)
 
 
 def load_actors(config, *, full_voice=False):

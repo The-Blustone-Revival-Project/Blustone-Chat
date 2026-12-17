@@ -14,8 +14,8 @@ def parse_remember(content):
     return int(match[1]), scope, fact
 
 
-def remember_reply(store, administrators, handle, cid, scope, fact):
-    if handle.casefold() not in administrators:
+def remember_reply(store, administrators, handle, cid, scope, fact, *, id_authorized=False):
+    if not id_authorized and handle.casefold() not in administrators:
         return "Only configured administrators can save facts."
     if scope not in {"common", "character"} or not 1 <= len(fact.strip()) <= 1000:
         return "Use `!remember common <fact>` or `!remember character <fact>` after tagging me. Facts must be 1–1,000 characters."

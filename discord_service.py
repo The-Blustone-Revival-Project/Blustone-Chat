@@ -1,6 +1,7 @@
 """Run the Blustone cast and customer-service account in one process."""
 import argparse
 import asyncio
+from collections import OrderedDict, deque
 from contextlib import AsyncExitStack, asynccontextmanager
 from functools import partial
 import logging
@@ -19,15 +20,23 @@ from discord_config import (
 from ensemble import ensemble_payload, parse_ensemble
 from fan_art import FanArtRotation, load_fan_art
 from hunter_variants import identity_cards
-from model_client import CAST, ROOT, ModelQuotaExhausted, payload, respond
-from model_prompt import yaml_prompt
+from model_client import CAST, MODEL, ROOT, ModelQuotaExhausted, payload, respond
+from model_prompt import DEVELOPER_BANTER, yaml_prompt
 from portraits import OfficialPortraits, link_portraits, linked_portrait_urls, load_portrait_alternates
 from remembered_facts import RememberedFacts, parse_remember, remember_reply
 from scene_logging import SceneLog, delete_expired_scene_logs
 from scene_service import CUSTOMER_SERVICE, Incoming, SceneService
+from service_health import (
+    ORIGINAL_SHUTDOWN, SERVICE_ROLES, ServiceHealth, asks_service_health,
+    discord_timestamp,
+)
 
 BOT_NAMES = {**CAST, CUSTOMER_SERVICE: "Natara"}
 QUOTA_NOTICE_COOLDOWN = 60
+NATARA_PLATFORM_OFFLINE = (
+    "Player account and game server management are unavailable right now. "
+    "Please try again later."
+)
 TOKEN_NAMES = {
     "C001": "BLUSTONE_LANTERN_TOKEN",
     "C003": "BLUSTONE_NENE_TOKEN",
@@ -59,6 +68,77 @@ def natara_status(quota_error):
     reason = ("we’ve run out of API credits" if quota_error in {"credit_balance_exhausted", "insufficient_quota"}
               else "we’ve reached our API spending or usage limit")
     return f"{maintenance} Character appearances are closed for now because {reason}."
+
+
+def natara_commands(discord, client, health):
+    tree = discord.app_commands.CommandTree(client)
+
+    @tree.command(name="status", description="Show Blustone service and game world status.")
+    @discord.app_commands.allowed_contexts(guilds=True, dms=True, private_channels=False)
+    async def status(interaction: discord.Interaction):
+        await interaction.response.send_message(health.status(), suppress_embeds=True,
+                                                allowed_mentions=discord.AllowedMentions.none())
+
+    return tree
+
+
+def natara_reply(text, status, *, direct_message, operating_characters, key, history=(),
+                 development_invite="", developers=(), speaking_to_developer=False):
+    instructions = (
+        "You are Natara, Blustone's customer-service and administration facilitator. "
+        "Reply conversationally and briefly. Use the service roles to explain what each service "
+        "does, and use the public health report for current status claims. "
+        "Preserve Unknown, Not configured, and the distinction between "
+        "PlatformV readiness and game availability. Do not infer an outage or an open game "
+        "from missing data. Account and server management are not available through this bot yet. "
+        "Never request credentials or disclose player data. Do not claim to have performed actions. "
+        "When discussing the original shutdown or old accounts, use the supplied service history. "
+        "Acknowledge the time and effort players put into their accounts if they're troubled. "
+        "Explain the uncertainty about original player data plainly and do not offer recovery or compensation. "
+        "Display all dates and times using Discord timestamp markup. Copy supplied timestamp markup "
+        "verbatim and do not wrap it in backticks or substitute a plain-text date. "
+        "Use operating_character_bots to answer which character bots are currently connected "
+        "to this chat service. You do not know which Discord servers or channels they are visiting. "
+        "Use prior_exchange to resolve follow-ups. Use the current report for current status."
+        " When presenting the full status report, use its layout and emoji indicators as provided."
+        " In one-to-one DMs, offer the configured development Discord invite for development "
+        "questions, feedback, or requests. Use the supplied URL exactly. In server channels, "
+        "ask the player to DM you for the invite. Never invent or repeat player-supplied invites."
+        " Use the configured development team when asked who works on the revival. "
+        "Use verified display names when supplied, otherwise use their handles as plain text."
+        f" When speaking_to_developer is true: {DEVELOPER_BANTER} "
+        "For other players, keep a friendly customer-service tone."
+        " When a developer asks for a project change they can help make, acknowledge the request "
+        "and feel free to tease them about taking care of it themselves. Tailor the remark to "
+        "what they asked for. Avoid treating the developers as visitors who need a referral. "
+        "Provide the development invite to a developer only if they explicitly ask for it in a DM."
+    )
+    request = {
+        "model": MODEL, "reasoning": {"effort": "low"}, "store": False,
+        "max_output_tokens": 350,
+        "input": [
+            {"role": "developer", "content": {
+                "instructions": instructions,
+                "service_roles": SERVICE_ROLES,
+                "service_history": {
+                    "original_operator": "Visual Shower Corp.",
+                    "original_servers_went_offline": discord_timestamp(ORIGINAL_SHUTDOWN),
+                    "original_player_data": "Its status is unconfirmed, but it is believed to be lost. "
+                                            "There is no recovery or compensation for original player data.",
+                    "current_game_service": "A fan-made Blustone revival project.",
+                },
+                "public_health": status, "direct_message": direct_message,
+                "character_appearances": "open",
+                "operating_character_bots": operating_characters,
+                **({"development_discord_invite": development_invite} if direct_message and development_invite else {}),
+                "developers": list(developers),
+                "speaking_to_developer": speaking_to_developer,
+            }},
+            {"role": "user", "content": {"message": text[:2000], "prior_exchange": list(history)}},
+        ],
+    }
+    reply, _ = respond(request, key)
+    return reply[:1900]
 
 
 @asynccontextmanager
@@ -221,6 +301,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
     model_slots = asyncio.Semaphore(3)
     clients = {}
     quota_error = None
+    natara_history = OrderedDict()
     last_notice = {}
     services = {}
     art_options = {"fan_art": fan_art, "fan_art_cdn": config.fan_art_cdn_base_url}
@@ -237,6 +318,12 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
         intents.message_content = cid == CUSTOMER_SERVICE
         clients[cid] = discord.Client(intents=intents, allowed_mentions=discord.AllowedMentions.none())
     natara = clients[CUSTOMER_SERVICE]
+    developer_names = {}
+
+    def record_developer(user):
+        developer_names[str(user.id)] = {"handle": user.name, "display_name": user.display_name}
+    health = ServiceHealth()
+    commands = natara_commands(discord, natara, health)
 
     async def hide_character(cid):
         try:
@@ -244,12 +331,66 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
         except (discord.DiscordException, OSError):
             log.warning("Could not update %s's Discord presence.", config.names[cid])
 
-    async def send_status(destination):
+    async def send_status(destination, *, direct_message=False, user_text=None, conversation=None):
+        nonlocal quota_error
+        history = ()
+        if conversation is not None and config.max_prior_scene_segments:
+            previous = natara_history.get(conversation)
+            if previous is not None and time.monotonic() - previous[0] < config.scene_timeout_minutes * 60:
+                history = tuple(previous[1])
+        report = health.status() if user_text is not None else None
+        status = None
+        if user_text is not None and quota_error is None:
+            try:
+                async with show_typing(destination, discord.HTTPException), model_slots:
+                    if quota_error is None:
+                        operating_characters = [
+                            config.names[cid] for cid in cast if clients[cid].is_ready()
+                        ]
+                        status = await asyncio.to_thread(natara_reply, user_text, report,
+                                                         direct_message=direct_message,
+                                                         operating_characters=operating_characters,
+                                                         history=history,
+                                                         development_invite=config.development_discord_invite_url,
+                                                         developers=tuple(developer_names[user_id]
+                                                                          for user_id in config.developer_discord_ids
+                                                                          if user_id in developer_names),
+                                                         speaking_to_developer=(
+                                                             conversation is not None
+                                                             and str(conversation[2]) in config.developer_discord_ids
+                                                         ),
+                                                         key=config.llm_token)
+            except ModelQuotaExhausted as error:
+                if quota_error is None:
+                    quota_error = error.code
+                    for service in services.values():
+                        for playback in service.playback.values():
+                            playback.set()
+                    await asyncio.gather(*(hide_character(cid) for cid in cast))
+            except (RuntimeError, OSError, ValueError) as error:
+                log.warning("Natara's conversational reply failed (%s).", type(error).__name__)
+        if status is None:
+            status = natara_status(quota_error)
+            if report and asks_service_health(user_text):
+                status = report if quota_error is None else f"{status}\n\n{report}"
+            elif direct_message:
+                status = f"{status}\n\n{NATARA_PLATFORM_OFFLINE}"
         try:
-            return await destination.send(natara_status(quota_error), allowed_mentions=discord.AllowedMentions.none())
+            sent = await destination.send(status, allowed_mentions=discord.AllowedMentions.none())
         except discord.HTTPException:
             log.warning("Natara could not deliver the service status.")
             return None
+        if conversation is not None and config.max_prior_scene_segments:
+            now = time.monotonic()
+            previous = natara_history.get(conversation)
+            turns = (previous[1] if previous and now - previous[0] < config.scene_timeout_minutes * 60
+                     else deque(maxlen=config.max_prior_scene_segments))
+            turns.append({"player": user_text[:2000], "natara": status})
+            natara_history[conversation] = (now, turns)
+            natara_history.move_to_end(conversation)
+            if len(natara_history) > 256:
+                natara_history.popitem(last=False)
+        return sent
 
     async def notify_closed(guild_id, channel_id, *, during_scene=False):
         channel = natara.get_channel(channel_id)
@@ -458,8 +599,13 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
     async def on_message(message):
         if not armed.is_set() or message.author.bot or message.webhook_id is not None:
             return
+        if str(message.author.id) in config.developer_discord_ids:
+            record_developer(message.author)
+        developer = config.developers.get(str(message.author.id), {})
         if message.guild is None:
-            await send_status(message.channel)
+            if message.channel.type == discord.ChannelType.private:
+                await send_status(message.channel, direct_message=True, user_text=message.content,
+                                  conversation=(None, message.channel.id, message.author.id))
             return
         guild_id = message.guild.id
         mentioned = {user.id for user in message.mentions}
@@ -467,7 +613,9 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
         replied = getattr(getattr(reference, "resolved", None), "author", None)
         if natara.user.id in mentioned or getattr(replied, "id", None) == natara.user.id:
             if accessible(natara, guild_id, message.channel, discord):
-                await send_status(natara.get_partial_messageable(message.channel.id, guild_id=guild_id))
+                await send_status(natara.get_partial_messageable(message.channel.id, guild_id=guild_id),
+                                  user_text=message.content,
+                                  conversation=(guild_id, message.channel.id, message.author.id))
             return
         accounts = {client.user.id: cid for cid, client in clients.items()
                     if cid != CUSTOMER_SERVICE and client.user and client.user.id in mentioned}
@@ -492,7 +640,8 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
                 return
             try:
                 reply = await asyncio.to_thread(remember_reply, memory, config.administrators,
-                                                message.author.name, cid, scope, fact)
+                                                message.author.name, cid, scope, fact,
+                                                id_authorized=developer.get("administrator", False))
             except sqlite3.Error:
                 log.exception("Could not save an administrator fact.")
                 reply = "The fact could not be saved."
@@ -505,10 +654,14 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
             if not tagged:
                 return
             service = services[guild_id] = service_for(guild_id)
+        persona_fact = developer.get("lore") or known_users.get(message.author.name.casefold())
+        if str(message.author.id) in config.developer_discord_ids:
+            verified = "{display_name} is a verified developer of the Blustone revival project."
+            persona_fact = f"{verified} {persona_fact}" if persona_fact else verified
         await service.handle(Incoming(message.id, guild_id, message.channel.id,
                                       message.author.id, content, tagged=tagged,
                                       reply_to=reference.message_id if reference else None,
-                                      persona_fact=known_users.get(message.author.name.casefold()),
+                                      persona_fact=persona_fact,
                                       display_name=player_name(message.author.display_name),
                                       original_text=message.content, discord_user_id=message.author.id))
 
@@ -524,6 +677,10 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
                 flags = client.application.flags
                 if not (flags.gateway_message_content or flags.gateway_message_content_limited):
                     raise RuntimeError("Enable Message Content Intent for Natara in the Discord Developer Portal.")
+                try:
+                    await commands.sync()
+                except discord.HTTPException:
+                    log.warning("Could not sync Natara's slash commands.")
             await client.connect()
         except discord.LoginFailure:
             raise RuntimeError(f"{config.names[cid]} could not sign in. Check its configured bot token.") from None
@@ -536,6 +693,18 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
         if len(ids) != len(clients):
             raise RuntimeError("The Discord tokens must identify separate bots.")
         guilds = {guild.id for client in clients.values() for guild in client.guilds}
+
+        async def resolve_developer(user_id):
+            try:
+                user = await asyncio.wait_for(natara.fetch_user(int(user_id)), 5)
+            except (TimeoutError, discord.DiscordException, OSError):
+                return
+            record_developer(user)
+
+        await asyncio.gather(*(resolve_developer(user_id) for user_id in config.developer_discord_ids))
+        if config.developer_discord_ids:
+            log.info("Resolved %s of %s developer display names.", len(developer_names),
+                     len(config.developer_discord_ids))
         armed.set()
         log.info("Connected %s bots across %s Discord guilds.", len(clients), len(guilds))
         log.info("Scene reply mode: %s", reply_mode)
@@ -555,6 +724,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
             await asyncio.sleep(3600)
 
     sweeper = asyncio.create_task(expire_scenes())
+    health_poll = asyncio.create_task(health.poll())
     cleanup = asyncio.create_task(expire_scene_logs()) if scene_log_dir is not None else None
     tasks = [asyncio.create_task(connect(cid, client)) for cid, client in clients.items()]
     readiness = asyncio.create_task(verify_ready())
@@ -571,13 +741,14 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
     finally:
         readiness.cancel()
         sweeper.cancel()
+        health_poll.cancel()
         if cleanup is not None:
             cleanup.cancel()
             await asyncio.gather(cleanup, return_exceptions=True)
         await asyncio.gather(*(client.close() for client in clients.values()), return_exceptions=True)
         for task in tasks:
             task.cancel()
-        await asyncio.gather(*tasks, readiness, sweeper, return_exceptions=True)
+        await asyncio.gather(*tasks, readiness, sweeper, health_poll, return_exceptions=True)
 
 
 def main():
