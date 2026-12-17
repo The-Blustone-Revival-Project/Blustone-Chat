@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, Mock, patch
 import discord
 
 from discord_service import natara_commands, natara_reply
-from pv_commands import schedule_fields
+from pv_commands import PV_CHAT_TOOL, schedule_fields
 from service_health import ServiceHealth
 
 
@@ -224,4 +224,49 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
             for private in (True, False):
                 natara_reply("Change my nickname to MoonRider", "Unknown", direct_message=private,
                              operating_characters=[], key="test", nickname_check=lambda args: "")
+                self.assertEqual("functions" in model.call_args.kwargs, private)
+
+    async def test_chat_actions_check_roles_and_confirm_before_writing(self):
+        client = discord.Client(intents=discord.Intents.none())
+        role = "none"
+
+        async def call(method, path, **kwargs):
+            if path == "/me":
+                return {"status": 200, "body": {"data": {"role": role}}}
+            if path == "/servers/2":
+                return {"status": 403, "body": {}}
+            return {"status": 200, "etag": '"7"', "body": {"data": []}}
+
+        pv = NS(call=AsyncMock(side_effect=call), prepare=Mock(),
+                submit=AsyncMock(return_value={"status": 200, "body": {}}))
+        actions = {}
+        natara_commands(discord, client, ServiceHealth(), pv, actions)
+        self.assertEqual(set(PV_CHAT_TOOL["parameters"]["properties"]["action"]["enum"]),
+                         set(actions) - {"nickname-set"})
+        interaction = NS(guild_id=None, channel=NS(type=discord.ChannelType.private), id=456, user=NS(id=123),
+                         response=NS(is_done=lambda: True, defer=AsyncMock()), followup=NS(send=AsyncMock()))
+        await actions["freeze"](interaction, "freeze", "789", '{"frozen":true}', chat=True)
+        self.assertIn("Only PV owners", interaction.followup.send.call_args.args[0])
+        role = "server_owner"
+        await actions["disabled"](interaction, "disabled", "2", '{"disabled":true}', chat=True)
+        self.assertIn("permission", interaction.followup.send.call_args.args[0])
+        pv.prepare.assert_not_called()
+        role = "pv_owner"
+        await actions["freeze"](interaction, "freeze", "789", '{"frozen":true}', chat=True)
+        confirm = interaction.followup.send.call_args.kwargs["view"].children[0]
+        pv.prepare.assert_not_called()
+        role = "server_owner"
+        await confirm.callback(interaction)
+        pv.prepare.assert_not_called()
+        role = "pv_owner"
+        await actions["freeze"](interaction, "freeze", "789", '{"frozen":true}', chat=True)
+        await interaction.followup.send.call_args.kwargs["view"].children[0].callback(interaction)
+        pv.submit.assert_awaited_once_with("discord_456", "123", "PUT", "/players/789/freeze", b'{"frozen":true}', None)
+        await client.close()
+
+    def test_management_skill_is_only_available_in_direct_messages(self):
+        with patch("discord_service.respond", return_value=("Reply", {})) as model:
+            for private in (True, False):
+                natara_reply("Show my profile", "Unknown", direct_message=private,
+                             operating_characters=[], key="test", pv_action=lambda args: "")
                 self.assertEqual("functions" in model.call_args.kwargs, private)

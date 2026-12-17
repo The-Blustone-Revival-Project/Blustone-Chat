@@ -55,7 +55,9 @@ With a configured Platform-V connection, Natara registers these commands for one
 
 Each command opens a button menu. Actions that need a target or values open a form. Advanced configuration writes accept a JSON object matching the Platform-V contract. Mutations show a confirmation before submission. Platform-V checks authority for the authenticated Discord user. Nicknames use the standard filter with no contextual overrides.
 
-The Blustone account menu has notification toggles that save immediately and apply to all worlds. After a player confirms an export request, Natara delivers the verifiable export directly when it completes. A nickname change applies immediately after validation. In a conversational DM, a word-filter rejection can receive a model review. Reserved, invalid and taken names remain subject to Platform-V validation.
+The Blustone account menu has notification toggles that save immediately and apply to all worlds. After a player confirms an export request, Natara delivers the verifiable export directly when it completes. A nickname change from the account menu applies immediately after validation.
+
+In a one-to-one DM, players can also ask Natara to perform account, world and platform actions in natural language. Natara sends results and confirmation buttons directly to Discord. Each chat-initiated change requires the requester to confirm it. A Server Owner can manage their own worlds, and PV-only operations require the PV Owner role. The API checks the authenticated Discord user's permissions on every operation. A chat nickname rejected by the word filter can receive a model review before the player confirms it. Reserved, invalid and taken names remain subject to Platform-V validation.
 
 Natara deletes Discord messages containing Blustone account exports after 24 hours by default. Set `export_message_retention_hours` to a positive whole number in the private Discord config and restart the service to change the duration for new attachments. Each message keeps the expiration shown when it was sent. The deletion schedule survives restarts.
 

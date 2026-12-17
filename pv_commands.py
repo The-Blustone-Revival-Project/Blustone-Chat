@@ -66,6 +66,34 @@ PLATFORM = {
     "settings-set": Operation("PUT", "/settings", "json", registry=True),
     "freeze": Operation("PUT", "/players/{target}/freeze", "json", "number"),
 }
+CHAT_ACCOUNT = {
+    "catalog": Operation("GET", "/catalog?language=en"),
+    "notifications-set": Operation("PUT", "/players/me/notifications", "json"),
+}
+PV_OWNER_ACTIONS = {"owner", "crowded", "new", "principals", "principal-set", "settings", "settings-set", "freeze"}
+PV_CHAT_TOOL = {
+    "type": "function", "name": "manage_blustone", "strict": True,
+    "description": (
+        "Run a Blustone account, world, or administration action explicitly requested in this DM. "
+        "Natara sends the result or confirmation directly in Discord. Use summary for My profile, "
+        "show for a world's details, catalog for the game catalog, and role for your permissions. "
+        "Use request-export to request, check and deliver an export. Use the separate nickname tool for nicknames."
+    ),
+    "parameters": {"type": "object", "properties": {
+        "action": {"type": "string", "enum": sorted(
+            (ACCOUNT.keys() | CHAT_ACCOUNT.keys() | SERVERS.keys() | PLATFORM.keys()) - {"nickname-set"}
+        )},
+        "target": {"type": "string", "description": "World ID, role target Discord ID, or player PVID, as applicable. Otherwise empty."},
+        "value": {"type": "string", "description": (
+            "JSON object for writes that need parameters. notifications-set: account_notices or entry_notices booleans. "
+            "disabled: disabled boolean (false enables); crowded: enabled boolean; maintenance: enabled boolean or starts_at timestamp; "
+            "new: enabled boolean and optional expiration_mode (default, at, none) and expires_at timestamp; "
+            "owner: discord_user_id; principal-set: role (none, server_owner, pv_owner); freeze: frozen boolean and optional resume_at timestamp. "
+            "Use RFC 3339 timestamps. register/edit: languages, localizations, public_url, resource_version as a string, "
+            "resource_download_url, health_check_url. settings-set requires the full settings object. Otherwise empty."
+        )},
+    }, "required": ["action", "target", "value"], "additionalProperties": False},
+}
 
 MENU_ROWS = {
     "account": (
@@ -309,7 +337,7 @@ async def save_nickname(pv, actor, operation_key, nickname, approval_model):
     return await pv.submit(operation_key, actor, "PUT", path, body, None)
 
 
-def add_pv_commands(discord, tree, pv):
+def add_pv_commands(discord, tree, pv, chat_actions=None):
     if pv is None:
         return
     preference_locks = WeakValueDictionary()
@@ -320,7 +348,7 @@ def add_pv_commands(discord, tree, pv):
             return await interaction.followup.send(text, **kwargs)
         return await interaction.response.send_message(text, **kwargs)
 
-    async def owner_role(interaction, actor):
+    async def owner_role(interaction, actor, *, pv_only=False):
         try:
             response = await pv.call("GET", "/me", actor=actor)
         except PVUnavailable:
@@ -334,9 +362,10 @@ def add_pv_commands(discord, tree, pv):
         else:
             await send(interaction, "I couldn’t verify your role right now. Please try again later.")
             return None
-        if role in ("server_owner", "pv_owner"):
+        if role == "pv_owner" or (role == "server_owner" and not pv_only):
             return role
-        await send(interaction, "Only Blustone server owners and PV owners can use this command.")
+        await send(interaction, "Only PV owners can use this action." if pv_only else
+                   "Only Blustone server owners and PV owners can use this command.")
         return None
 
     def plain(value, limit=100):
@@ -610,7 +639,8 @@ def add_pv_commands(discord, tree, pv):
 
         async def show_world_details(interaction, target):
             actor = str(interaction.user.id)
-            await interaction.response.defer(thinking=True)
+            if not interaction.response.is_done():
+                await interaction.response.defer(thinking=True)
             role = await owner_role(interaction, actor)
             if role is None:
                 return
@@ -700,25 +730,28 @@ def add_pv_commands(discord, tree, pv):
             text, view = details_card(data_of(response))
             return await send(interaction, text, view=view)
 
-        async def run_action(interaction, action, target="", value=""):
+        async def run_action(interaction, action, target="", value="", *, chat=False):
             if interaction.guild_id is not None or interaction.channel.type != discord.ChannelType.private:
                 await send(interaction, "Use this command in a one-to-one DM with Natara.", ephemeral=True)
                 return
             actor = str(interaction.user.id)
             await interaction.response.defer(thinking=True)
-            if requires_owner and await owner_role(interaction, actor) is None:
+            role = await owner_role(interaction, actor, pv_only=chat and action in PV_OWNER_ACTIONS) if requires_owner else None
+            if requires_owner and role is None:
                 return
             try:
                 if action == "link":
                     await send(interaction, f"Create or access a Discord-linked account here: <{ACCOUNT_SITE}>. "
                                "To link an existing guest account, start from authenticated My Info in the game.")
                     return
-                op = operations[action]
+                op = CHAT_ACCOUNT[action] if action in CHAT_ACCOUNT else operations[action]
                 path = operation_path(op, target)
                 if op.method == "GET":
                     if value:
                         raise ValueError("This action does not take a value.")
-                    response = await pv.call("GET", path, actor=actor)
+                    if name == "servers" and action == "show":
+                        return await show_world_details(interaction, target)
+                    response = await pv.call("GET", path, actor=None if action == "catalog" else actor)
                     if action == "notifications":
                         await show_notifications(interaction, actor, response)
                     elif name == "servers" and action == "list":
@@ -761,7 +794,11 @@ def add_pv_commands(discord, tree, pv):
                 if action == "photo":
                     avatar = interaction.user.avatar
                     photo_body = encode({"avatar_hash": avatar.key if avatar else ""})
-                    pv.prepare(key, actor, op.method, path, photo_body, None)
+                    if chat:
+                        body = json.loads(photo_body)
+                    else:
+                        pv.prepare(key, actor, op.method, path, photo_body, None)
+                if action == "photo" and not chat:
                     try:
                         result = await pv.submit(key, actor, op.method, path, photo_body, None)
                     except PVUnavailable:
@@ -778,6 +815,18 @@ def add_pv_commands(discord, tree, pv):
                         await send(interaction, error_message(profile))
                         return
                     body = {"kind": "deletion", "confirm_pvid": data_of(profile)["pvid"]}
+                elif action == "notifications-set":
+                    if not body or any(field not in ("account_notices", "entry_notices") or type(state) is not bool
+                                       for field, state in body.items()):
+                        return await send(interaction, "Choose whether to enable or disable account notices or entry notices.")
+                    current = await pv.call("GET", path, actor=actor)
+                    if current["status"] != 200:
+                        return await show(interaction, current)
+                    body = {**data_of(current), **body, "server_ids": []}
+                if chat and role == "server_owner" and name == "servers" and target:
+                    owned = await pv.call("GET", f"/servers/{target}", actor=actor)
+                    if owned["status"] != 200:
+                        return await show(interaction, owned)
                 revision = None
                 if op.registry:
                     current = await pv.call("GET", "/servers", actor=actor)
@@ -792,7 +841,7 @@ def add_pv_commands(discord, tree, pv):
                 if len(serialized) > 1400:
                     raise ValueError("The proposed edit is too large to confirm in one message.")
                 schedule = {"maintenance": "starts_at", "new": "expires_at"}.get(action)
-                if schedule and body.get(schedule):
+                if not chat and schedule and body.get(schedule):
                     pv.prepare(key, actor, op.method, path, serialized, revision)
                     try:
                         result = await pv.submit(key, actor, op.method, path, serialized, revision)
@@ -838,11 +887,21 @@ def add_pv_commands(discord, tree, pv):
                     async with lock:
                         view.stop()
                         await click.response.defer(thinking=True)
-                        if requires_owner and await owner_role(click, actor) is None:
+                        if requires_owner and await owner_role(click, actor, pv_only=chat and action in PV_OWNER_ACTIONS) is None:
                             return
                         try:
-                            pv.prepare(key, actor, op.method, path, serialized, revision)
-                            response = await pv.submit(key, actor, op.method, path, serialized, revision)
+                            if action == "notifications-set":
+                                async with preference_locks.setdefault(actor, asyncio.Lock()):
+                                    latest = await pv.call("GET", path, actor=actor)
+                                    if latest["status"] != 200:
+                                        return await show(click, latest)
+                                    if data_of(latest) != data_of(current):
+                                        return await send(click, "Your preferences changed. Ask me to apply the change again.")
+                                    pv.prepare(key, actor, op.method, path, serialized, revision)
+                                    response = await pv.submit(key, actor, op.method, path, serialized, revision)
+                            else:
+                                pv.prepare(key, actor, op.method, path, serialized, revision)
+                                response = await pv.submit(key, actor, op.method, path, serialized, revision)
                             if action == "request-export" and response["status"] in (200, 201, 202):
                                 await deliver_requested_export(click, actor, response)
                             elif action == "revoke":
@@ -878,6 +937,10 @@ def add_pv_commands(discord, tree, pv):
                 await send(interaction, str(error))
             except (ValueError, KeyError, TypeError, sqlite3.Error):
                 await send(interaction, "Natara could not prepare that action. Check its target and value.")
+
+        if chat_actions is not None:
+            for action in operations.keys() | (CHAT_ACCOUNT.keys() if name == "account" else set()):
+                chat_actions[action] = run_action
 
         def action_button(action, title, row, actor, fixed_target=""):
             operation = operations.get(action)
