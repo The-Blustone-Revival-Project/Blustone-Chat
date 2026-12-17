@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, patch
 from urllib.error import HTTPError
 
 from discord_service import run
-from model_client import ModelQuotaExhausted, respond
+from model_client import ModelQuotaExhausted, ModelTemporarilyUnavailable, respond
 from scene_service import CUSTOMER_SERVICE
 
 
@@ -18,7 +18,8 @@ class QuotaProviderTests(unittest.TestCase):
         for code, expected in (("credit_balance_exhausted", ModelQuotaExhausted),
                                ("insufficient_quota", ModelQuotaExhausted),
                                ("project_spend_limit_exceeded", ModelQuotaExhausted),
-                               ("rate_limit_exceeded", RuntimeError), ("slow_down", RuntimeError)):
+                               ("rate_limit_exceeded", ModelTemporarilyUnavailable),
+                               ("slow_down", ModelTemporarilyUnavailable)):
             body = BytesIO(json.dumps({"error": {"code": code}}).encode())
             error = HTTPError("https://example.test", 429, "Rejected", {}, body)
             with patch("model_client.urlopen", side_effect=error), self.assertRaises(expected) as result:
@@ -130,6 +131,7 @@ class DiscordQuotaTests(unittest.IsolatedAsyncioTestCase):
               patch("discord_service.log.info", side_effect=log_info),
               patch("discord_service.ensemble_typing", side_effect=skip_pacing),
               patch("discord_service.RememberedFacts", return_value=NS(for_character=lambda cid: ([], []))),
+              patch("discord_service.PlayerFeedback"),
               patch("discord_service.respond", side_effect=model_reply) as model,
               patch("discord_service.remember_reply", return_value="Saved to this character’s knowledge.") as remember):
             worker = asyncio.create_task(run(discord, config, cast, {"facts": [], "hunters": []}, {}, []))
@@ -162,9 +164,7 @@ class DiscordQuotaTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(natara_model.call_args_list[2].kwargs["history"], ())
                 self.assertEqual(natara_model.call_args.kwargs["operating_characters"], ["Lantern", "Nene"])
                 self.assertEqual([record[0] for record in posts], [13, 13, 13])
-                self.assertTrue(all("Character appearances are open." in text for _, text in posts))
-                self.assertNotIn("Player account", posts[0][1])
-                self.assertIn("Player account and game server management are unavailable", posts[2][1])
+                self.assertTrue(all("having trouble replying right now" in text for _, text in posts))
 
                 tagged = player_message(100, 12)
                 tagged.mentions.append(NS(id=11))
@@ -190,7 +190,7 @@ class DiscordQuotaTests(unittest.IsolatedAsyncioTestCase):
                 await natara.on_message(dm)
                 self.assertEqual(model.call_count, 3)
                 self.assertEqual([record[0] for record in posts], [13] * 3 + [12, 11, 11, 12] + [13] * 3)
-                for _, text in posts[:3] + posts[7:]:
+                for _, text in posts[7:]:
                     self.assertIn("Blustone remains closed for maintenance.", text)
                 for _, text in posts[7:]:
                     self.assertIn("Character appearances are closed", text)

@@ -118,6 +118,10 @@ class ModelQuotaExhausted(RuntimeError):
         super().__init__(f"OpenAI quota unavailable ({code}).")
 
 
+class ModelTemporarilyUnavailable(RuntimeError):
+    pass
+
+
 def _send_response(wire, key, on_request):
     req = Request("https://api.openai.com/v1/responses", data=json.dumps(wire).encode("utf-8"),
                   headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
@@ -135,6 +139,8 @@ def _send_response(wire, key, on_request):
         code = error.get("code") or error.get("type")
         if exc.code in (400, 402, 403, 429) and isinstance(code, str) and code in QUOTA_ERRORS:
             raise ModelQuotaExhausted(code) from None
+        if exc.code == 429 or 500 <= exc.code <= 599:
+            raise ModelTemporarilyUnavailable(f"OpenAI HTTP {exc.code}") from None
         raise RuntimeError(f"OpenAI HTTP {exc.code} ({code})") from None
     if result.get("status") != "completed":
         raise RuntimeError(f"Missing complete model reply ({result.get('status')})")

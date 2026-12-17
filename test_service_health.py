@@ -19,19 +19,22 @@ class ServiceHealthTests(unittest.TestCase):
             reply = natara_reply("How is PlatformV?", "PlatformV is ready.", direct_message=True,
                                  operating_characters=["Lantern"], key="test")
         self.assertEqual(reply, "PlatformV is ready.")
-        self.assertIn("public_health:", captured[0]["content"])
-        self.assertIn("service_roles:", captured[0]["content"])
-        self.assertIn("operating_character_bots:\n- Lantern", captured[0]["content"])
-        self.assertIn("<t:1688688000:F>", captured[0]["content"])
-        self.assertIn("manages transport sessions", captured[0]["content"].replace("\n", " "))
-        self.assertIn("message: How is PlatformV?", captured[1]["content"])
+        prefix = captured[0]["content"][0]
+        self.assertEqual(prefix["prompt_cache_breakpoint"], {"mode": "explicit"})
+        self.assertNotIn("public_health:", prefix["text"])
+        self.assertIn("service_roles:", prefix["text"])
+        self.assertIn("<t:1688688000:F>", prefix["text"])
+        self.assertIn("manages transport sessions", prefix["text"].replace("\n", " "))
+        self.assertIn("public_health:", captured[1]["content"])
+        self.assertIn("operating_character_bots:\n- Lantern", captured[1]["content"])
+        self.assertIn("message: How is PlatformV?", captured[2]["content"])
 
     def test_development_invite_only_reaches_the_model_in_direct_messages(self):
         with patch("discord_service.respond", return_value=("Contact the developers.", {})) as model:
             for direct_message in (True, False):
                 natara_reply("Where can I leave feedback?", "Unknown", direct_message=direct_message,
                              operating_characters=[], key="test", development_invite="https://discord.gg/example")
-                context = model.call_args.args[0]["input"][0]["content"]
+                context = model.call_args.args[0]["input"][1]["content"]
                 self.assertEqual("development_discord_invite" in context, direct_message)
 
     def test_report_requires_fresh_round_and_fresh_individual_observations(self):
