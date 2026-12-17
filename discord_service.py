@@ -349,7 +349,7 @@ def accessible(client, guild_id, channel, discord):
 
 async def run(discord, config, cast, common_knowledge, known_users, fan_art, reply_mode="ensemble", *,
               scene_log_dir=None, portrait_alternates=(), attack_videos=None,
-              memory_db=ROOT / "remembered-facts.sqlite3", fan_art_tool=False):
+              memory_db=ROOT / "remembered-facts.sqlite3", fan_art_tool=False, readyz_address=None):
     memory = RememberedFacts(memory_db)
     feedback = PlayerFeedback(memory_db.with_name("player-feedback.sqlite3"))
     feedback_queue = asyncio.Queue(maxsize=256)
@@ -362,6 +362,18 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
     model_slots = asyncio.Semaphore(3)
     clients = {}
     quota_error = None
+    ai_observation = None
+
+    async def observe_model(call, *args, retry=False, **kwargs):
+        nonlocal ai_observation
+        try:
+            runner = retry_nataras_model if retry else asyncio.to_thread
+            result = await runner(call, *args, **kwargs)
+        except (ModelQuotaExhausted, ModelTemporarilyUnavailable, OSError):
+            ai_observation = ("unavailable", time.monotonic())
+            raise
+        ai_observation = ("available", time.monotonic())
+        return result
     natara_history = OrderedDict()
     last_notice = {}
     services = {}
@@ -417,7 +429,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
                         operating_characters = [
                             config.names[cid] for cid in cast if clients[cid].is_ready()
                         ]
-                        status = await retry_nataras_model(natara_reply, user_text, report,
+                        status = await observe_model(natara_reply, user_text, report, retry=True,
                                                          direct_message=direct_message,
                                                          operating_characters=operating_characters,
                                                          history=history,
@@ -500,7 +512,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
                 on_request = (partial(scene.scene_log.model_request, scene.turn_id, character_id)
                               if scene.scene_log is not None else None)
                 options = {"functions": functions} if functions else {}
-                text, _ = await asyncio.to_thread(respond, request, config.llm_token,
+                text, _ = await observe_model(respond, request, config.llm_token,
                                                   on_request=on_request, **options)
         except ModelQuotaExhausted as error:
             if quota_error is None:
@@ -665,13 +677,22 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
 
     ready = {cid: asyncio.Event() for cid in clients}
     armed = asyncio.Event()
+    natara_connected = asyncio.Event()
 
     def ready_handler(cid):
         async def on_ready():
             if quota_error is not None and cid != CUSTOMER_SERVICE:
                 await hide_character(cid)
+            if cid == CUSTOMER_SERVICE:
+                natara_connected.set()
             ready[cid].set()
         return on_ready
+
+    async def on_disconnect():
+        natara_connected.clear()
+
+    async def on_resumed():
+        natara_connected.set()
 
     async def on_message(message):
         if not armed.is_set() or message.author.bot or message.webhook_id is not None:
@@ -749,6 +770,8 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
     for cid, client in clients.items():
         client.event(ready_handler(cid))
     natara.event(on_message)
+    natara.event(on_disconnect)
+    natara.event(on_resumed)
 
     async def connect(cid, client):
         token = config.tokens[cid]
@@ -813,13 +836,42 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
             if quota_error is not None:
                 continue
             try:
-                entries = await retry_nataras_model(classify_feedback, batch, config.llm_token)
+                entries = await observe_model(classify_feedback, batch, config.llm_token, retry=True)
                 if entries:
                     await asyncio.to_thread(feedback.save, entries)
             except (RuntimeError, ValueError, OSError, KeyError, TypeError, sqlite3.Error) as error:
                 log.warning("Could not collect player feedback (%s).", type(error).__name__)
                 if isinstance(error, ModelQuotaExhausted):
                     await asyncio.sleep(60)
+
+    health_runner = None
+    if readyz_address is not None:
+        from aiohttp import web
+
+        async def readyz(request):
+            discord_ready = armed.is_set() and natara_connected.is_set()
+            ai_status = "unknown"
+            if quota_error is not None:
+                ai_status = "unavailable"
+            elif ai_observation is not None and time.monotonic() - ai_observation[1] <= 300:
+                ai_status = ai_observation[0]
+            return web.json_response({
+                "status": "ok" if discord_ready else "unavailable",
+                "discord": "connected" if discord_ready else "not_ready",
+                "platform_v_account_management": "not_configured",
+                "ai": ai_status,
+            }, status=200 if discord_ready else 503, headers={"Cache-Control": "no-store"})
+
+        app = web.Application()
+        app.router.add_get("/readyz", readyz)
+        health_runner = web.AppRunner(app, access_log=None)
+        await health_runner.setup()
+        try:
+            await web.TCPSite(health_runner, *readyz_address).start()
+        except BaseException:
+            await health_runner.cleanup()
+            raise
+        log.info("Readiness endpoint listening on %s:%s.", *readyz_address)
 
     sweeper = asyncio.create_task(expire_scenes())
     health_poll = asyncio.create_task(health.poll())
@@ -838,6 +890,9 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
             task.result()
         raise RuntimeError("A Discord client stopped.")
     finally:
+        armed.clear()
+        if health_runner is not None:
+            await health_runner.cleanup()
         readiness.cancel()
         sweeper.cancel()
         health_poll.cancel()
@@ -863,6 +918,9 @@ def main():
     parser.add_argument("--scene-log-dir", type=Path, default=ROOT / "scene-logs")
     parser.add_argument("--memory-db", type=Path, default=ROOT / "remembered-facts.sqlite3",
                         help="SQLite file for administrator-saved facts.")
+    parser.add_argument("--readyz-host", default="127.0.0.1", help="Bind address for the readiness endpoint.")
+    parser.add_argument("--readyz-port", type=int, choices=range(1, 65536), metavar="PORT",
+                        help="Enable the readiness endpoint on this port.")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     try:
@@ -888,7 +946,8 @@ def main():
         args.memory_db.parent.mkdir(parents=True, exist_ok=True)
         asyncio.run(run(discord, config, cast, common_knowledge, known_users, fan_art, args.reply_mode,
                         scene_log_dir=args.scene_log_dir, portrait_alternates=alternates,
-                        attack_videos=attack_videos, memory_db=args.memory_db, fan_art_tool=args.fan_art_tool))
+                        attack_videos=attack_videos, memory_db=args.memory_db, fan_art_tool=args.fan_art_tool,
+                        readyz_address=(args.readyz_host, args.readyz_port) if args.readyz_port else None))
     except KeyboardInterrupt:
         return
     except (ValueError, RuntimeError, ImportError, OSError) as error:

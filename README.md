@@ -47,6 +47,8 @@ Game cards for the same hunter share their knowledge at runtime. Each card keeps
 
 ### Natara
 
+Enable the Chat readiness listener with `--readyz-port 8765`. It binds to loopback by default. `GET /readyz` returns HTTP 200 with `{"status":"ok"}` once startup is complete and Natara is connected to Discord, or HTTP 503 while she is unavailable. The response reports Platform-V account management as `not_configured` until that integration is added. The advisory `ai` field reports `available`, `unavailable`, or `unknown` based on recent model traffic or a known quota outage. Model observations expire after five minutes. The readiness endpoint makes no model calls, and AI availability never changes its HTTP status.
+
 Natara is a female Sapien and an out-of-game customer service persona. Her current Discord replies report service status without model calls. When her persona is developed, she will have her own model configuration and instructions, separate from the hunter ensemble.
 
 The profile build extracts English character titles from the `001|TITLE` through `499|TITLE` records in the local `CHAR_STR.db/live.jsonl` export and refreshes the `hunters` list in the tracked `common-knowledge.shared.json`. Each hunter has an ID, name, title, official portrait filename, gender from `character-identities.json`, and element from `hunter-elements.json`. Edit the `facts` list to maintain shared game lore. Run `py build_profiles.py --runtime-data-only` to refresh the catalog without rebuilding character profiles or making API calls.
