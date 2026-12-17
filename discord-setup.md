@@ -88,7 +88,9 @@ A hunter may speak more than once in an ensemble exchange. Each line posts in th
 
 `max_prior_scene_segments` defaults to five. A segment contains one player prompt and the bot replies actually posted for it. The current exchange is included separately. Set the value to zero to send only the current exchange. Full scene logs continue to follow the configured retention policy.
 
-Natara is the service status account. Mention her, reply to one of her messages, or send her a DM to get the maintenance status and whether character appearances are open or closed. Her status replies use no model calls. The story bots still ignore DMs.
+Mention Natara, reply to one of her messages, or send her a DM to ask about maintenance and whether character appearances are open. Use `/status` in a Discord server or DM for a status report that works without model access. The hunter bots ignore DMs.
+
+With Platform-V configured, Natara can handle account and administration requests in one-to-one DMs. The `/account`, `/servers`, and `/platform` menus also work without model access. See [Natara’s commands and Platform-V setup](README.md#natara) for roles, confirmation behavior, and readiness settings.
 
 If OpenAI reports that API credits or quota have run out, the character bots appear offline and stop making model requests. Natara stays online and explains the closure in the affected channel. Automatic closure notices are limited to once a minute per channel. Restart the service after API access is restored.
 

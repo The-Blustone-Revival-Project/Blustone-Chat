@@ -47,25 +47,27 @@ Game cards for the same hunter share their knowledge at runtime. Each card keeps
 
 ### Natara
 
+Natara is an out-of-game customer service bot. Ask her about service health or which hunters are making appearances. The `/status` command works in Discord servers and DMs, including when the model is unavailable.
+
 With a configured Platform-V connection, Natara registers these commands for one-to-one DMs:
 
 - `/account` for the caller's own account, account-site link, nickname, photo, sign-out, export, deletion and notification preferences.
 - `/servers` for listing, registering and updating game worlds, including maintenance, ownership and promotions.
 - `/platform` for roles, settings and player freezes.
 
-Each command opens a button menu. Actions that need a target or values open a form. Advanced configuration writes accept a JSON object matching the Platform-V contract. Mutations show a confirmation before submission. Platform-V checks authority for the authenticated Discord user. Nicknames use the standard filter with no contextual overrides.
+Each command opens a button menu. Actions that need a target or values open a form. Advanced settings accept a JSON object matching the Platform-V API. Sign-out, export, deletion and sensitive administrative changes require confirmation. Platform-V checks permissions using the caller’s Discord user ID.
 
 The Blustone account menu has notification toggles that save immediately and apply to all worlds. After a player confirms an export request, Natara delivers the verifiable export directly when it completes. A nickname change from the account menu applies immediately after validation.
 
-In a one-to-one DM, players can also ask Natara to perform account, world and platform actions in natural language. Natara sends results and confirmation buttons directly to Discord. Each chat-initiated change requires the requester to confirm it. A Server Owner can manage their own worlds, and PV-only operations require the PV Owner role. The API checks the authenticated Discord user's permissions on every operation. A chat nickname rejected by the word filter can receive a model review before the player confirms it. Reserved, invalid and taken names remain subject to Platform-V validation.
+In a one-to-one DM, players can also ask Natara to perform one account, world or platform action per message. Try “Show my profile” or “Turn on entry notices.” Natara sends results and confirmation buttons directly to Discord. Each change requested through chat requires the requester to confirm it. A chat nickname rejected by the word filter can receive a model review before confirmation. Reserved, invalid and taken names remain subject to Platform-V validation.
+
+`/servers`, `/platform` and their chat equivalents require a Server Owner or PV Owner role. Server Owners can register worlds and manage the worlds they own. Listing administrators, changing roles, managing platform settings, freezing players, transferring worlds and changing the Crowded or New flags require a PV Owner. Natara rechecks administrative permissions before submitting chat changes.
 
 Natara deletes Discord messages containing Blustone account exports after 24 hours by default. Set `export_message_retention_hours` to a positive whole number in the private Discord config and restart the service to change the duration for new attachments. Each message keeps the expiration shown when it was sent. The deletion schedule survives restarts.
 
 Set `NATARA_PV_BRIDGE`, `NATARA_PV_ORIGIN`, `NATARA_PV_CA`, `NATARA_PV_CERT` and `NATARA_PV_KEY` in the service environment. These are the Go bridge executable, the private HTTPS origin, and the CA, certificate and key file paths. The workstation deployment uses the loopback SSH tunnel with an origin of `https://localhost:28091`. Discord and Platform-V connectivity both gate readiness when this integration is configured.
 
-Enable the Chat readiness listener with `--readyz-port 8765`. It binds to loopback by default. `GET /readyz` returns HTTP 200 with `{"status":"ok"}` once startup is complete and Natara is connected to Discord, or HTTP 503 while she is unavailable. The response reports Platform-V account management as `not_configured` until that integration is added. The advisory `ai` field reports `available`, `unavailable`, or `unknown` based on recent model traffic or a known quota outage. Model observations expire after five minutes. The readiness endpoint makes no model calls, and AI availability never changes its HTTP status.
-
-Natara is a female Sapien and an out-of-game customer service persona. Her current Discord replies report service status without model calls. When her persona is developed, she will have her own model configuration and instructions, separate from the hunter ensemble.
+Enable the Chat readiness listener with `--readyz-port 8765`. It binds to loopback by default. `GET /readyz` returns HTTP 200 once startup is complete, Natara is connected to Discord and the configured Platform-V connection is healthy. It returns HTTP 503 if any required check fails. With no Platform-V integration configured, that check reports `not_configured`. The advisory `ai` field reports `available`, `unavailable`, or `unknown` based on recent model traffic or a known quota outage. Model observations expire after five minutes. AI availability never changes the HTTP status.
 
 The profile build extracts English character titles from the `001|TITLE` through `499|TITLE` records in the local `CHAR_STR.db/live.jsonl` export and refreshes the `hunters` list in the tracked `common-knowledge.shared.json`. Each hunter has an ID, name, title, official portrait filename, gender from `character-identities.json`, and element from `hunter-elements.json`. Edit the `facts` list to maintain shared game lore. Run `py build_profiles.py --runtime-data-only` to refresh the catalog without rebuilding character profiles or making API calls.
 

@@ -338,6 +338,7 @@ async def save_nickname(pv, actor, operation_key, nickname, approval_model):
 
 
 def add_pv_commands(discord, tree, pv, chat_actions=None):
+    """Register DM menus and optionally expose their action handlers to Natara chat."""
     if pv is None:
         return
     preference_locks = WeakValueDictionary()
@@ -736,9 +737,11 @@ def add_pv_commands(discord, tree, pv, chat_actions=None):
                 return
             actor = str(interaction.user.id)
             await interaction.response.defer(thinking=True)
-            role = await owner_role(interaction, actor, pv_only=chat and action in PV_OWNER_ACTIONS) if requires_owner else None
-            if requires_owner and role is None:
-                return
+            role = None
+            if requires_owner:
+                role = await owner_role(interaction, actor, pv_only=chat and action in PV_OWNER_ACTIONS)
+                if role is None:
+                    return
             try:
                 if action == "link":
                     await send(interaction, f"Create or access a Discord-linked account here: <{ACCOUNT_SITE}>. "
@@ -793,12 +796,10 @@ def add_pv_commands(discord, tree, pv, chat_actions=None):
                     return
                 if action == "photo":
                     avatar = interaction.user.avatar
-                    photo_body = encode({"avatar_hash": avatar.key if avatar else ""})
-                    if chat:
-                        body = json.loads(photo_body)
-                    else:
-                        pv.prepare(key, actor, op.method, path, photo_body, None)
+                    body = {"avatar_hash": avatar.key if avatar else ""}
                 if action == "photo" and not chat:
+                    photo_body = encode(body)
+                    pv.prepare(key, actor, op.method, path, photo_body, None)
                     try:
                         result = await pv.submit(key, actor, op.method, path, photo_body, None)
                     except PVUnavailable:
@@ -819,10 +820,11 @@ def add_pv_commands(discord, tree, pv, chat_actions=None):
                     if not body or any(field not in ("account_notices", "entry_notices") or type(state) is not bool
                                        for field, state in body.items()):
                         return await send(interaction, "Choose whether to enable or disable account notices or entry notices.")
-                    current = await pv.call("GET", path, actor=actor)
-                    if current["status"] != 200:
-                        return await show(interaction, current)
-                    body = {**data_of(current), **body, "server_ids": []}
+                    preferences = await pv.call("GET", path, actor=actor)
+                    if preferences["status"] != 200:
+                        return await show(interaction, preferences)
+                    original_preferences = data_of(preferences)
+                    body = {**original_preferences, **body, "server_ids": []}
                 if chat and role == "server_owner" and name == "servers" and target:
                     owned = await pv.call("GET", f"/servers/{target}", actor=actor)
                     if owned["status"] != 200:
@@ -895,7 +897,8 @@ def add_pv_commands(discord, tree, pv, chat_actions=None):
                                     latest = await pv.call("GET", path, actor=actor)
                                     if latest["status"] != 200:
                                         return await show(click, latest)
-                                    if data_of(latest) != data_of(current):
+                                    # A confirmation approves the previewed settings. Preserve intervening edits.
+                                    if data_of(latest) != original_preferences:
                                         return await send(click, "Your preferences changed. Ask me to apply the change again.")
                                     pv.prepare(key, actor, op.method, path, serialized, revision)
                                     response = await pv.submit(key, actor, op.method, path, serialized, revision)

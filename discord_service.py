@@ -465,6 +465,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
             async def send_chat(content, *, wait=False, ephemeral=False, **kwargs):
                 return await destination.send(content, **kwargs)
 
+            # Reuse slash-command rendering and confirmation callbacks in the authenticated player's DM.
             chat_context = SimpleNamespace(
                 guild_id=None, channel=destination, channel_id=destination.id, user=player, client=natara,
                 id=message_id, filesize_limit=getattr(destination, "filesize_limit", 10 * 1024 * 1024),
@@ -483,6 +484,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
                 if requested_action:
                     return yaml_prompt({"outcome": "one_account_action_per_message"})
                 requested_action = True
+                # The model worker gets a delivery status. PV results and attachments stay in Discord.
                 pending = asyncio.run_coroutine_threadsafe(
                     chat_actions[action](chat_context, action, target, value, chat=True), loop
                 )
