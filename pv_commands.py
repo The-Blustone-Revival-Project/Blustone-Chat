@@ -1,0 +1,977 @@
+"""Discord-only interface to the private Platform-V API."""
+
+import asyncio
+from contextlib import closing
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from io import BytesIO
+import json
+import logging
+import os
+from pathlib import Path
+import re
+import sqlite3
+import subprocess
+import time
+from urllib.parse import urlsplit
+from weakref import WeakValueDictionary
+
+
+PREFIX = "/internal/natara/v1"
+ACCOUNT_SITE = "https://pv-prd.vshower.com/en/login.html"
+SNOWFLAKE = re.compile(r"[1-9][0-9]{16,19}")
+REQUEST_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
+log = logging.getLogger(__name__)
+ROLE_NAMES = {"none": "Player", "server_owner": "Server Owner", "pv_owner": "PV Owner"}
+
+
+class PVUnavailable(RuntimeError):
+    pass
+
+
+@dataclass(frozen=True)
+class Operation:
+    method: str
+    path: str
+    input: str = ""
+    target: str = ""
+    registry: bool = False
+
+
+ACCOUNT = {
+    "summary": Operation("GET", "/players/me"),
+    "revoke": Operation("POST", "/players/me/revoke"),
+    "request-export": Operation("POST", "/players/me/requests"),
+    "request-deletion": Operation("POST", "/players/me/requests"),
+    "photo": Operation("PUT", "/players/me/photo"),
+    "nickname-set": Operation("PUT", "/players/me/nickname", "nickname"),
+    "notifications": Operation("GET", "/players/me/notifications"),
+}
+SERVERS = {
+    "list": Operation("GET", "/servers"),
+    "show": Operation("GET", "/servers/{target}", target="number"),
+    "register": Operation("POST", "/servers", "json", registry=True),
+    "edit": Operation("PATCH", "/servers/{target}", "json", "number", True),
+    "disabled": Operation("PUT", "/servers/{target}/disabled", "json", "number", True),
+    "owner": Operation("PUT", "/servers/{target}/owner", "json", "number", True),
+    "maintenance": Operation("PUT", "/servers/{target}/maintenance", "json", "number", True),
+    "crowded": Operation("PUT", "/servers/{target}/crowded", "json", "number", True),
+    "new": Operation("PUT", "/servers/{target}/new", "json", "number", True),
+}
+PLATFORM = {
+    "role": Operation("GET", "/me"),
+    "principals": Operation("GET", "/principals"),
+    "principal-set": Operation("PUT", "/principals/{target}", "json", "discord", True),
+    "settings": Operation("GET", "/settings"),
+    "settings-set": Operation("PUT", "/settings", "json", registry=True),
+    "freeze": Operation("PUT", "/players/{target}/freeze", "json", "number"),
+}
+
+MENU_ROWS = {
+    "account": (
+        (("summary", "My profile"), ("link", "Create or link account"), ("photo", "Sync Photo")),
+        (("nickname-set", "Change nickname"), ("notifications", "Notifications")),
+        (("request-export", "Request export"),),
+        (("revoke", "Sign out all devices"), ("request-deletion", "Delete account")),
+    ),
+    "servers": (
+        (("list", "List worlds"), ("register", "Register world")),
+    ),
+    "platform": (
+        (("role", "My permissions"), ("principals", "List administrators"), ("principal-set", "Change a role")),
+        (("settings", "View settings"), ("settings-set", "Edit settings"), ("freeze", "Freeze or unfreeze player")),
+    ),
+}
+
+
+def timestamp(value):
+    if isinstance(value, str):
+        try:
+            instant = datetime.fromisoformat(value)
+            if instant.tzinfo is not None:
+                return f"<t:{int(instant.timestamp())}:F>"
+        except (ValueError, OverflowError):
+            pass
+    return "Unavailable"
+
+
+def schedule_fields(action, value):
+    if not re.fullmatch(
+        r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?"
+        r"(?:Z|[+-][0-9]{2}:[0-5][0-9])", value,
+    ):
+        raise ValueError("Incorrect date and time format. Use RFC 3339, for example `2027-01-15T18:30:00+09:00`.")
+    try:
+        instant = datetime.fromisoformat(value)
+    except ValueError as error:
+        raise ValueError("Enter a valid calendar date, time, and time-zone offset.") from error
+    if action == "maintenance":
+        return {"starts_at": value}
+    if instant <= datetime.now(timezone.utc):
+        raise ValueError("The New expiration must be in the future.")
+    return {"enabled": True, "expiration_mode": "at", "expires_at": value}
+
+
+def server_title(server):
+    translations = server.get("localizations") or {}
+    return (translations.get("en") or next(iter(translations.values()), {})).get("name") or "Unnamed world"
+
+
+def world_flags(world):
+    server = world.get("server", world)
+    return {
+        "maintenance": bool(server.get("maintenance_starts_at") or world.get("manual_maintenance_active")),
+        "disabled": not server.get("disabled", False) and not server.get("erased", False),
+        "crowded": bool(server.get("crowded")),
+        "new": bool(server.get("new")),
+    }
+
+
+def encode(data):
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
+
+
+class PVClient:
+    def __init__(self, bridge, origin, ca, certificate, private_key, operation_db, *, export_hours=24):
+        self.args = [bridge, "-base-url", origin, "-ca-file", ca, "-cert-file", certificate,
+                     "-key-file", private_key]
+        self.operation_db = operation_db
+        self.export_hours = export_hours
+        self.health = "unknown"
+        with closing(sqlite3.connect(operation_db)) as db, db:
+            db.execute("""CREATE TABLE IF NOT EXISTS operations (
+                key TEXT PRIMARY KEY, actor TEXT NOT NULL, method TEXT NOT NULL, path TEXT NOT NULL,
+                body BLOB NOT NULL, revision TEXT, created INTEGER NOT NULL, outcome TEXT NOT NULL
+            )""")
+            db.execute("""CREATE TABLE IF NOT EXISTS export_messages (
+                channel_id TEXT NOT NULL, message_id TEXT NOT NULL, expires_at INTEGER NOT NULL,
+                PRIMARY KEY (channel_id, message_id)
+            )""")
+            db.execute("CREATE INDEX IF NOT EXISTS export_messages_by_expiry ON export_messages (expires_at)")
+
+    def schedule_export_message(self, channel_id, message_id, expires_at):
+        with closing(sqlite3.connect(self.operation_db)) as db, db:
+            db.execute("INSERT OR IGNORE INTO export_messages VALUES (?, ?, ?)",
+                       (str(channel_id), str(message_id), expires_at))
+
+    async def delete_expired_exports(self, discord, client):
+        with closing(sqlite3.connect(self.operation_db)) as db:
+            due = db.execute(
+                "SELECT channel_id, message_id FROM export_messages WHERE expires_at <= ? "
+                "ORDER BY expires_at LIMIT 50", (int(time.time()),)
+            ).fetchall()
+        for channel_id, message_id in due:
+            message = client.get_partial_messageable(int(channel_id)).get_partial_message(int(message_id))
+            try:
+                await message.delete()
+            except discord.NotFound:
+                pass
+            except discord.HTTPException as error:
+                log.warning("Could not remove an expired export message (HTTP %s).", error.status)
+                continue
+            with closing(sqlite3.connect(self.operation_db)) as db, db:
+                db.execute("DELETE FROM export_messages WHERE channel_id = ? AND message_id = ?",
+                           (channel_id, message_id))
+
+    async def expire_exports(self, discord, client, armed):
+        await armed.wait()
+        while True:
+            try:
+                await self.delete_expired_exports(discord, client)
+            except (sqlite3.Error, OSError):
+                log.warning("Could not process expired export messages.")
+            await asyncio.sleep(30)
+
+    @classmethod
+    def from_environment(cls, state_dir, *, export_hours=24):
+        values = [os.environ.get("NATARA_PV_" + key) for key in ("BRIDGE", "ORIGIN", "CA", "CERT", "KEY")]
+        if not any(values):
+            return None
+        if not all(values) or any(not Path(values[i]).is_file() for i in (0, 2, 3, 4)):
+            raise ValueError("Configure the Natara PV bridge, origin, CA and client identity files.")
+        return cls(*values, state_dir / "pv-operations.sqlite3", export_hours=export_hours)
+
+    async def call(self, method, path, *, actor=None, body=b"", key=None, revision=None):
+        args = [*self.args, "-method", method, "-path", PREFIX + path]
+        if actor:
+            args += ["-actor", actor]
+        if key:
+            args += ["-idempotency-key", key]
+        if revision is not None:
+            args += ["-revision", revision]
+        try:
+            result = await asyncio.to_thread(
+                subprocess.run, args, input=body, capture_output=True, timeout=24, check=True,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            response = json.loads(result.stdout)
+            if (not isinstance(response, dict) or type(response.get("status")) is not int
+                    or "body" not in response):
+                raise ValueError("Invalid bridge response")
+            return response
+        except (OSError, subprocess.SubprocessError, ValueError):
+            raise PVUnavailable("Platform-V did not return an authoritative response.") from None
+
+    def prepare(self, key, actor, method, path, body, revision):
+        with closing(sqlite3.connect(self.operation_db)) as db, db:
+            db.execute("DELETE FROM operations WHERE created < ?", (int(time.time()) - 7 * 86400,))
+            db.execute("INSERT INTO operations VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')",
+                       (key, actor, method, path, body, revision, int(time.time())))
+
+    async def submit(self, key, actor, method, path, body, revision):
+        for attempt in range(2):
+            try:
+                response = await self.call(method, path, actor=actor, body=body, key=key, revision=revision)
+            except PVUnavailable:
+                response = None
+            if response is not None and response["status"] != 503:
+                with closing(sqlite3.connect(self.operation_db)) as db, db:
+                    db.execute("UPDATE operations SET outcome=? WHERE key=?", (str(response["status"]), key))
+                return response
+            if method == "PUT" and path == "/players/me/photo":
+                break
+            if attempt == 0:
+                await asyncio.sleep(0.4)
+        raise PVUnavailable("The result is uncertain. Check the current state before making another change.")
+
+    async def monitor(self):
+        while True:
+            try:
+                result = await self.call("GET", "/catalog?language=en")
+                # The player handler checks manage scope before requiring a human actor.
+                account = await self.call("GET", "/players/me")
+                scoped = account["status"] == 400 and error_code(account) == "invalid_actor"
+                self.health = "connected" if result["status"] in (200, 409) and scoped else "unavailable"
+            except PVUnavailable:
+                self.health = "unavailable"
+            await asyncio.sleep(30)
+
+
+def error_code(response):
+    body = response["body"]
+    error = body.get("error") if isinstance(body, dict) else None
+    return error.get("code") if isinstance(error, dict) else error
+
+
+def error_message(response):
+    status = response["status"]
+    code = error_code(response)
+    label = f" ({code})" if isinstance(code, str) and re.fullmatch(r"[a-z0-9_]{1,64}", code) else ""
+    if status == 412:
+        return "The registry changed. Read the current settings and submit a new edit."
+    if status == 403:
+        return "Your account doesn’t have permission for that action."
+    if code == "signed_export_unavailable":
+        return "A verifiable export is unavailable for this request. Try requesting a new export."
+    return f"Could not complete that request (HTTP {status}){label}."
+
+
+def data_of(response):
+    body = response["body"]
+    return body.get("data", body) if isinstance(body, dict) else body
+
+
+def operation_path(operation, target):
+    patterns = {"discord": SNOWFLAKE, "number": re.compile(r"[1-9][0-9]{0,9}")}
+    if operation.target:
+        if not patterns[operation.target].fullmatch(target):
+            raise ValueError("Enter a valid target for this action.")
+    elif target:
+        raise ValueError("This action does not take a target.")
+    return operation.path.format(target=target)
+
+
+NICKNAME_TOOL = {
+    "type": "function", "name": "check_requested_nickname", "strict": True,
+    "description": "Check a nickname the player explicitly proposes for their own Blustone account in this DM.",
+    "parameters": {"type": "object", "properties": {"nickname": {"type": "string"}},
+                   "required": ["nickname"], "additionalProperties": False},
+}
+
+
+async def check_chat_nickname(pv, actor, operation_key, nickname):
+    result = await pv.call("POST", "/players/me/nickname/availability", actor=actor,
+                           body=encode({"nickname": nickname}), key=operation_key + "_check")
+    if result["status"] == 200:
+        data = data_of(result)
+        if data.get("available") is True:
+            return "available", data["nickname"]
+        return "nickname_taken", nickname
+    return error_code(result) or "unavailable", nickname
+
+
+async def save_nickname(pv, actor, operation_key, nickname, approval_model):
+    path = "/players/me/nickname"
+    body = encode({"nickname": nickname, "approval": {
+        "decision_id": operation_key, "model": approval_model, "policy_version": "nickname-policy-v1",
+    }})
+    pv.prepare(operation_key, actor, "PUT", path, body, None)
+    return await pv.submit(operation_key, actor, "PUT", path, body, None)
+
+
+def add_pv_commands(discord, tree, pv):
+    if pv is None:
+        return
+    preference_locks = WeakValueDictionary()
+
+    async def send(interaction, text, **kwargs):
+        kwargs["allowed_mentions"] = discord.AllowedMentions.none()
+        if interaction.response.is_done():
+            return await interaction.followup.send(text, **kwargs)
+        return await interaction.response.send_message(text, **kwargs)
+
+    async def owner_role(interaction, actor):
+        try:
+            response = await pv.call("GET", "/me", actor=actor)
+        except PVUnavailable:
+            await send(interaction, "I couldn’t verify your role right now. Please try again later.")
+            return None
+        if response["status"] in (403, 404):
+            role = None
+        elif response["status"] == 200:
+            data = data_of(response)
+            role = data.get("role") if isinstance(data, dict) else None
+        else:
+            await send(interaction, "I couldn’t verify your role right now. Please try again later.")
+            return None
+        if role in ("server_owner", "pv_owner"):
+            return role
+        await send(interaction, "Only Blustone server owners and PV owners can use this command.")
+        return None
+
+    def plain(value, limit=100):
+        return discord.utils.escape_markdown(str(value)[:limit].replace("\n", " ").replace("\r", " "))
+
+    def format_read(action, data):
+        if action == "summary" and isinstance(data, dict):
+            stats = data.get("statistics") or {}
+            lines = ["**Your Blustone account**",
+                     f"**Nickname** · {plain(data.get('display_name') or 'Not set')}",
+                     f"**Account** · {'Frozen' if data.get('frozen') else 'Active'}",
+                     f"**Joined** · {timestamp(stats.get('joined_at'))}"]
+            if type(data.get("pvid")) is int:
+                lines.insert(2, f"**Player ID (PVID)** · {data['pvid']}")
+            if data.get("resume_at"):
+                lines.append(f"**Scheduled resume** · {timestamp(data['resume_at'])}")
+            for field, label in (("days_adventuring", "Days adventuring"), ("worlds_visited", "Worlds visited")):
+                if type(stats.get(field)) is int:
+                    lines.append(f"**{label}** · {stats[field]}")
+            contact = data.get("support_contact")
+            if isinstance(contact, str) and not any(c.isspace() or c in "<>" for c in contact):
+                parsed = urlsplit(contact)
+                if (parsed.scheme == "https" and parsed.netloc) or (parsed.scheme == "mailto" and parsed.path):
+                    lines.extend(("", f"[Contact account support](<{contact}>)"))
+            return "\n".join(lines)
+        if action == "show" and isinstance(data, dict):
+            server = data.get("server", data)
+            lines = ["**World details**", f"**{plain(server_title(server), 70)}** (#{server['id']})"]
+            if server.get("maintenance_starts_at"):
+                lines.append(f"**Manual maintenance start** · {timestamp(server['maintenance_starts_at'])}")
+            if data.get("manual_maintenance_active"):
+                lines.append("**Maintenance expires** · No automatic expiry. Clear it manually.")
+            elif data.get("client_state") == 5:
+                lines.append("The world isn’t responding.")
+            if not server.get("new"):
+                new_expiry = "No active New grant"
+            elif server.get("new_expires_at"):
+                new_expiry = timestamp(server["new_expires_at"])
+            else:
+                new_expiry = "No expiration"
+            lines.append(f"**New expires** · {new_expiry}")
+            lines.append(f"**Languages** · {plain(', '.join(server.get('languages', [])) or 'Unknown')}")
+            lines.append(f"**Resource version** · {plain(server.get('resource_version', 'Unknown'))}")
+            return "\n".join(lines)
+        if action == "role" and isinstance(data, dict):
+            roles = {"pv_owner": "Platform-V owner", "server_owner": "Server owner", "none": "Player"}
+            return "\n".join((
+                "**Your Platform-V permissions**",
+                f"**Role** · {roles.get(data.get('role'), 'Unknown')}",
+                f"**Register game worlds** · {'Yes' if data.get('can_register_servers') else 'No'}",
+                f"**Manage platform settings** · {'Yes' if data.get('can_manage_platform') else 'No'}",
+            ))
+        return None
+
+    async def show(interaction, response, *, export="", action=""):
+        if action == "summary" and response["status"] == 404:
+            return await send(interaction, "There’s no Blustone account linked to this Discord account yet. "
+                              "Choose **Create or link account** in `/account` to get started.")
+        if export and response["status"] == 404:
+            return await send(interaction, "This export is no longer available. Request a new export.")
+        if not 200 <= response["status"] < 300:
+            return await send(interaction, error_message(response))
+        data = data_of(response)
+        formatted = format_read(action, data)
+        if formatted:
+            if action == "summary":
+                photo = data.get("profile_url")
+                if isinstance(photo, str) and not any(char.isspace() for char in photo):
+                    try:
+                        url = urlsplit(photo)
+                        if url.scheme == "https" and url.hostname and not url.username and not url.password:
+                            card = discord.Embed(description=formatted).set_thumbnail(url=photo)
+                            return await send(interaction, None, embed=card)
+                    except ValueError:
+                        pass
+            remaining = formatted
+            while len(remaining) > 1900:
+                split = remaining.rfind("\n", 0, 1900)
+                await send(interaction, remaining[:split])
+                remaining = remaining[split + 1:]
+            return await send(interaction, remaining, suppress_embeds=True)
+        encoded = encode(data)
+        readable = json.dumps(data, ensure_ascii=False, indent=2).replace(chr(96), "\\u0060")
+        if export or len(readable) > 1900:
+            if len(encoded) > interaction.filesize_limit:
+                return await send(interaction, "That result is too large for Discord. Use the authenticated account website for exports.")
+            filename = "blustone-export.json" if export else "pv-result.json"
+            if export:
+                expires_at = int(time.time()) + pv.export_hours * 3600
+                duration = f"{pv.export_hours} {'hour' if pv.export_hours == 1 else 'hours'}"
+                message = await interaction.followup.send(
+                    f"Your export is available here for {duration}. This message will expire <t:{expires_at}:R>.",
+                    file=discord.File(BytesIO(encoded), filename), wait=True,
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+                try:
+                    pv.schedule_export_message(interaction.channel_id, message.id, expires_at)
+                except sqlite3.Error:
+                    try:
+                        await message.delete()
+                    except discord.NotFound:
+                        pass
+                    except discord.HTTPException:
+                        log.error("Could not schedule or remove an export message.")
+                        return await send(interaction, "I couldn't schedule this export message for deletion.")
+                    return await send(interaction, "I removed the export because I couldn't schedule its deletion. Please try again.")
+                return message
+            return await send(interaction, "Here’s your Platform-V result.", file=discord.File(BytesIO(encoded), filename))
+        return await send(interaction, "Platform-V result\n" + chr(96) * 3 + "json\n" + readable + "\n" + chr(96) * 3)
+
+    async def show_administrators(interaction, response):
+        if response["status"] != 200:
+            return await show(interaction, response)
+        roles = data_of(response)
+        limit = asyncio.Semaphore(6)
+
+        async def resolve(user_id, role):
+            label = ROLE_NAMES.get(role, "Unknown role")
+            if not SNOWFLAKE.fullmatch(user_id):
+                return f"**{plain(user_id)}** · {label}"
+            async with limit:
+                try:
+                    user = await asyncio.wait_for(interaction.client.fetch_user(int(user_id)), 5)
+                except (TimeoutError, discord.DiscordException, OSError):
+                    return f"**{user_id}** · {label}"
+            return f"**{plain(user.display_name)}** (@{plain(user.name)}) · {label}"
+
+        entries = await asyncio.gather(*(resolve(user_id, role) for user_id, role in sorted(roles.items())))
+        lines = ["**Administrators**"]
+        for entry in entries or ["No administrators were returned."]:
+            if len("\n".join((*lines, entry))) > 1900:
+                await send(interaction, "\n".join(lines))
+                lines = []
+            lines.append(entry)
+        await send(interaction, "\n".join(lines))
+
+    async def deliver_requested_export(interaction, actor, response):
+        request = data_of(response)
+        request_id = request.get("id") if isinstance(request, dict) else None
+        if not isinstance(request_id, str) or not REQUEST_ID.fullmatch(request_id):
+            return await send(interaction, "The export request was accepted, but I couldn't identify the download.")
+        export_path = f"/players/me/requests/{request_id}"
+        if request.get("pv_status") == "pending":
+            for _ in range(2):
+                await asyncio.sleep(1)
+                try:
+                    progress = await pv.call("GET", export_path, actor=actor)
+                except PVUnavailable:
+                    break
+                if progress["status"] != 200:
+                    break
+                request = data_of(progress)
+                if request.get("pv_status") != "pending":
+                    break
+        if request.get("pv_status") == "pending":
+            return await send(interaction, "Your export is still being prepared. Try requesting an export again later.")
+        if request.get("pv_status") != "completed":
+            return await send(interaction, "Your export isn't available for download. You can request a new export.")
+        try:
+            download = await pv.call("GET", export_path + "/signed-export", actor=actor)
+        except PVUnavailable:
+            return await send(interaction, "Your export was created, but I couldn't retrieve it. Please try again later.")
+        return await show(interaction, download, export=True)
+
+    async def show_notifications(interaction, actor, response):
+        if response["status"] != 200:
+            return await show(interaction, response)
+        current = data_of(response)
+        labels = {"account_notices": "Account notices", "entry_notices": "World entry notices"}
+        if "maintenance_reminders" in current:
+            labels["maintenance_reminders"] = "Maintenance reminders"
+        description = ("**Notification preferences**\n"
+                       "Changes save automatically and apply to all worlds.")
+        view = discord.ui.View(timeout=300)
+        lock = preference_locks.setdefault(actor, asyncio.Lock())
+
+        def render(field, control):
+            enabled = current.get(field, False)
+            control.label = f"{labels[field]} · {'On' if enabled else 'Off'}"
+            control.style = discord.ButtonStyle.success if enabled else discord.ButtonStyle.secondary
+
+        for field in labels:
+            button = discord.ui.Button(label=labels[field])
+            render(field, button)
+
+            async def toggle(click, key=field):
+                nonlocal current
+                if str(click.user.id) != actor or click.guild_id is not None or view.is_finished():
+                    return
+                await click.response.defer()
+                path = "/players/me/notifications"
+                operation_key = f"discord_{click.id}"
+                async with lock:
+                    desired = not current.get(key, False)
+                    try:
+                        latest = await pv.call("GET", path, actor=actor)
+                        if latest["status"] != 200:
+                            return await show(click, latest)
+                        draft = dict(data_of(latest))
+                        if key not in draft:
+                            return await send(click, "That preference is no longer available. Reopen Notifications.")
+                        draft[key] = desired
+                        if "server_ids" in draft:
+                            draft["server_ids"] = []
+                        body = encode(draft)
+                        pv.prepare(operation_key, actor, "PUT", path, body, None)
+                        result = await pv.submit(operation_key, actor, "PUT", path, body, None)
+                        if result["status"] != 200:
+                            return await show(click, result)
+                        current = data_of(result)
+                        for field, control in zip(labels, view.children):
+                            render(field, control)
+                        await click.edit_original_response(content=description, view=view)
+                    except PVUnavailable:
+                        await send(click, "I couldn't verify the save. Reopen Notifications to check your preferences.")
+                    except sqlite3.Error:
+                        await send(click, "I couldn't record this operation. Check your preferences before trying again.")
+
+            button.callback = toggle
+            view.add_item(button)
+
+        await send(interaction, description, view=view)
+
+    async def show_world_list(interaction, actor, response, details):
+        if response["status"] != 200:
+            return await show(interaction, response)
+        worlds = data_of(response)
+        if not worlds:
+            return await send(interaction, "No Blustone worlds are visible to your account.")
+        page_size = 8
+
+        def page(number):
+            view = discord.ui.LayoutView(timeout=300)
+            view.add_item(discord.ui.TextDisplay("**Blustone game worlds**"))
+            first = number * page_size
+            for world in worlds[first:first + page_size]:
+                server = world.get("server", world)
+                server_id = str(server["id"])
+                button = discord.ui.Button(label="Details", style=discord.ButtonStyle.secondary)
+
+                async def open_details(click, target=server_id):
+                    if str(click.user.id) == actor and click.guild_id is None:
+                        await details(click, target)
+
+                button.callback = open_details
+                view.add_item(discord.ui.Section(
+                    f"**{plain(server_title(server), 70)}** (#{server_id})",
+                    accessory=button,
+                ))
+            navigation = discord.ui.ActionRow()
+            for direction, label in ((-1, "Previous"), (1, "Next")):
+                target = number + direction
+                if 0 <= target * page_size < len(worlds):
+                    button = discord.ui.Button(label=label)
+
+                    async def navigate(click, target_page=target):
+                        if str(click.user.id) == actor and click.guild_id is None:
+                            view.stop()
+                            await click.response.edit_message(view=page(target_page))
+
+                    button.callback = navigate
+                    navigation.add_item(button)
+            if navigation.children:
+                view.add_item(navigation)
+            return view
+
+        await send(interaction, None, view=page(0))
+
+    def register(name, description, operations):
+        requires_owner = name in ("servers", "platform")
+
+        async def show_world_details(interaction, target):
+            actor = str(interaction.user.id)
+            await interaction.response.defer(thinking=True)
+            role = await owner_role(interaction, actor)
+            if role is None:
+                return
+            path = "/servers/" + target
+            try:
+                response = await pv.call("GET", path, actor=actor)
+            except PVUnavailable as error:
+                return await send(interaction, str(error))
+            if response["status"] != 200:
+                return await show(interaction, response)
+            def details_card(world):
+                flags = world_flags(world)
+                server = world.get("server", world)
+                owner = role == "pv_owner" or (role == "server_owner"
+                                               and str(server.get("owner_discord_id")) == actor)
+                editable = owner and not server.get("erased")
+                view = discord.ui.View(timeout=300)
+                labels = {"maintenance": "Maintenance", "disabled": "Enabled",
+                          "crowded": "Crowded", "new": "New"}
+                for field, label in labels.items():
+                    enabled = flags[field]
+                    state = "On" if enabled else "Off"
+                    if field == "maintenance" and enabled and not world.get("manual_maintenance_active"):
+                        state = "Scheduled"
+                    can_edit = editable and (field in ("maintenance", "disabled") or role == "pv_owner")
+                    button = discord.ui.Button(label=f"{label} · {state}", row=0, disabled=not can_edit,
+                                               style=discord.ButtonStyle.success if enabled else discord.ButtonStyle.secondary)
+
+                    async def toggle(click, key=field, allowed=can_edit):
+                        if (str(click.user.id) != actor or click.guild_id is not None
+                                or not allowed or view.is_finished()):
+                            return
+                        await click.response.defer()
+                        if await owner_role(click, actor) is None:
+                            return
+                        try:
+                            current = await pv.call("GET", path, actor=actor)
+                            if current["status"] != 200:
+                                return await show(click, current)
+                            latest = data_of(current)
+                            old_server, new_server = server, latest.get("server", latest)
+                            deadline = {"maintenance": "maintenance_starts_at", "new": "new_expires_at"}.get(key)
+                            if (world_flags(latest)[key] != flags[key]
+                                    or deadline and old_server.get(deadline) != new_server.get(deadline)):
+                                text, replacement = details_card(latest)
+                                view.stop()
+                                await click.edit_original_response(content=text, view=replacement)
+                                return await send(click, "This setting changed. Check the updated world details before trying again.")
+                            etag = re.fullmatch(r'"([0-9]+)"', current.get("etag", ""))
+                            if etag is None:
+                                raise PVUnavailable("Could not verify the current world revision.")
+                            revision = etag[1]
+                            payload = {"disabled": flags[key]} if key == "disabled" else {"enabled": not flags[key]}
+                            if key == "new" and payload["enabled"]:
+                                payload["expiration_mode"] = "default"
+                            serialized = encode(payload)
+                            operation_key = f"discord_{click.id}"
+                            mutation = f"{path}/{key}"
+                            pv.prepare(operation_key, actor, "PUT", mutation, serialized, revision)
+                            result = await pv.submit(operation_key, actor, "PUT", mutation, serialized, revision)
+                            if result["status"] != 200:
+                                return await show(click, result)
+                            try:
+                                updated = await pv.call("GET", path, actor=actor)
+                            except PVUnavailable:
+                                return await send(click, "The change was saved. Reopen world details to refresh the view.")
+                            if updated["status"] != 200:
+                                return await send(click, "The change was saved. Reopen world details to refresh the view.")
+                            text, replacement = details_card(data_of(updated))
+                            view.stop()
+                            await click.edit_original_response(content=text, view=replacement)
+                        except PVUnavailable:
+                            await send(click, "I couldn't verify the change. Reopen world details to check its current state.")
+                        except sqlite3.Error:
+                            await send(click, "I couldn't record the operation. Check world details before trying again.")
+
+                    button.callback = toggle
+                    view.add_item(button)
+                if editable:
+                    view.add_item(action_button("edit", "Edit world", 1, actor, target))
+                    view.add_item(action_button("maintenance", "Schedule maintenance", 1, actor, target))
+                    if role == "pv_owner":
+                        view.add_item(action_button("new", "Set New expiration", 1, actor, target))
+                        view.add_item(action_button("owner", "Change owner", 1, actor, target))
+                return format_read("show", world), view
+
+            text, view = details_card(data_of(response))
+            return await send(interaction, text, view=view)
+
+        async def run_action(interaction, action, target="", value=""):
+            if interaction.guild_id is not None or interaction.channel.type != discord.ChannelType.private:
+                await send(interaction, "Use this command in a one-to-one DM with Natara.", ephemeral=True)
+                return
+            actor = str(interaction.user.id)
+            await interaction.response.defer(thinking=True)
+            if requires_owner and await owner_role(interaction, actor) is None:
+                return
+            try:
+                if action == "link":
+                    await send(interaction, f"Create or access a Discord-linked account here: <{ACCOUNT_SITE}>. "
+                               "To link an existing guest account, start from authenticated My Info in the game.")
+                    return
+                op = operations[action]
+                path = operation_path(op, target)
+                if op.method == "GET":
+                    if value:
+                        raise ValueError("This action does not take a value.")
+                    response = await pv.call("GET", path, actor=actor)
+                    if action == "notifications":
+                        await show_notifications(interaction, actor, response)
+                    elif name == "servers" and action == "list":
+                        await show_world_list(interaction, actor, response, show_world_details)
+                    elif action == "principals":
+                        await show_administrators(interaction, response)
+                    else:
+                        await show(interaction, response, action=action)
+                    return
+
+                key = f"discord_{interaction.id}"
+                body = {}
+                if op.input == "json":
+                    body = json.loads(value)
+                    if not isinstance(body, dict):
+                        raise ValueError("Enter a JSON object for this action.")
+                elif op.input == "nickname":
+                    if not value.strip():
+                        raise ValueError("Enter the nickname as the value.")
+                    body = {"nickname": value}
+                elif value:
+                    raise ValueError("This action does not take a value.")
+                if action == "nickname-set":
+                    result = await pv.call("POST", "/players/me/nickname/availability", actor=actor,
+                                           body=encode(body), key=key + "_check")
+                    if result["status"] != 200:
+                        await send(interaction, error_message(result))
+                        return
+                    candidate = data_of(result)
+                    if candidate.get("available") is not True:
+                        await send(interaction, "That nickname is taken.")
+                        return
+                    nickname = candidate["nickname"]
+                    result = await save_nickname(pv, actor, key, nickname, "pv-standard-filter")
+                    if result["status"] == 200:
+                        await send(interaction, f"Your Blustone nickname is now **{plain(nickname)}**.")
+                    else:
+                        await show(interaction, result)
+                    return
+                if action == "photo":
+                    avatar = interaction.user.avatar
+                    photo_body = encode({"avatar_hash": avatar.key if avatar else ""})
+                    pv.prepare(key, actor, op.method, path, photo_body, None)
+                    try:
+                        result = await pv.submit(key, actor, op.method, path, photo_body, None)
+                    except PVUnavailable:
+                        await send(interaction, "I couldn't verify the photo sync. Check My profile before trying again.")
+                        return
+                    await send(interaction, "Your Blustone profile photo is synced."
+                               if 200 <= result["status"] < 300 else "I couldn't sync your profile photo.")
+                    return
+                elif action == "request-export":
+                    body = {"kind": "export"}
+                elif action == "request-deletion":
+                    profile = await pv.call("GET", "/players/me", actor=actor)
+                    if profile["status"] != 200:
+                        await send(interaction, error_message(profile))
+                        return
+                    body = {"kind": "deletion", "confirm_pvid": data_of(profile)["pvid"]}
+                revision = None
+                if op.registry:
+                    current = await pv.call("GET", "/servers", actor=actor)
+                    if current["status"] != 200:
+                        await send(interaction, error_message(current))
+                        return
+                    etag = re.fullmatch(r'"([0-9]+)"', current.get("etag", ""))
+                    if not etag:
+                        raise PVUnavailable("Platform-V did not return a registry revision.")
+                    revision = etag[1]
+                serialized = encode(body)
+                if len(serialized) > 1400:
+                    raise ValueError("The proposed edit is too large to confirm in one message.")
+                schedule = {"maintenance": "starts_at", "new": "expires_at"}.get(action)
+                if schedule and body.get(schedule):
+                    pv.prepare(key, actor, op.method, path, serialized, revision)
+                    try:
+                        result = await pv.submit(key, actor, op.method, path, serialized, revision)
+                    except PVUnavailable:
+                        await send(interaction, "I couldn't verify the schedule. Check World details to see whether it was saved.")
+                        return
+                    if not 200 <= result["status"] < 300:
+                        await show(interaction, result)
+                    elif action == "maintenance":
+                        await send(interaction, f"Maintenance for world #{target} starts {timestamp(body[schedule])}.")
+                    else:
+                        await send(interaction, f"World #{target} is marked New until {timestamp(body[schedule])}.")
+                    return
+                deletion_warning = "Delete your Blustone account? This is irreversible."
+                if action == "request-deletion":
+                    try:
+                        worlds = await pv.call("GET", "/servers", actor=actor)
+                    except PVUnavailable:
+                        worlds = None
+                    if worlds is not None and worlds["status"] == 200 and any(
+                        str(row.get("server", row).get("owner_discord_id")) == actor
+                        for row in data_of(worlds)
+                    ):
+                        deletion_warning += " Any worlds you own will be disabled and anonymized."
+                    deletion_warning += " Game progress is hosted separately."
+                details = {
+                    "revoke": "Sign out on all devices? You’ll need to sign in again.",
+                    "request-deletion": deletion_warning,
+                    "request-export": "Prepare a copy of your Blustone account data? I’ll attach it here when it’s ready.",
+                }
+                if action == "principal-set":
+                    details[action] = f"Change the role for Discord user `{target}` to **{ROLE_NAMES[body['role']]}**?"
+                preview = details.get(action, f"Confirm {action.replace('-', ' ')}" + (f" for {target}" if target else "") + ".")
+                view = discord.ui.View(timeout=90)
+                button = discord.ui.Button(label="Confirm", style=discord.ButtonStyle.danger
+                                           if action in ("revoke", "request-deletion", "freeze") else discord.ButtonStyle.primary)
+                lock = asyncio.Lock()
+
+                async def confirm(click):
+                    if str(click.user.id) != actor or click.guild_id is not None or view.is_finished() or lock.locked():
+                        await send(click, "This confirmation is unavailable or belongs to another user.", ephemeral=True)
+                        return
+                    async with lock:
+                        view.stop()
+                        await click.response.defer(thinking=True)
+                        if requires_owner and await owner_role(click, actor) is None:
+                            return
+                        try:
+                            pv.prepare(key, actor, op.method, path, serialized, revision)
+                            response = await pv.submit(key, actor, op.method, path, serialized, revision)
+                            if action == "request-export" and response["status"] in (200, 201, 202):
+                                await deliver_requested_export(click, actor, response)
+                            elif action == "revoke":
+                                await send(click, "You’ve been signed out on all devices."
+                                           if 200 <= response["status"] < 300 else "I couldn’t sign you out.")
+                            elif action == "request-deletion":
+                                if not 200 <= response["status"] < 300:
+                                    answer = "I couldn’t delete your account."
+                                else:
+                                    state = data_of(response).get("pv_status")
+                                    answer = {"completed": "Your Blustone account was deleted.",
+                                              "pending": "Your account deletion is pending."}.get(
+                                        state, "I couldn’t verify whether your account was deleted.")
+                                await send(click, answer)
+                            else:
+                                await show(click, response)
+                        except PVUnavailable:
+                            if action == "revoke":
+                                await send(click, "I couldn’t verify whether you were signed out.")
+                            elif action == "request-deletion":
+                                await send(click, "I couldn’t verify whether your account was deleted.")
+                            else:
+                                await send(click, "I couldn't verify the result. Check the current state before submitting another request.")
+                        except sqlite3.Error:
+                            await send(click, "Natara could not record the operation. Check the current state before retrying.")
+                button.callback = confirm
+                view.add_item(button)
+                if action not in details:
+                    body_preview = serialized.decode().replace(chr(96), "\\u0060")
+                    preview += f"\n" + chr(96) * 3 + "json\n" + body_preview + "\n" + chr(96) * 3
+                await send(interaction, preview, view=view)
+            except PVUnavailable as error:
+                await send(interaction, str(error))
+            except (ValueError, KeyError, TypeError, sqlite3.Error):
+                await send(interaction, "Natara could not prepare that action. Check its target and value.")
+
+        def action_button(action, title, row, actor, fixed_target=""):
+            operation = operations.get(action)
+            button = discord.ui.Button(label=title, row=row, style=discord.ButtonStyle.secondary)
+
+            async def clicked(interaction):
+                if str(interaction.user.id) != actor or interaction.guild_id is not None:
+                    await send(interaction, "This menu belongs to another user.", ephemeral=True)
+                    return
+                target_kind = operation.target if operation and not fixed_target else ""
+                input_kind = operation.input if operation else ""
+                scheduled = bool(fixed_target and action in ("maintenance", "new"))
+                role_change = action == "principal-set"
+                if fixed_target and action == "owner":
+                    input_kind = "owner"
+                if not (target_kind or input_kind):
+                    await run_action(interaction, action, target=fixed_target)
+                    return
+                form = discord.ui.Modal(title=title, timeout=180)
+                labels = {"discord": "Discord user ID", "request": "Request ID",
+                          "number": "Player PVID" if action == "freeze" else "World ID"}
+                target_field = value_field = None
+                if target_kind:
+                    if role_change:
+                        target_field = discord.ui.TextInput(max_length=20)
+                        form.add_item(discord.ui.Label(text=labels[target_kind], component=target_field))
+                    else:
+                        target_field = discord.ui.TextInput(label=labels[target_kind], max_length=128)
+                        form.add_item(target_field)
+                if role_change:
+                    role_field = discord.ui.Select(placeholder="Choose a role", options=[
+                        discord.SelectOption(label=label, value=role) for role, label in ROLE_NAMES.items()
+                    ])
+                    form.add_item(discord.ui.Label(text="Role", component=role_field,
+                                                  description="Choose Player, Server Owner, or PV Owner. Player removes the current admin role."))
+                elif input_kind:
+                    value_field = discord.ui.TextInput(
+                        label=("Date, time and time-zone offset" if scheduled else
+                               {"json": "Platform-V fields (JSON)", "nickname": "Nickname",
+                                "owner": "New owner's Discord user ID"}[input_kind]),
+                        placeholder="Example: 2027-01-15T18:30:00+09:00 (or Z for UTC)" if scheduled else None,
+                        style=discord.TextStyle.paragraph if input_kind == "json" and not scheduled else discord.TextStyle.short,
+                        max_length=40 if scheduled else 1400 if input_kind == "json" else 128,
+                    )
+                    form.add_item(value_field)
+
+                async def submitted(submission):
+                    if str(submission.user.id) != actor:
+                        await send(submission, "This form belongs to another user.", ephemeral=True)
+                        return
+                    value = value_field.value if value_field else ""
+                    if scheduled:
+                        try:
+                            value = encode(schedule_fields(action, value)).decode()
+                        except ValueError as error:
+                            await send(submission, str(error))
+                            return
+                    elif input_kind == "owner":
+                        if not SNOWFLAKE.fullmatch(value.strip()):
+                            await send(submission, "Enter the new owner's numeric Discord user ID.")
+                            return
+                        value = encode({"discord_user_id": value.strip()}).decode()
+                    elif role_change:
+                        if len(role_field.values) != 1 or role_field.values[0] not in ROLE_NAMES:
+                            await send(submission, "Choose Player, Server Owner, or PV Owner.")
+                            return
+                        value = encode({"role": role_field.values[0]}).decode()
+                    await run_action(submission, action, target_field.value.strip() if target_field else fixed_target, value)
+
+                form.on_submit = submitted
+                await interaction.response.send_modal(form)
+
+            button.callback = clicked
+            return button
+
+        @tree.command(name=name, description=description)
+        @discord.app_commands.allowed_contexts(guilds=False, dms=True, private_channels=False)
+        async def command(interaction: discord.Interaction):
+            if interaction.guild_id is not None or interaction.channel.type != discord.ChannelType.private:
+                await send(interaction, "Use this command in a one-to-one DM with Natara.", ephemeral=True)
+                return
+            actor = str(interaction.user.id)
+            if requires_owner:
+                await interaction.response.defer(thinking=True)
+                if await owner_role(interaction, actor) is None:
+                    return
+            view = discord.ui.View(timeout=300)
+            for row, actions in enumerate(MENU_ROWS[name]):
+                for action, title in actions:
+                    view.add_item(action_button(action, title, row, actor))
+            heading = {"account": "Your Blustone account", "servers": "Blustone game worlds",
+                       "platform": "Platform-V administration"}[name]
+            await send(interaction, f"**{heading}**\nChoose what you'd like to do.", view=view)
+
+    register("account", "Manage your own Blustone account in this DM.", ACCOUNT)
+    register("servers", "View or manage game servers in this DM.", SERVERS)
+    register("platform", "Use Platform-V administration commands in this DM.", PLATFORM)

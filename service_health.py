@@ -124,8 +124,7 @@ def describe(report, *, now=None):
             lines.append(row("World availability", ("⚪", "Unknown")))
     else:
         lines.append(row("World availability", observed(catalog if isinstance(catalog, dict) else {}, states)))
-    return "\n".join((*lines, "", "PlatformV readiness and whether the game is open are separate checks.",
-                      "", STATUS_LINK))
+    return "\n".join((*lines, "", STATUS_LINK))
 
 
 class ServiceHealth:

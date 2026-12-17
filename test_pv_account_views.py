@@ -1,0 +1,227 @@
+import json
+from types import SimpleNamespace as NS
+import unittest
+from unittest.mock import AsyncMock, Mock, patch
+
+import discord
+
+from discord_service import natara_commands, natara_reply
+from pv_commands import schedule_fields
+from service_health import ServiceHealth
+
+
+class AccountViewTests(unittest.IsolatedAsyncioTestCase):
+    def test_world_scheduling_preserves_rfc3339_and_requires_future_expiry(self):
+        self.assertEqual(schedule_fields("maintenance", "2027-01-15T18:30:00+09:00"),
+                         {"starts_at": "2027-01-15T18:30:00+09:00"})
+        self.assertEqual(schedule_fields("new", "2099-01-15T18:30:00Z"),
+                         {"enabled": True, "expiration_mode": "at", "expires_at": "2099-01-15T18:30:00Z"})
+        for invalid in ("2027-01-15 18:30", "2027-02-30T18:30:00Z", "2027-01-15T18:30:00+09:60",
+                        "2027-01-15T18:30:00+0900"):
+            with self.assertRaises(ValueError):
+                schedule_fields("maintenance", invalid)
+        with self.assertRaisesRegex(ValueError, "future"):
+            schedule_fields("new", "2000-01-15T18:30:00Z")
+
+    async def test_world_list_details_and_owner_toggle(self):
+        client = discord.Client(intents=discord.Intents.none())
+        world = {"server": {"id": 1, "owner_discord_id": "123", "disabled": False,
+                            "new": True, "new_expires_at": "2027-01-15T09:30:00Z",
+                            "localizations": {"en": {"name": "Test World"}},
+                            "health": {"status": "unhealthy"}},
+                 "client_state": 5, "manual_maintenance_active": False}
+
+        permissions = {"role": "server_owner"}
+
+        async def call(method, path, **kwargs):
+            data = {"/servers": [world], "/servers/1": world, "/me": permissions}[path]
+            return {"status": 200, "etag": '"7"', "body": {"data": data}}
+
+        async def submit(*args):
+            world["manual_maintenance_active"] = True
+            return {"status": 200}
+
+        pv = NS(call=AsyncMock(side_effect=call), prepare=Mock(), submit=AsyncMock(side_effect=submit))
+        command = natara_commands(discord, client, ServiceHealth(), pv).get_command("servers")
+        interaction = NS(guild_id=None, channel=NS(type=discord.ChannelType.private), user=NS(id=123), id=111,
+                         response=NS(is_done=lambda: False, send_message=AsyncMock(), defer=AsyncMock(),
+                                     send_modal=AsyncMock()),
+                         followup=NS(send=AsyncMock()), edit_original_response=AsyncMock())
+        await command.callback(interaction)
+        menu_call = interaction.response.send_message.call_args
+        self.assertIn("Blustone game worlds", menu_call.args[0])
+        buttons = {child.label: child for child in menu_call.kwargs["view"].children}
+        self.assertNotIn("World details", buttons)
+        self.assertNotIn("Edit world", buttons)
+        self.assertNotIn("Change owner", buttons)
+        await buttons["List worlds"].callback(interaction)
+        listing = interaction.response.send_message.call_args.kwargs["view"]
+        section = next(item for item in listing.children if isinstance(item, discord.ui.Section))
+        self.assertIn("Test World", section.children[0].content)
+        self.assertNotIn("Maintenance", section.children[0].content)
+        await section.accessory.callback(interaction)
+        details = interaction.response.send_message.call_args.kwargs["view"]
+        self.assertNotIn("Readiness", interaction.response.send_message.call_args.args[0])
+        self.assertIn("The world isn’t responding.", interaction.response.send_message.call_args.args[0])
+        self.assertNotIn("Clear it manually", interaction.response.send_message.call_args.args[0])
+        self.assertIn("**New expires** · <t:", interaction.response.send_message.call_args.args[0])
+        controls = {item.label: item for item in details.children}
+        self.assertIn("Edit world", controls)
+        self.assertTrue(controls["Crowded · Off"].disabled)
+        self.assertTrue(controls["New · On"].disabled)
+        self.assertNotIn("Change owner", controls)
+        await controls["Schedule maintenance"].callback(interaction)
+        form = interaction.response.send_modal.call_args.args[0]
+        self.assertIn("+09:00", form.children[0].placeholder)
+        await controls["Maintenance · Off"].callback(interaction)
+        self.assertEqual(pv.submit.call_args.args[3:], ("/servers/1/maintenance", b'{"enabled":true}', "7"))
+        updated = interaction.edit_original_response.call_args.kwargs["view"]
+        self.assertIn("Maintenance · On", [item.label for item in updated.children])
+        self.assertIn("Clear it manually", interaction.edit_original_response.call_args.kwargs["content"])
+        permissions["role"] = "pv_owner"
+        await section.accessory.callback(interaction)
+        owner_view = interaction.response.send_message.call_args.kwargs["view"]
+        change_owner = next(item for item in owner_view.children if item.label == "Change owner")
+        await change_owner.callback(interaction)
+        self.assertIn("Discord user ID", interaction.response.send_modal.call_args.args[0].children[0].label)
+        await client.close()
+
+    async def test_export_is_delivered_after_confirmation_and_notification_defaults_load(self):
+        client = discord.Client(intents=discord.Intents.none())
+        prefs = {"account_notices": True, "entry_notices": False,
+                 "maintenance_reminders": True, "server_ids": [1]}
+        worlds = [{"server": {"owner_discord_id": "456"}}]
+
+        async def call(method, path, **kwargs):
+            data = {
+                "/players/me/notifications": prefs,
+                "/players/me/requests/request-a/signed-export": {"payload": "signed-content"},
+                "/players/me": {"pvid": 123, "display_name": "Player",
+                                "profile_url": "https://example.invalid/profile.png"},
+                "/servers": worlds,
+            }[path]
+            return {"status": 200, "body": {"data": data}}
+
+        pv = NS(call=AsyncMock(side_effect=call), export_hours=12, prepare=Mock(),
+                schedule_export_message=Mock(),
+                submit=AsyncMock(return_value={"status": 200, "body": {"data": {
+                    "id": "request-a", "pv_status": "completed"}}}))
+        command = natara_commands(discord, client, ServiceHealth(), pv).get_command("account")
+        initial = NS(guild_id=None, channel=NS(type=discord.ChannelType.private), user=NS(id=123),
+                     response=NS(is_done=lambda: False, send_message=AsyncMock()))
+        await command.callback(initial)
+        message = initial.response.send_message.call_args
+        self.assertIn("Your Blustone account", message.args[0])
+        menu = {child.label: child for child in message.kwargs["view"].children}
+        self.assertNotIn("Check nickname", menu)
+        self.assertNotIn("Request details", menu)
+        self.assertNotIn("My requests", menu)
+        click = NS(guild_id=None, channel=initial.channel, user=initial.user,
+                   id=111, channel_id=222, filesize_limit=1024,
+                   response=NS(is_done=lambda: True, defer=AsyncMock()), followup=NS(send=AsyncMock()))
+        click.user.avatar = NS(key="test_avatar")
+        await menu["Request export"].callback(click)
+        self.assertNotIn('{"kind"', click.followup.send.call_args.args[0])
+        confirmation = click.followup.send.call_args.kwargs["view"]
+        pv.submit.assert_not_called()
+        click.followup.send.return_value = NS(id=333)
+        await confirmation.children[0].callback(click)
+        delivered = click.followup.send.call_args
+        self.assertIn("available here for 12 hours. This message will expire", delivered.args[0])
+        self.assertEqual(delivered.kwargs["file"].fp.read(), b'{"payload":"signed-content"}')
+        pv.call.assert_awaited_with("GET", "/players/me/requests/request-a/signed-export", actor="123")
+        pv.schedule_export_message.assert_called_once()
+        await menu["Notifications"].callback(click)
+        view = click.followup.send.call_args.kwargs["view"]
+        self.assertIn("Account notices · On", [getattr(child, "label", "") for child in view.children])
+        self.assertEqual(len(view.children), 3)
+        pv.submit.return_value = {"status": 200, "body": {"data": {
+            **prefs, "account_notices": False, "server_ids": []}}}
+        click.edit_original_response = AsyncMock()
+        await view.children[0].callback(click)
+        saved = json.loads(pv.prepare.call_args.args[4])
+        self.assertEqual(saved, {**prefs, "account_notices": False, "server_ids": []})
+        self.assertEqual(view.children[0].label, "Account notices · Off")
+        click.edit_original_response.assert_awaited_once()
+        for action in ("Sign out all devices", "Delete account"):
+            await menu[action].callback(click)
+            self.assertNotIn("json", click.followup.send.call_args.args[0])
+            self.assertIn("view", click.followup.send.call_args.kwargs)
+            self.assertNotIn("worlds you own", click.followup.send.call_args.args[0])
+        worlds.append({"server": {"owner_discord_id": "123"}})
+        await menu["Delete account"].callback(click)
+        self.assertIn("Any worlds you own will be disabled and anonymized.", click.followup.send.call_args.args[0])
+        confirm_delete = click.followup.send.call_args.kwargs["view"].children[0]
+        pv.submit.return_value = {"status": 200, "body": {"data": {"pv_status": "pending"}}}
+        await confirm_delete.callback(click)
+        self.assertEqual(click.followup.send.call_args.args[0], "Your account deletion is pending.")
+        await menu["Sign out all devices"].callback(click)
+        confirm_signout = click.followup.send.call_args.kwargs["view"].children[0]
+        await confirm_signout.callback(click)
+        self.assertEqual(click.followup.send.call_args.args[0], "You’ve been signed out on all devices.")
+        await menu["Sync Photo"].callback(click)
+        self.assertEqual(click.followup.send.call_args.args[0], "Your Blustone profile photo is synced.")
+        self.assertNotIn("view", click.followup.send.call_args.kwargs)
+        self.assertEqual(json.loads(pv.submit.call_args.args[4]), {"avatar_hash": "test_avatar"})
+        await menu["My profile"].callback(click)
+        profile = click.followup.send.call_args.kwargs["embed"]
+        self.assertEqual(profile.thumbnail.url, "https://example.invalid/profile.png")
+        self.assertIn("Player ID (PVID)** · 123", profile.description)
+        pv.call.side_effect = None
+        pv.call.return_value = {"status": 404, "body": {}}
+        await menu["My profile"].callback(click)
+        self.assertEqual(click.followup.send.call_args.args[0],
+                         "There’s no Blustone account linked to this Discord account yet. "
+                         "Choose **Create or link account** in `/account` to get started.")
+        await client.close()
+
+    async def test_administrators_resolve_only_after_authorization_and_role_menu_has_three_choices(self):
+        client = discord.Client(intents=discord.Intents.none())
+        user_id = "123456789123456789"
+        permissions = {"role": "none"}
+        administrators = {"status": 403, "body": {"error": "forbidden"}}
+
+        async def call(method, path, **kwargs):
+            if path == "/me":
+                return {"status": 200, "body": {"data": permissions}}
+            return administrators
+
+        pv = NS(call=AsyncMock(side_effect=call))
+        tree = natara_commands(discord, client, ServiceHealth(), pv)
+        command = tree.get_command("platform")
+        fetch = AsyncMock(return_value=NS(display_name="Support Admin", name="support_admin"))
+        interaction = NS(guild_id=None, channel=NS(type=discord.ChannelType.private), user=NS(id=123),
+                         response=NS(is_done=lambda: False, send_message=AsyncMock(), defer=AsyncMock(),
+                                     send_modal=AsyncMock()), client=NS(fetch_user=fetch))
+        for name in ("servers", "platform"):
+            restricted = tree.get_command(name)
+            await restricted.callback(interaction)
+            self.assertIn("Only Blustone server owners and PV owners",
+                          interaction.response.send_message.call_args.args[0])
+            self.assertNotIn("view", interaction.response.send_message.call_args.kwargs)
+        permissions["role"] = "server_owner"
+        await command.callback(interaction)
+        buttons = {child.label: child for child in interaction.response.send_message.call_args.kwargs["view"].children}
+        self.assertNotIn("Retry an uncertain operation", buttons)
+        await buttons["List administrators"].callback(interaction)
+        fetch.assert_not_called()
+        administrators.update(status=200, body={"data": {user_id: "pv_owner"}})
+        permissions["role"] = "none"
+        await buttons["List administrators"].callback(interaction)
+        fetch.assert_not_called()
+        permissions["role"] = "pv_owner"
+        await buttons["List administrators"].callback(interaction)
+        fetch.assert_awaited_once_with(int(user_id))
+        self.assertIn(r"Support Admin** (@support\_admin) · PV Owner", interaction.response.send_message.call_args.args[0])
+        await buttons["Change a role"].callback(interaction)
+        role = interaction.response.send_modal.call_args.args[0].children[1]
+        self.assertEqual([option.value for option in role.component.options], ["none", "server_owner", "pv_owner"])
+        self.assertIn("Player removes", role.description)
+        await client.close()
+
+    def test_nickname_tool_only_available_in_direct_messages(self):
+        with patch("discord_service.respond", return_value=("Reply", {})) as model:
+            for private in (True, False):
+                natara_reply("Change my nickname to MoonRider", "Unknown", direct_message=private,
+                             operating_characters=[], key="test", nickname_check=lambda args: "")
+                self.assertEqual("functions" in model.call_args.kwargs, private)

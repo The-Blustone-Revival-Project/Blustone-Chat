@@ -84,6 +84,7 @@ class Config:
     development_discord_invite_url: str = ""
     developer_discord_ids: tuple[str, ...] = ()
     developers: dict = field(default_factory=dict, repr=False)
+    export_message_retention_hours: int = 24
 
 
 def read_config(path):
@@ -95,7 +96,8 @@ def read_config(path):
     optional = {"administrator_handles", "portrait_cdn_base_url", "fan_art_cdn_base_url",
                 "fan_art_max_records", "fan_art_max_viewed_records", "scene_log_retention_days",
                 "max_hunter_bots", "character_knowledge_limits", "max_prior_scene_segments", "scene_timeout_minutes",
-                "development_discord_invite_url", "developer_discord_ids", "developers"}
+                "development_discord_invite_url", "developer_discord_ids", "developers",
+                "export_message_retention_hours"}
     if not isinstance(raw, dict) or not required <= set(raw) <= required | optional:
         raise ValueError("The file needs openai_api_key and discord_tokens. Guilds and channels are discovered from Discord.")
     names = roster_names()
@@ -143,6 +145,9 @@ def read_config(path):
                 or type(developer.get("administrator", False)) is not bool
                 or ("lore" in developer and (not isinstance(developer["lore"], str) or not developer["lore"].strip()))):
             raise ValueError("Each developer entry may specify an administrator boolean and nonempty lore.")
+    export_hours = raw.get("export_message_retention_hours", 24)
+    if type(export_hours) is not int or export_hours < 1:
+        raise ValueError("export_message_retention_hours must be a positive integer.")
     return Config(key.strip(), tokens, names, frozenset(handle.casefold() for handle in administrators),
                   normalize_portrait_cdn(raw.get("portrait_cdn_base_url", "")),
                   normalize_portrait_cdn(raw.get("fan_art_cdn_base_url", ""), "fan_art_cdn_base_url"),
@@ -152,7 +157,7 @@ def read_config(path):
                   scene_log_retention(raw.get("scene_log_retention_days", {})), max_hunter_bots,
                   knowledge_limits(raw.get("character_knowledge_limits", {})), max_prior_scene_segments,
                   scene_timeout_minutes, invite, tuple(dict.fromkeys((*developers, *legacy_developers))),
-                  developers)
+                  developers, export_hours)
 
 
 def load_actors(config, *, full_voice=False):

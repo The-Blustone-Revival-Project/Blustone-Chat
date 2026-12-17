@@ -11,4 +11,5 @@ __pycache__/
 /common-knowledge.json
 /remembered-facts.sqlite3*
 /player-feedback.sqlite3*
+/pv-operations.sqlite3*
 /scene-logs/

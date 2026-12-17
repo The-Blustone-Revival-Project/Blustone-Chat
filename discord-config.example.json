@@ -3,6 +3,7 @@
   "administrator_handles": [],
   "development_discord_invite_url": "",
   "developers": {},
+  "export_message_retention_hours": 24,
   "portrait_cdn_base_url": "",
   "fan_art_cdn_base_url": "",
   "fan_art_max_records": 1,

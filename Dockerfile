@@ -12,7 +12,7 @@ RUN pip install --no-cache-dir -r requirements.txt \
     && install -d -o blustone -g blustone -m 0700 /state \
     && mkdir -p /config /app/profile-build/characters
 
-COPY attack_videos.py content_paths.py discord_config.py discord_service.py ensemble.py fan_art.py hunter_variants.py model_client.py model_prompt.py player_feedback.py portraits.py remembered_facts.py scene_logging.py scene_service.py service_health.py ./
+COPY attack_videos.py content_paths.py discord_config.py discord_service.py ensemble.py fan_art.py hunter_variants.py model_client.py model_prompt.py player_feedback.py portraits.py pv_commands.py remembered_facts.py scene_logging.py scene_service.py service_health.py ./
 COPY characters.json common-knowledge.shared.json ./
 
 USER 10001:10001
