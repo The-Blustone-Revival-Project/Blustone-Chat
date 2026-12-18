@@ -19,7 +19,7 @@ from weakref import WeakValueDictionary
 from service_metrics import elapsed_ms, emit
 
 PREFIX = "/internal/natara/v1"
-ACCOUNT_SITE = "https://pv-prd.vshower.com/en/login.html"
+DEFAULT_ACCOUNT_LINK_URL = "https://vshower.com/en/login.html"
 SNOWFLAKE = re.compile(r"[1-9][0-9]{16,19}")
 REQUEST_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
 log = logging.getLogger(__name__)
@@ -755,7 +755,8 @@ def add_pv_commands(discord, tree, pv, chat_actions=None):
                     return
             try:
                 if action == "link":
-                    await send(interaction, f"Create or access a Discord-linked account here: <{ACCOUNT_SITE}>. "
+                    account_link_url = os.environ.get("NATARA_ACCOUNT_LINK_URL") or DEFAULT_ACCOUNT_LINK_URL
+                    await send(interaction, f"Create or access a Discord-linked account here: <{account_link_url}>. "
                                "To link an existing guest account, start from authenticated My Info in the game.")
                     return
                 op = CHAT_ACCOUNT[action] if action in CHAT_ACCOUNT else operations[action]
