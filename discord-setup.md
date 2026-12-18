@@ -44,6 +44,13 @@ Set `scene_log_retention_days.production` in the private configuration to contro
 
 Set `portrait_cdn_base_url` in the private config to the HTTPS directory containing the official portraits. When the model requests a portrait by ID, the service adds an inline image and an `[Image]` link at the end of the dialogue. Base portraits use the hunter ID, such as `C001.png`. Alternate outfit portraits use IDs such as `C001A` and are listed with their visual descriptions in `official-portrait-alternates.json`. Grant the character bots **Embed Links** in those channels. An empty URL disables portrait links.
 
+The shared production media host is `resources.vshower.com`. Portraits use
+`https://resources.vshower.com/blustone/art/characters/official/portraits/` and
+fan art uses `https://resources.vshower.com/blustone/art/characters/fan-made/`.
+The publishing helper writes to the `chat-assets` container in `vshowerresources`,
+separate from game packs and player profile images. Publishing requires an Azure
+identity with write permission on that container.
+
 ## Fan art
 
 To try on-demand fan art in development, start the service with `--fan-art-tool`. The model can request one random unseen image for the current player turn. The service includes the image in the Discord reply and remembers it for follow-up discussion after it is posted. Requests without a tool call receive no unseen artwork.

@@ -13,10 +13,11 @@ from content_paths import CATALOG_ROOT
 
 CATALOG = CATALOG_ROOT / "fan-art.json"
 SUBSCRIPTION = "92750800-e6c6-484c-abd1-7958803ae9fd"
-ACCOUNT = "vshowerstorage"
+ACCOUNT = "vshowerresources"
+CONTAINER = "chat-assets"
 PREFIX = "blustone/art/characters/fan-made/"
-ORIGIN = f"https://{ACCOUNT}.z13.web.core.windows.net/{PREFIX}"
-CDN = f"https://cdn.gshower.net/{PREFIX}"
+ORIGIN = f"https://{ACCOUNT}.blob.core.windows.net/{CONTAINER}/{PREFIX}"
+CDN = f"https://resources.vshower.com/{PREFIX}"
 FORMATS = {".jpg": (".jpg", "image/jpeg"), ".jpeg": (".jpg", "image/jpeg"),
            ".png": (".png", "image/png"), ".webp": (".webp", "image/webp")}
 
@@ -59,7 +60,7 @@ def publish(source):
                 staged.write_bytes(data)
                 subprocess.run([az, "storage", "blob", "upload", "--subscription", SUBSCRIPTION,
                                 "--account-name", ACCOUNT, "--auth-mode", "login",
-                                "--container-name", "$web", "--name", PREFIX + filename,
+                                "--container-name", CONTAINER, "--name", PREFIX + filename,
                                 "--file", str(staged), "--content-type", mime,
                                 "--content-cache-control", "public, max-age=86400",
                                 "--overwrite", "false", "--only-show-errors", "-o", "none"], check=True)
