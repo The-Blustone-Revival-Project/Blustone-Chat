@@ -334,7 +334,7 @@ def error_message(response):
         return "The registry changed. Read the current settings and submit a new edit."
     if status == 403:
         return "Your account doesn’t have permission for that action."
-    if code == "signed_export_unavailable":
+    if code == "export_signature_unavailable":
         return "A verifiable export is unavailable for this request. Try requesting a new export."
     return f"Could not complete that request (HTTP {status}){label}."
 
@@ -580,7 +580,7 @@ def add_pv_commands(discord, tree, pv, chat_actions=None):
         if request.get("pv_status") != "completed":
             return await send(interaction, "Your export isn't available for download. You can request a new export.")
         try:
-            download = await pv.call("GET", export_path + "/signed-export", actor=actor)
+            download = await pv.call("GET", export_path + "/export", actor=actor)
         except PVUnavailable:
             return await send(interaction, "Your export was created, but I couldn't retrieve it. Please try again later.")
         return await show(interaction, download, export=True, export_owner=actor, requested_ns=requested_ns)

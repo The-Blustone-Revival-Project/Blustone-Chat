@@ -95,7 +95,7 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         async def call(method, path, **kwargs):
             data = {
                 "/players/me/notifications": prefs,
-                "/players/me/requests/request-a/signed-export": {"payload": "signed-content"},
+                "/players/me/requests/request-a/export": {"payload": "signed-content"},
                 "/players/me": {"pvid": 123, "display_name": "Player",
                                 "profile_url": "https://example.invalid/profile.png"},
                 "/servers": worlds,
@@ -129,7 +129,7 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         delivered = click.followup.send.call_args
         self.assertIn("available here for 12 hours. This message will expire", delivered.args[0])
         self.assertEqual(delivered.kwargs["file"].fp.read(), b'{"payload":"signed-content"}')
-        pv.call.assert_awaited_with("GET", "/players/me/requests/request-a/signed-export", actor="123")
+        pv.call.assert_awaited_with("GET", "/players/me/requests/request-a/export", actor="123")
         pv.schedule_export_message.assert_called_once()
         await menu["Notifications"].callback(click)
         view = click.followup.send.call_args.kwargs["view"]
