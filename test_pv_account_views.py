@@ -11,6 +11,32 @@ from service_health import ServiceHealth
 
 
 class AccountViewTests(unittest.IsolatedAsyncioTestCase):
+    async def test_published_links_use_pv_locale_and_have_no_fallback(self):
+        client = discord.Client(intents=discord.Intents.none())
+        url = "https://example.invalid/ja/page?from=discord"
+        pv = NS(call=AsyncMock(return_value={"status": 200, "body": {"data": {"url": url, "language": "ja"}}}))
+        tree = natara_commands(discord, client, ServiceHealth(), pv)
+        interaction = NS(guild_id=None, channel=NS(type=discord.ChannelType.private), user=NS(id=123), locale="ja",
+                         response=NS(is_done=lambda: False, send_message=AsyncMock(), defer=AsyncMock()),
+                         followup=NS(send=AsyncMock()))
+        for name in ("privacy", "terms"):
+            await tree.get_command(name).callback(interaction)
+            pv.call.assert_awaited_with("GET", f"/policies/{name}?language=ja")
+            self.assertIn(f"<{url}>", interaction.followup.send.call_args.args[0])
+        await tree.get_command("account").callback(interaction)
+        menu = interaction.response.send_message.call_args.kwargs["view"]
+        link = next(button for button in menu.children if button.label == "Create or link account")
+        await link.callback(interaction)
+        pv.call.assert_awaited_with("GET", "/account/login-url?language=ja")
+        self.assertIn(f"<{url}>", interaction.response.send_message.call_args.args[0])
+        pv.call.return_value = {"status": 503, "body": {"error": {"code": "login_url_unavailable"}}}
+        await link.callback(interaction)
+        self.assertEqual(interaction.response.send_message.call_args.args[0],
+                         "Blustone account sign-in is temporarily unavailable.")
+        await tree.get_command("privacy").callback(interaction)
+        self.assertEqual(interaction.followup.send.call_args.args[0], "The Privacy Policy link is currently unavailable.")
+        await client.close()
+
     def test_world_scheduling_preserves_rfc3339_and_requires_future_expiry(self):
         self.assertEqual(schedule_fields("maintenance", "2027-01-15T18:30:00+09:00"),
                          {"starts_at": "2027-01-15T18:30:00+09:00"})

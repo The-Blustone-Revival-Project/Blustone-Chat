@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 import json
 import re
 from urllib.error import URLError
+from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, build_opener
 
 
@@ -24,8 +25,8 @@ SERVICE_ROLES = {
     "World catalog": "PlatformV's list of game worlds and their reported availability.",
     "Game worlds": "Run gameplay for their respective worlds. Their public status comes from the PlatformV catalog.",
 }
-STATUS_LINK = f"[Status page](<{STATUS_PAGE}>)"
-UNKNOWN = f"⚪ **Service status** — Unknown\n\nI couldn't verify the latest public report.\n\n{STATUS_LINK}"
+UNKNOWN_REPORT = "⚪ **Service status** — Unknown\n\nI couldn't verify the latest public report."
+UNKNOWN = f"{UNKNOWN_REPORT}\n\n[Status page](<{STATUS_PAGE}>)"
 STATUS_QUESTION = re.compile(
     r"\b(?:status|health|outages?|offline|online|operational|down|maintenance|working|up|doing|available|open)\b", re.I,
 )
@@ -38,6 +39,16 @@ def asks_service_health(text):
     text = re.sub(r"<@!?\d+>", "", text).strip().casefold()
     return (text.rstrip("?! .") in {"status", "health", "any outages", "is it down", "is it up"}
             or bool(STATUS_QUESTION.search(text) and STATUS_SUBJECT.search(text)))
+
+
+def valid_page_url(value):
+    if not isinstance(value, str) or any(ord(char) < 33 or char in "<>\\" for char in value):
+        return False
+    try:
+        url = urlsplit(value)
+        return url.scheme in ("https", "http") and bool(url.hostname) and url.username is None
+    except ValueError:
+        return False
 
 
 class NoRedirects(HTTPRedirectHandler):
@@ -80,11 +91,12 @@ def discord_timestamp(value, style="F"):
     return f"<t:{int(value.timestamp())}:{style}>"
 
 
-def describe(report, *, now=None):
+def describe(report, *, now=None, status_page_url=STATUS_PAGE):
     now = now or datetime.now(timezone.utc)
+    status_link = f"[Status page](<{status_page_url}>)"
     generated = fresh_time(report.get("generated_at"), now) if report is not None else None
     if generated is None:
-        return UNKNOWN
+        return f"{UNKNOWN_REPORT}\n\n{status_link}"
 
     def observed(record, states):
         if not fresh_time(record.get("checked_at"), now):
@@ -124,12 +136,13 @@ def describe(report, *, now=None):
             lines.append(row("World availability", ("⚪", "Unknown")))
     else:
         lines.append(row("World availability", observed(catalog if isinstance(catalog, dict) else {}, states)))
-    return "\n".join((*lines, "", STATUS_LINK))
+    return "\n".join((*lines, "", status_link))
 
 
 class ServiceHealth:
-    def __init__(self):
+    def __init__(self, status_page_url=STATUS_PAGE):
         self.report = None
+        self.status_page_url = status_page_url
 
     async def poll(self):
         while True:
@@ -137,4 +150,4 @@ class ServiceHealth:
             await asyncio.sleep(60)
 
     def status(self):
-        return describe(self.report)
+        return describe(self.report, status_page_url=self.status_page_url)

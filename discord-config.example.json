@@ -12,6 +12,7 @@
   "max_prior_scene_segments": 5,
   "scene_timeout_minutes": 10,
   "scene_ttl_minutes": 60,
+  "status_page_url": "https://status.vshower.com/",
   "character_knowledge_limits": {
     "limit": 20,
     "max_roles": 3,

@@ -96,7 +96,7 @@ class DiscordQuotaTests(unittest.IsolatedAsyncioTestCase):
                     llm_token="dummy", portrait_cdn_base_url="", fan_art_cdn_base_url="",
                     fan_art_max_records=0, fan_art_max_viewed_records=0, max_hunter_bots=3,
                     knowledge_limits={}, max_prior_scene_segments=5, scene_timeout_minutes=10,
-                    scene_ttl_minutes=60, administrators=set(),
+                    scene_ttl_minutes=60, status_page_url="https://status.example.invalid/", administrators=set(),
                     development_discord_invite_url="", developer_discord_ids=(), developers={})
         cast = {cid: {"name": config.names[cid], "profile": {"character_direction": "Direct",
                  "locale_direction": []}, "knowledge": []} for cid in ("C001", "C003")}

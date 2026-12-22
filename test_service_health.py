@@ -7,6 +7,26 @@ from service_health import UNKNOWN, asks_service_health, describe
 
 
 class ServiceHealthTests(unittest.TestCase):
+    def test_policy_skill_reports_only_verified_links_in_guilds_and_dms(self):
+        url = "https://example.invalid/privacy"
+
+        def model(request, key, *, functions):
+            tool = next(handler for definition, handler in functions if definition["name"] == "get_policy_links")
+            tool({"policy": "both", "language": "ja"})
+            return "https://invented.example.invalid/terms", {}
+
+        def lookup(names, language):
+            self.assertEqual(names, ("privacy", "terms"))
+            self.assertEqual(language, "ja")
+            return {"privacy": url, "terms": None}
+
+        with patch("discord_service.respond", side_effect=model):
+            for direct_message in (False, True):
+                reply = natara_reply("Show me both policies in Japanese", "Unknown",
+                                     direct_message=direct_message, operating_characters=[], key="test",
+                                     policy_lookup=lookup)
+                self.assertEqual(reply, f"Privacy Policy · <{url}>\nThe Terms of Service link is currently unavailable.")
+
     def test_conversational_dm_survives_model_request_serialization(self):
         captured = []
 
@@ -67,3 +87,8 @@ class ServiceHealthTests(unittest.TestCase):
         self.assertTrue(asks_service_health("<@123> How are the servers doing?"))
         self.assertTrue(asks_service_health("Is Platform-V up?"))
         self.assertFalse(asks_service_health("What's my account status?"))
+
+    def test_status_uses_configured_page_when_health_is_unknown(self):
+        status = describe(None, status_page_url="https://status.example.invalid/blustone")
+        self.assertIn("[Status page](<https://status.example.invalid/blustone>)", status)
+        self.assertNotIn("status.vshower.com", status)

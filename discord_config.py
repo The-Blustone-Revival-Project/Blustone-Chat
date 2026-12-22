@@ -11,6 +11,7 @@ from hunter_variants import identity_cards, lyla_knowledge
 from portraits import normalize_portrait_cdn
 from scene_service import CUSTOMER_SERVICE, DEFAULT_MAX_HUNTER_BOTS, DEFAULT_MAX_PRIOR_SCENE_SEGMENTS, IDLE_SECONDS, TTL_SECONDS
 from scene_logging import scene_log_retention
+from service_health import STATUS_PAGE, valid_page_url
 
 FACT_PRIORITY = {"common_knowledge": 1, "role": 2, "goal": 3}
 DEFAULT_KNOWLEDGE_LIMITS = {"limit": 20, "max_roles": 3, "max_goals": 2}
@@ -87,6 +88,7 @@ class Config:
     developers: dict = field(default_factory=dict, repr=False)
     export_message_retention_hours: int = 24
     scene_ttl_minutes: int = DEFAULT_SCENE_TTL_MINUTES
+    status_page_url: str = STATUS_PAGE
 
 
 def read_config(path):
@@ -99,7 +101,7 @@ def read_config(path):
                 "fan_art_max_records", "fan_art_max_viewed_records", "scene_log_retention_days",
                 "max_hunter_bots", "character_knowledge_limits", "max_prior_scene_segments", "scene_timeout_minutes",
                 "development_discord_invite_url", "developer_discord_ids", "developers",
-                "export_message_retention_hours", "scene_ttl_minutes"}
+                "export_message_retention_hours", "scene_ttl_minutes", "status_page_url"}
     if not isinstance(raw, dict) or not required <= set(raw) <= required | optional:
         raise ValueError("The file needs openai_api_key and discord_tokens. Guilds and channels are discovered from Discord.")
     names = roster_names()
@@ -153,6 +155,9 @@ def read_config(path):
     export_hours = raw.get("export_message_retention_hours", 24)
     if type(export_hours) is not int or export_hours < 1:
         raise ValueError("export_message_retention_hours must be a positive integer.")
+    status_page_url = raw.get("status_page_url", STATUS_PAGE)
+    if not valid_page_url(status_page_url):
+        raise ValueError("status_page_url must be an HTTP or HTTPS page URL.")
     return Config(key.strip(), tokens, names, frozenset(handle.casefold() for handle in administrators),
                   normalize_portrait_cdn(raw.get("portrait_cdn_base_url", "")),
                   normalize_portrait_cdn(raw.get("fan_art_cdn_base_url", ""), "fan_art_cdn_base_url"),
@@ -162,7 +167,7 @@ def read_config(path):
                   scene_log_retention(raw.get("scene_log_retention_days", {})), max_hunter_bots,
                   knowledge_limits(raw.get("character_knowledge_limits", {})), max_prior_scene_segments,
                   scene_timeout_minutes, invite, tuple(dict.fromkeys((*developers, *legacy_developers))),
-                  developers, export_hours, scene_ttl_minutes)
+                  developers, export_hours, scene_ttl_minutes, status_page_url)
 
 
 def load_actors(config, *, full_voice=False):

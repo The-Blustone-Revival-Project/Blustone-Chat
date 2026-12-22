@@ -47,7 +47,9 @@ Game cards for the same hunter share their knowledge at runtime. Each card keeps
 
 ### Natara
 
-The **Create or link account** button opens the public Blustone sign-in page at `https://vshower.com/en/login.html`. Set `NATARA_ACCOUNT_LINK_URL` in the service environment to override the link for a deployment.
+Set `status_page_url` in the Discord configuration to change the page linked in Natara's status report. The default is `https://status.vshower.com/`. The public health feed is configured separately in the service.
+
+Natara gets the **Create or link account**, `/privacy`, and `/terms` links from Platform-V discovery on each request. Ask for either policy in chat or use its slash command. Both work in servers and one-to-one DMs. The account menu is DM-only.
 
 Natara is an out-of-game customer service bot. Ask her about service health or which hunters are making appearances. The `/status` command works in Discord servers and DMs, including when the model is unavailable.
 

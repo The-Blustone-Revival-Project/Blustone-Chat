@@ -17,9 +17,9 @@ from urllib.parse import urlsplit
 from weakref import WeakValueDictionary
 
 from service_metrics import elapsed_ms, emit
+from service_health import valid_page_url
 
 PREFIX = "/internal/natara/v1"
-DEFAULT_ACCOUNT_LINK_URL = "https://vshower.com/en/login.html"
 SNOWFLAKE = re.compile(r"[1-9][0-9]{16,19}")
 REQUEST_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
 log = logging.getLogger(__name__)
@@ -39,6 +39,21 @@ def unique_json_object(pairs):
 
 class PVUnavailable(RuntimeError):
     pass
+
+
+async def published_page(pv, path, locale):
+    if pv is None:
+        return None
+    language = {"ja": "ja", "ko": "ko", "zh-CN": "zh-CN", "zh-TW": "zh-TW"}.get(str(locale), "en")
+    try:
+        response = await pv.call("GET", f"{path}?language={language}")
+    except PVUnavailable:
+        return None
+    if response["status"] != 200:
+        return None
+    data = data_of(response)
+    url = data.get("url") if isinstance(data, dict) else None
+    return url if valid_page_url(url) else None
 
 
 @dataclass(frozen=True)
@@ -798,7 +813,9 @@ def add_pv_commands(discord, tree, pv, chat_actions=None):
                     return
             try:
                 if action == "link":
-                    account_link_url = os.environ.get("NATARA_ACCOUNT_LINK_URL") or DEFAULT_ACCOUNT_LINK_URL
+                    account_link_url = await published_page(pv, "/account/login-url", getattr(interaction, "locale", None))
+                    if account_link_url is None:
+                        return await send(interaction, "Blustone account sign-in is temporarily unavailable.")
                     await send(interaction, f"Create or access a Discord-linked account here: <{account_link_url}>. "
                                "To link an existing guest account, start from authenticated My Info in the game.")
                     return
