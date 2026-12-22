@@ -9,12 +9,13 @@ from model_client import ROOT, read_json
 from fan_art import DEFAULT_FAN_ART_LIMIT, DEFAULT_VIEWED_FAN_ART_LIMIT, validate_fan_art_limit
 from hunter_variants import identity_cards, lyla_knowledge
 from portraits import normalize_portrait_cdn
-from scene_service import CUSTOMER_SERVICE, DEFAULT_MAX_HUNTER_BOTS, DEFAULT_MAX_PRIOR_SCENE_SEGMENTS, IDLE_SECONDS
+from scene_service import CUSTOMER_SERVICE, DEFAULT_MAX_HUNTER_BOTS, DEFAULT_MAX_PRIOR_SCENE_SEGMENTS, IDLE_SECONDS, TTL_SECONDS
 from scene_logging import scene_log_retention
 
 FACT_PRIORITY = {"common_knowledge": 1, "role": 2, "goal": 3}
 DEFAULT_KNOWLEDGE_LIMITS = {"limit": 20, "max_roles": 3, "max_goals": 2}
 DEFAULT_SCENE_TIMEOUT_MINUTES = IDLE_SECONDS // 60
+DEFAULT_SCENE_TTL_MINUTES = TTL_SECONDS // 60
 
 
 def knowledge_limits(value):
@@ -85,6 +86,7 @@ class Config:
     developer_discord_ids: tuple[str, ...] = ()
     developers: dict = field(default_factory=dict, repr=False)
     export_message_retention_hours: int = 24
+    scene_ttl_minutes: int = DEFAULT_SCENE_TTL_MINUTES
 
 
 def read_config(path):
@@ -97,7 +99,7 @@ def read_config(path):
                 "fan_art_max_records", "fan_art_max_viewed_records", "scene_log_retention_days",
                 "max_hunter_bots", "character_knowledge_limits", "max_prior_scene_segments", "scene_timeout_minutes",
                 "development_discord_invite_url", "developer_discord_ids", "developers",
-                "export_message_retention_hours"}
+                "export_message_retention_hours", "scene_ttl_minutes"}
     if not isinstance(raw, dict) or not required <= set(raw) <= required | optional:
         raise ValueError("The file needs openai_api_key and discord_tokens. Guilds and channels are discovered from Discord.")
     names = roster_names()
@@ -130,6 +132,9 @@ def read_config(path):
     scene_timeout_minutes = raw.get("scene_timeout_minutes", DEFAULT_SCENE_TIMEOUT_MINUTES)
     if type(scene_timeout_minutes) is not int or scene_timeout_minutes < 1:
         raise ValueError("scene_timeout_minutes must be a positive integer.")
+    scene_ttl_minutes = raw.get("scene_ttl_minutes", DEFAULT_SCENE_TTL_MINUTES)
+    if type(scene_ttl_minutes) is not int or scene_ttl_minutes < 1:
+        raise ValueError("scene_ttl_minutes must be a positive integer.")
     invite = raw.get("development_discord_invite_url", "")
     if not isinstance(invite, str) or (invite and not re.fullmatch(
             r"https://(?:discord\.gg/|discord\.com/invite/)[A-Za-z0-9_-]+", invite)):
@@ -157,7 +162,7 @@ def read_config(path):
                   scene_log_retention(raw.get("scene_log_retention_days", {})), max_hunter_bots,
                   knowledge_limits(raw.get("character_knowledge_limits", {})), max_prior_scene_segments,
                   scene_timeout_minutes, invite, tuple(dict.fromkeys((*developers, *legacy_developers))),
-                  developers, export_hours)
+                  developers, export_hours, scene_ttl_minutes)
 
 
 def load_actors(config, *, full_voice=False):

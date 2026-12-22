@@ -1,4 +1,5 @@
 """Append player prompts, model requests, and posted replies to per-scene JSONL files."""
+from contextlib import nullcontext
 from datetime import date, datetime, timezone
 import json
 import logging
@@ -6,6 +7,8 @@ import re
 import stat
 import time
 from uuid import uuid4
+
+from pv_commands import snowflake_ns
 
 log = logging.getLogger(__name__)
 DEFAULT_SCENE_LOG_RETENTION = {"production": 30}
@@ -98,21 +101,33 @@ def delete_expired_scene(scene, cutoff):
 
 
 class SceneLog:
-    def __init__(self, root, deployment, source, *, guild_id=None, channel_id=None):
+    def __init__(self, root, deployment, source, *, guild_id=None, channel_id=None, journal=None):
         self.scene_id = uuid4().hex
         self.folder = root / deployment / datetime.now(timezone.utc).date().isoformat() / f"{source}-{self.scene_id}"
         self.metadata = {"scene_id": self.scene_id, "deployment": deployment, "source": source,
                          "guild_id": guild_id, "channel_id": channel_id}
         self.sequence = 0
+        self.journal = journal
+        self.dependencies = {}
 
     def write(self, stream, turn_id, **event):
+        if stream == "user-prompts":
+            actor = event.get("discord_user_id")
+            dependencies = {actor: snowflake_ns(turn_id)} if actor is not None else {}
+        else:
+            dependencies = dict(self.dependencies)
+            if dependencies:
+                event["subject_times_ns"] = dependencies
         self.sequence += 1
         row = {**self.metadata, "sequence": self.sequence, "turn_id": turn_id,
                "timestamp": datetime.now(timezone.utc).isoformat(timespec="milliseconds"), **event}
         try:
-            self.folder.mkdir(parents=True, exist_ok=True)
-            with (self.folder / f"{stream}.jsonl").open("a", encoding="utf-8") as file:
-                file.write(json.dumps(row, ensure_ascii=False) + "\n")
+            guard = self.journal.write(dependencies) if self.journal is not None else nullcontext(True)
+            with guard as allowed:
+                if allowed:
+                    self.folder.mkdir(parents=True, exist_ok=True)
+                    with (self.folder / f"{stream}.jsonl").open("a", encoding="utf-8") as file:
+                        file.write(json.dumps(row, ensure_ascii=False) + "\n")
         except OSError:
             log.error("Could not append %s for scene %s.", stream, self.scene_id)
 

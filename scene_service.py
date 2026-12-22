@@ -12,8 +12,10 @@ from model_client import CAST, ModelQuotaExhausted
 from ensemble import parse_ensemble
 from fan_art import FanArtRotation
 from scene_logging import SceneLog
+from pv_commands import snowflake_ns
 
 IDLE_SECONDS = 10 * 60
+TTL_SECONDS = 60 * 60
 MAX_REPLY_REFERENCES = 24
 MAX_SCENES = 32
 MAX_PENDING_PER_CHANNEL = 3
@@ -50,6 +52,7 @@ class Incoming:
 
 @dataclass
 class Scene:
+    started_at: float
     last_human: float
     last_speaker: str
     participants: dict = field(default_factory=dict)
@@ -60,13 +63,15 @@ class Scene:
     fan_art: FanArtRotation | None = None
     scene_log: SceneLog | None = None
     turn_id: int | None = None
+    subject_times: dict = field(default_factory=dict)
 
 
 class SceneService:
     def __init__(self, guild_id, channel_id, generate, send, clock=time.monotonic, *,
                  cast=None, available=None, generate_ensemble=None, typing_batch=None, render_line=None,
                  gallery_factory=None, log_factory=None, react=None, max_hunter_bots=DEFAULT_MAX_HUNTER_BOTS,
-                 max_prior_scene_segments=DEFAULT_MAX_PRIOR_SCENE_SEGMENTS, idle_seconds=IDLE_SECONDS):
+                 max_prior_scene_segments=DEFAULT_MAX_PRIOR_SCENE_SEGMENTS, idle_seconds=IDLE_SECONDS,
+                 ttl_seconds=TTL_SECONDS, journal=None):
         self.guild_id = guild_id
         self.channels = None if channel_id is None else ({channel_id} if isinstance(channel_id, int) else set(channel_id))
         self.cast = CAST if cast is None else cast
@@ -80,6 +85,8 @@ class SceneService:
         self.max_hunter_bots = max_hunter_bots
         self.max_prior_scene_segments = max_prior_scene_segments
         self.idle_seconds = idle_seconds
+        self.ttl_seconds = ttl_seconds
+        self.journal = journal
         self.send = send
         self.react = react
         self.clock = clock
@@ -125,13 +132,17 @@ class SceneService:
 
     async def expire_idle(self):
         for channel, scene in list(self.scenes.items()):
-            if channel not in self.pending and self.clock() - scene.last_human >= self.idle_seconds:
+            if channel not in self.pending and self.expired(scene):
                 async with self.channel_turn(channel):
-                    self.close_if_idle(channel)
+                    self.close_if_expired(channel)
 
-    def close_if_idle(self, channel):
+    def expired(self, scene):
+        now = self.clock()
+        return now - scene.last_human >= self.idle_seconds or now - scene.started_at >= self.ttl_seconds
+
+    def close_if_expired(self, channel):
         scene = self.scenes.get(channel)
-        if scene is None or self.clock() - scene.last_human < self.idle_seconds:
+        if scene is None or not self.expired(scene):
             return
         del self.scenes[channel]
 
@@ -171,20 +182,23 @@ class SceneService:
 
     async def handle_ordered(self, message):
         channel = message.channel_id
-        self.close_if_idle(channel)
+        self.close_if_expired(channel)
         now = self.clock()
         scene = self.scenes.get(channel)
+        if scene is not None and self.journal is not None and any(
+                not self.journal.permitted(subject, occurred) for subject, occurred in scene.subject_times.items()):
+            del self.scenes[channel]
+            scene = None
         eligible = self.eligible(channel)
         speaker = self.speaker_for(message, scene, eligible)
         if speaker is None:
             if message.tagged or message.addressed:
-                log.info("Hunter mention skipped (message=%s channel=%s eligible=%s).",
-                         message.message_id, channel, len(eligible))
+                log.info("Hunter mention skipped (eligible=%s).", len(eligible))
             return
         if scene is None:
             if len(self.scenes) >= MAX_SCENES:
                 return
-            scene = self.scenes[channel] = Scene(now, speaker,
+            scene = self.scenes[channel] = Scene(now, now, speaker,
                                                  segments=deque(maxlen=self.max_prior_scene_segments + 1))
             if self.gallery_factory:
                 scene.fan_art = self.gallery_factory()
@@ -199,7 +213,11 @@ class SceneService:
         spoken = {"speaker": scene.participants[message.author_id],
                   "addressed": self.cast[speaker], "text": message.text}
         scene.turn_id = message.message_id
+        if message.discord_user_id is not None:
+            actor, occurred = str(message.discord_user_id), snowflake_ns(message.message_id)
+            scene.subject_times[actor] = min(scene.subject_times.get(actor, occurred), occurred)
         if scene.scene_log is not None:
+            scene.scene_log.dependencies = scene.subject_times
             original = message.original_text if message.original_text is not None else message.text
             scene.scene_log.prompt(scene.turn_id, spoken["speaker"], speaker, original, model_text=message.text,
                                    discord_user_id=message.discord_user_id)
@@ -285,8 +303,7 @@ class SceneService:
         except ModelQuotaExhausted:
             return
         except Exception as error:
-            log.warning("Could not deliver an ensemble turn during %s (%s, message=%s channel=%s).",
-                        stage, type(error).__name__, scene.turn_id, channel)
+            log.warning("Could not deliver an ensemble turn during %s (%s).", stage, type(error).__name__)
         finally:
             del self.playback[channel]
 

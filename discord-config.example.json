@@ -11,6 +11,7 @@
   "max_hunter_bots": 3,
   "max_prior_scene_segments": 5,
   "scene_timeout_minutes": 10,
+  "scene_ttl_minutes": 60,
   "character_knowledge_limits": {
     "limit": 20,
     "max_roles": 3,

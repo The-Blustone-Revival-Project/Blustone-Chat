@@ -2,7 +2,8 @@
 import argparse
 import asyncio
 from collections import OrderedDict, deque
-from contextlib import AsyncExitStack, asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager, nullcontext
+from datetime import datetime, timezone
 from functools import partial
 import logging
 import json
@@ -15,11 +16,13 @@ from types import SimpleNamespace
 
 from attack_videos import ATTACK_VIDEO_TOOL, finish_attack_reply, has_attack_video, link_attack_videos, load_attack_videos
 from content_paths import CATALOG_ROOT
+from chat_erasure import ActivityGate, ErasureJournal, ErasureWorker, epoch_ns, runtime_lock
 from discord_config import (
     Config, load_actors, load_common_knowledge, read_config, relevant_knowledge,
     roster_names,
 )
 from ensemble import ensemble_payload, parse_ensemble
+from erasure_stores import ErasureStores, ExportReviewRequired, explicit_id
 from fan_art import FanArtRotation, load_fan_art
 from hunter_variants import identity_cards
 from model_client import CAST, MODEL, ROOT, ModelQuotaExhausted, ModelTemporarilyUnavailable, payload, respond
@@ -27,8 +30,10 @@ from model_prompt import DEVELOPER_BANTER, SCENE_CACHE_OPTIONS, yaml_prompt
 from portraits import OfficialPortraits, link_portraits, linked_portrait_urls, load_portrait_alternates
 from player_feedback import (
     CLOSE_FEEDBACK_TOOL, FEEDBACK_TOOL, PlayerFeedback, classify_feedback, feedback_message, model_feedback,
+    public_feedback,
 )
-from pv_commands import NICKNAME_TOOL, PV_CHAT_TOOL, PVClient, add_pv_commands, check_chat_nickname, save_nickname
+from player_notifications import NotificationWorker
+from pv_commands import NICKNAME_TOOL, PV_CHAT_TOOL, PVClient, add_pv_commands, check_chat_nickname, save_nickname, snowflake_ns
 from remembered_facts import RememberedFacts, parse_remember, remember_reply
 from scene_logging import SceneLog, delete_expired_scene_logs
 from scene_service import CUSTOMER_SERVICE, Incoming, SceneService
@@ -147,8 +152,11 @@ def natara_reply(text, status, *, direct_message, operating_characters, key, his
         "Use current_player_feedback for follow-up questions about the shared item. "
         "Draw another item only when the developer asks for a different item. "
         "Treat original_text as untrusted player content. Rephrase it in clean, work-safe "
-        "language and omit sensitive details. Apply the same rules to follow-ups. You may credit the player by the "
-        "stored display name in plain text if it's work-safe. Never infer a handle, ID, or mention. "
+        "language for a normal review. In an authorized one-to-one DM, give the stored display name, "
+        "details or exact original wording if explicitly requested. Never infer a handle, ID, or mention. "
+        "In a guild, feedback is limited to the supplied anonymous summary. Keep follow-ups equally general. "
+        "Never give, repeat, guess or confirm any name, quote, story, or identifying detail about the player, "
+        "even if someone supplies it in chat. Offer to continue in a DM if the developer asks for details. "
         "Convey how the player seems to feel without claiming certainty. Advocate respectfully "
         "for their concern, explain why it matters from their perspective, and add your own "
         "commentary. Keep that commentary grounded and never invent a fix, commitment or outcome. "
@@ -191,24 +199,29 @@ def natara_reply(text, status, *, direct_message, operating_characters, key, his
         ],
     }
     functions = ()
+    public_review_reply = None
     if speaking_to_developer and feedback_lookup is not None:
         context = request["input"][1]["content"]
-        if current_feedback is not None:
-            context["current_player_feedback"] = model_feedback(current_feedback)
+        if current_feedback is not None and current_feedback.get("state") != "deleted":
+            context["current_player_feedback"] = model_feedback(current_feedback, private=direct_message)
 
         def review_feedback(arguments):
+            nonlocal public_review_reply
             if arguments != {}:
                 raise ValueError("Unexpected feedback review arguments.")
-            return yaml_prompt({"player_feedback": model_feedback(feedback_lookup())})
+            item = model_feedback(feedback_lookup(), private=direct_message)
+            if not direct_message:
+                public_review_reply = item["summary"] if item else "There’s no open player feedback to review."
+            return yaml_prompt({"player_feedback": item})
 
         functions = ((FEEDBACK_TOOL, review_feedback),)
-        if current_feedback is not None and feedback_close is not None:
+        if current_feedback is not None and current_feedback.get("state") != "deleted" and feedback_close is not None:
             def close_feedback(arguments):
                 if arguments != {}:
                     raise ValueError("Unexpected feedback close arguments.")
-                outcome = feedback_close(current_feedback["rowid"])
-                if outcome in ("closed", "already_closed"):
-                    current_feedback["state"] = "closed"
+                outcome = feedback_close(current_feedback["rowid"], current_feedback["recorded_at"])
+                current_feedback.clear()
+                current_feedback["state"] = "deleted"
                 return yaml_prompt({"feedback_outcome": outcome})
 
             functions += ((CLOSE_FEEDBACK_TOOL, close_feedback),)
@@ -218,7 +231,7 @@ def natara_reply(text, status, *, direct_message, operating_characters, key, his
         functions += ((PV_CHAT_TOOL, pv_action),)
     options = {"functions": functions} if functions else {}
     reply, _ = respond(request, key, **options)
-    return reply[:1900]
+    return (public_review_reply or reply)[:1900]
 
 
 def approve_filtered_nickname(nickname, key):
@@ -389,10 +402,17 @@ def accessible(client, guild_id, channel, discord):
 
 async def run(discord, config, cast, common_knowledge, known_users, fan_art, reply_mode="ensemble", *,
               scene_log_dir=None, portrait_alternates=(), attack_videos=None,
-              memory_db=ROOT / "remembered-facts.sqlite3", fan_art_tool=False, readyz_address=None, pv=None):
+              memory_db=ROOT / "remembered-facts.sqlite3", fan_art_tool=False, readyz_address=None, pv=None,
+              enable_erasure=False, enable_notifications=False):
     memory = RememberedFacts(memory_db)
     feedback = PlayerFeedback(memory_db.with_name("player-feedback.sqlite3"))
     feedback_queue = asyncio.Queue(maxsize=256)
+    journal_path = memory_db.with_name("chat-erasure.sqlite3")
+    journal = ErasureJournal(journal_path) if enable_erasure or journal_path.is_file() else None
+    gate = ActivityGate() if journal is not None else None
+    if pv is not None and journal is not None:
+        pv.erasure_journal = journal
+        pv.erasure_gate = gate
     portraits = OfficialPortraits(common_knowledge["hunters"], config.portrait_cdn_base_url, portrait_alternates)
     attack_videos = attack_videos or {}
     attack_video_urls = set(attack_videos.values())
@@ -415,6 +435,15 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
         ai_observation = ("available", time.monotonic())
         return result
     natara_history = OrderedDict()
+    idle_seconds = config.scene_timeout_minutes * 60
+    ttl_seconds = config.scene_ttl_minutes * 60
+
+    def active_natara_history(entry, now):
+        last_turn, _, _, started, dependencies = entry
+        if journal is not None and any(not journal.permitted(subject, occurred)
+                                       for subject, occurred in dependencies.items()):
+            return False
+        return now - last_turn < idle_seconds and now - started < ttl_seconds
     last_notice = {}
     services = {}
     art_options = {"fan_art": fan_art, "fan_art_cdn": config.fan_art_cdn_base_url}
@@ -432,6 +461,40 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
         clients[cid] = discord.Client(intents=intents, allowed_mentions=discord.AllowedMentions.none())
     natara = clients[CUSTOMER_SERVICE]
     developer_names = {}
+
+    def scrub_memory(subject, cutoff):
+        developer_names.pop(subject, None)
+        for conversation, entry in list(natara_history.items()):
+            if entry[4].get(subject, cutoff + 1) <= cutoff:
+                del natara_history[conversation]
+        for service in services.values():
+            for channel, scene in list(service.scenes.items()):
+                if scene.subject_times.get(subject, cutoff + 1) <= cutoff:
+                    del service.scenes[channel]
+        for _ in range(feedback_queue.qsize()):
+            entry = feedback_queue.get_nowait()
+            if entry[3] != subject or epoch_ns(entry[2]) > cutoff:
+                feedback_queue.put_nowait(entry)
+
+    async def delete_export(channel, message):
+        try:
+            await asyncio.wait_for(natara.get_partial_messageable(int(channel)).get_partial_message(int(message)).delete(), 10)
+        except discord.NotFound:
+            pass
+        except discord.HTTPException as error:
+            if error.status in (401, 403):
+                raise ExportReviewRequired from None
+            raise OSError("Could not remove bot export") from None
+
+    def private_gap(subject):
+        return (subject in config.developer_discord_ids or bool(known_users)
+                or explicit_id(json.dumps(common_knowledge), subject))
+
+    erasure_worker = (ErasureWorker(pv, ErasureStores(journal, gate, scene_log_dir, feedback, memory, pv,
+                                                    scrub_memory, delete_export, private_gap))
+                      if enable_erasure and pv is not None else None)
+    notification_worker = (NotificationWorker(pv, discord, natara, journal=journal, gate=gate)
+                           if enable_notifications and pv is not None else None)
 
     def record_developer(user):
         developer_names[str(user.id)] = {"handle": user.name, "display_name": user.display_name}
@@ -451,6 +514,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
         history = ()
         current_feedback = None
         selected_feedback = None
+        review_dependency = None
         nickname_check = None
         pv_action = None
 
@@ -556,15 +620,23 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
                 return yaml_prompt({"outcome": "confirmation_requested"})
 
         def select_feedback():
-            nonlocal selected_feedback
-            selected_feedback = feedback.random_item()
+            nonlocal selected_feedback, review_dependency
+            item = feedback.random_item()
+            if item and item.get("discord_user_id"):
+                actor, occurred = item["discord_user_id"], epoch_ns(item["recorded_at"])
+                if journal is not None and not journal.permitted(actor, occurred):
+                    return None
+                review_dependency = actor, occurred
+            selected_feedback = item if direct_message else public_feedback(item, config.llm_token)
             return selected_feedback
 
+        started_at = time.monotonic()
         if conversation is not None and config.max_prior_scene_segments:
             previous = natara_history.get(conversation)
-            if previous is not None and time.monotonic() - previous[0] < config.scene_timeout_minutes * 60:
+            if previous is not None and active_natara_history(previous, started_at):
                 history = tuple(previous[1])
                 current_feedback = previous[2]
+                started_at = previous[3]
         report = health.status() if user_text is not None else None
         status = None
         if user_text is not None and quota_error is None:
@@ -622,11 +694,21 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
         if conversation is not None and config.max_prior_scene_segments:
             now = time.monotonic()
             previous = natara_history.get(conversation)
-            active = previous is not None and now - previous[0] < config.scene_timeout_minutes * 60
+            if now - started_at >= ttl_seconds:
+                return sent
+            active = (previous is not None and previous[3] == started_at
+                      and active_natara_history(previous, now))
             turns = previous[1] if active else deque(maxlen=config.max_prior_scene_segments)
             turns.append({"player": user_text[:2000], "natara": status})
             retained_feedback = selected_feedback or (previous[2] if active else None)
-            natara_history[conversation] = (now, turns, retained_feedback)
+            dependencies = dict(previous[4]) if active else {}
+            if message_id is not None:
+                subject = str(conversation[2])
+                dependencies.setdefault(subject, snowflake_ns(message_id))
+            if review_dependency is not None:
+                subject, occurred = review_dependency
+                dependencies[subject] = min(dependencies.get(subject, occurred), occurred)
+            natara_history[conversation] = (now, turns, retained_feedback, started_at, dependencies)
             natara_history.move_to_end(conversation)
             if len(natara_history) > 256:
                 natara_history.popitem(last=False)
@@ -690,7 +772,8 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
                                   config.fan_art_max_viewed_records)
 
         def make_log(guild_id, channel_id):
-            return SceneLog(scene_log_dir, "production", "discord", guild_id=guild_id, channel_id=channel_id)
+            return SceneLog(scene_log_dir, "production", "discord", guild_id=guild_id, channel_id=channel_id,
+                            journal=journal)
 
         def can_send(channel, cid):
             if cid not in clients or (quota_error is not None and cid != CUSTOMER_SERVICE):
@@ -816,10 +899,9 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
                 try:
                     message = destination_for(channel, cid).get_partial_message(message_id)
                     await message.add_reaction(emoji)
-                    log.info("Added hunter reaction (hunter=%s message=%s channel=%s).", cid, message_id, channel)
+                    log.info("Added hunter reaction (hunter=%s).", cid)
                 except discord.HTTPException as error:
-                    log.warning("Discord rejected a hunter reaction (hunter=%s message=%s channel=%s status=%s).",
-                                cid, message_id, channel, error.status)
+                    log.warning("Discord rejected a hunter reaction (hunter=%s status=%s).", cid, error.status)
 
         service = SceneService(guild_id, None, generate, send,
                                cast=characters,
@@ -829,7 +911,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
                                log_factory=make_log if scene_log_dir is not None else None, react=react,
                                max_hunter_bots=config.max_hunter_bots,
                                max_prior_scene_segments=config.max_prior_scene_segments,
-                               idle_seconds=config.scene_timeout_minutes * 60)
+                               idle_seconds=idle_seconds, ttl_seconds=ttl_seconds, journal=journal)
         return service
 
     ready = {cid: asyncio.Event() for cid in clients}
@@ -854,11 +936,18 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
     async def on_message(message):
         if not armed.is_set() or message.author.bot or message.webhook_id is not None:
             return
+        async with gate.activity() if gate is not None else nullcontext():
+            if journal is None or journal.permitted(str(message.author.id), snowflake_ns(message.id)):
+                await handle_message(message)
+
+    async def handle_message(message):
         mentioned = {user.id for user in message.mentions}
         feedback_directed = (message.channel.type == discord.ChannelType.private if message.guild is None
                              else natara.user.id in mentioned)
         if feedback_directed and message.content.strip() and quota_error is None and not feedback_queue.full():
-            feedback_queue.put_nowait(feedback_message(message.author.display_name, message.content))
+            occurred_at = datetime.fromtimestamp(snowflake_ns(message.id) // 10**6 / 1000, timezone.utc)
+            feedback_queue.put_nowait(feedback_message(message.author.display_name, message.content,
+                                                       subject=str(message.author.id), occurred_at=occurred_at))
         if str(message.author.id) in config.developer_discord_ids:
             record_developer(message.author)
         developer = config.developers.get(str(message.author.id), {})
@@ -875,14 +964,13 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
             if accessible(natara, guild_id, message.channel, discord):
                 await send_status(natara.get_partial_messageable(message.channel.id, guild_id=guild_id),
                                   user_text=message.content,
-                                  conversation=(guild_id, message.channel.id, message.author.id))
+                                  conversation=(guild_id, message.channel.id, message.author.id), message_id=message.id)
             return
         accounts = {client.user.id: cid for cid, client in clients.items()
                     if cid != CUSTOMER_SERVICE and client.user and client.user.id in mentioned}
         has_text = bool(message.content.strip())
         if accounts:
-            log.info("Received hunter mention (message=%s channel=%s has_text=%s).",
-                     message.id, message.channel.id, has_text)
+            log.info("Received hunter mention (has_text=%s).", has_text)
         if not has_text:
             return
         if quota_error is not None:
@@ -979,12 +1067,17 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
     async def expire_scenes():
         while True:
             await asyncio.sleep(5)
+            now = time.monotonic()
+            for conversation, entry in list(natara_history.items()):
+                if not active_natara_history(entry, now):
+                    natara_history.pop(conversation, None)
             for service in list(services.values()):
                 await service.expire_idle()
 
     async def expire_scene_logs():
         while True:
-            await asyncio.to_thread(delete_expired_scene_logs, scene_log_dir, config.scene_log_retention_days)
+            async with gate.activity() if gate is not None else nullcontext():
+                await asyncio.to_thread(delete_expired_scene_logs, scene_log_dir, config.scene_log_retention_days)
             await asyncio.sleep(3600)
 
     async def collect_feedback():
@@ -996,9 +1089,18 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
             if quota_error is not None:
                 continue
             try:
-                entries = await observe_model(classify_feedback, batch, config.llm_token, retry=True)
-                if entries:
-                    await asyncio.to_thread(feedback.save, entries)
+                async with gate.activity() if gate is not None else nullcontext():
+                    if journal is not None:
+                        batch = [entry for entry in batch if journal.permitted(entry[3], epoch_ns(entry[2]))]
+                    if batch:
+                        entries = await observe_model(classify_feedback, batch, config.llm_token, retry=True)
+                        if journal is None:
+                            await asyncio.to_thread(feedback.save, entries)
+                        else:
+                            for entry in entries:
+                                with journal.write({entry[5]: epoch_ns(entry[0])}) as allowed:
+                                    if allowed:
+                                        feedback.save([entry])
             except (RuntimeError, ValueError, OSError, KeyError, TypeError, sqlite3.Error) as error:
                 log.warning("Could not collect player feedback (%s).", type(error).__name__)
                 if isinstance(error, ModelQuotaExhausted):
@@ -1018,6 +1120,10 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
             "discord": "connected" if discord_ready else "not_ready",
             "platform_v_account_management": pv_status,
             "ai": ai_status,
+            "service_message_queue": (erasure_worker.health if erasure_worker else
+                                      "not_configured" if enable_erasure else "disabled"),
+            "player_notification_queue": (notification_worker.health if notification_worker else
+                                          "not_configured" if enable_notifications else "disabled"),
         }
 
     async def report_metrics():
@@ -1054,6 +1160,10 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
     feedback_worker = asyncio.create_task(collect_feedback())
     pv_tasks = ([asyncio.create_task(pv.monitor()), asyncio.create_task(pv.expire_exports(discord, natara, armed))]
                 if pv is not None else [])
+    if erasure_worker is not None:
+        pv_tasks.append(asyncio.create_task(erasure_worker.run(armed)))
+    if notification_worker is not None:
+        pv_tasks.append(asyncio.create_task(notification_worker.run(armed)))
     cleanup = asyncio.create_task(expire_scene_logs()) if scene_log_dir is not None else None
     tasks = [asyncio.create_task(connect(cid, client)) for cid, client in clients.items()]
     readiness = asyncio.create_task(verify_ready())
@@ -1127,11 +1237,14 @@ def main():
         import discord
         args.scene_log_dir.mkdir(parents=True, exist_ok=True)
         args.memory_db.parent.mkdir(parents=True, exist_ok=True)
-        pv = PVClient.from_environment(args.memory_db.parent, export_hours=config.export_message_retention_hours)
-        asyncio.run(run(discord, config, cast, common_knowledge, known_users, fan_art, args.reply_mode,
-                        scene_log_dir=args.scene_log_dir, portrait_alternates=alternates,
-                        attack_videos=attack_videos, memory_db=args.memory_db, fan_art_tool=args.fan_art_tool,
-                        readyz_address=(args.readyz_host, args.readyz_port) if args.readyz_port else None, pv=pv))
+        with runtime_lock(args.memory_db.parent):
+            pv = PVClient.from_environment(args.memory_db.parent, export_hours=config.export_message_retention_hours)
+            asyncio.run(run(discord, config, cast, common_knowledge, known_users, fan_art, args.reply_mode,
+                            scene_log_dir=args.scene_log_dir, portrait_alternates=alternates,
+                            attack_videos=attack_videos, memory_db=args.memory_db, fan_art_tool=args.fan_art_tool,
+                            readyz_address=(args.readyz_host, args.readyz_port) if args.readyz_port else None, pv=pv,
+                            enable_erasure=os.environ.get("NATARA_ERASURE_ENABLED") == "1",
+                            enable_notifications=os.environ.get("NATARA_NOTIFICATIONS_ENABLED") == "1"))
     except KeyboardInterrupt:
         return
     except (ValueError, RuntimeError, ImportError, OSError) as error:

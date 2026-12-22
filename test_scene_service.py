@@ -109,6 +109,19 @@ class SceneTests(unittest.IsolatedAsyncioTestCase):
         await self.service.expire_idle()
         self.assertNotIn(2, self.service.scenes)
 
+    async def test_scene_ttl_expires_despite_recent_activity(self):
+        self.service.ttl_seconds = 60
+        await self.event(1, addressed="C001")
+        self.now = 59
+        await self.event(2)
+        self.assertEqual(self.service.scenes[2].last_human, 59)
+        self.now = 60
+        await self.service.expire_idle()
+        self.assertNotIn(2, self.service.scenes)
+        await self.event(3, addressed="C009", text="Fresh scene")
+        self.assertEqual(self.service.scenes[2].started_at, 60)
+        self.assertEqual(len(self.service.scenes[2].segments), 1)
+
     async def test_direct_mention_after_expiry_starts_a_new_scene_silently(self):
         await self.event(1, addressed="C001")
         self.now = IDLE_SECONDS

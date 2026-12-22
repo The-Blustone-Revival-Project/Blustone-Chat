@@ -1,7 +1,7 @@
 """Discord-only interface to the private Platform-V API."""
 
 import asyncio
-from contextlib import closing
+from contextlib import closing, nullcontext
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from io import BytesIO
@@ -24,6 +24,17 @@ SNOWFLAKE = re.compile(r"[1-9][0-9]{16,19}")
 REQUEST_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
 log = logging.getLogger(__name__)
 ROLE_NAMES = {"none": "Player", "server_owner": "Server Owner", "pv_owner": "PV Owner"}
+
+
+def snowflake_ns(value):
+    return ((int(value) >> 22) + 1420070400000) * 10**6
+
+
+def unique_json_object(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("Duplicate JSON key")
+    return result
 
 
 class PVUnavailable(RuntimeError):
@@ -167,6 +178,8 @@ class PVClient:
         self.operation_db = operation_db
         self.export_hours = export_hours
         self.health = "unknown"
+        self.erasure_journal = None
+        self.erasure_gate = None
         with closing(sqlite3.connect(operation_db)) as db, db:
             db.execute("""CREATE TABLE IF NOT EXISTS operations (
                 key TEXT PRIMARY KEY, actor TEXT NOT NULL, method TEXT NOT NULL, path TEXT NOT NULL,
@@ -177,11 +190,17 @@ class PVClient:
                 PRIMARY KEY (channel_id, message_id)
             )""")
             db.execute("CREATE INDEX IF NOT EXISTS export_messages_by_expiry ON export_messages (expires_at)")
+            columns = {row[1] for row in db.execute("PRAGMA table_info(export_messages)")}
+            if "actor" not in columns:
+                db.execute("ALTER TABLE export_messages ADD COLUMN actor TEXT")
+            if "requested_ns" not in columns:
+                db.execute("ALTER TABLE export_messages ADD COLUMN requested_ns INTEGER")
 
-    def schedule_export_message(self, channel_id, message_id, expires_at):
+    def schedule_export_message(self, channel_id, message_id, expires_at, *, actor=None, requested_ns=None):
         with closing(sqlite3.connect(self.operation_db)) as db, db:
-            db.execute("INSERT OR IGNORE INTO export_messages VALUES (?, ?, ?)",
-                       (str(channel_id), str(message_id), expires_at))
+            db.execute("INSERT OR IGNORE INTO export_messages "
+                       "(channel_id, message_id, expires_at, actor, requested_ns) VALUES (?, ?, ?, ?, ?)",
+                       (str(channel_id), str(message_id), expires_at, actor, requested_ns))
 
     async def delete_expired_exports(self, discord, client):
         with closing(sqlite3.connect(self.operation_db)) as db:
@@ -220,13 +239,20 @@ class PVClient:
             raise ValueError("Configure the Natara PV bridge, origin, CA and client identity files.")
         return cls(*values, state_dir / "pv-operations.sqlite3", export_hours=export_hours)
 
-    async def call(self, method, path, *, actor=None, body=b"", key=None, revision=None, probe=False):
+    async def service_message(self, action, body):
+        if action not in ("claim", "renew", "ack"):
+            raise ValueError("Unknown service-message action")
+        return await self.call("POST", "/messages/" + action, body=encode(body), service_queue=True)
+
+    async def call(self, method, path, *, actor=None, body=b"", key=None, revision=None, probe=False,
+                   service_queue=False):
         # Use the static route family and never emit player, world, or request identifiers.
         family = path.split("/", 2)[1].split("?", 1)[0]
         if family not in {"catalog", "me", "players", "servers", "principals", "settings"}:
             family = "other"
         started = time.monotonic()
-        args = [*self.args, "-method", method, "-path", PREFIX + path]
+        prefix = "/internal/services/v1" if service_queue else PREFIX
+        args = [*self.args, "-method", method, "-path", prefix + path]
         if actor:
             args += ["-actor", actor]
         if key:
@@ -238,7 +264,8 @@ class PVClient:
                 subprocess.run, args, input=body, capture_output=True, timeout=24, check=True,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
-            response = json.loads(result.stdout)
+            response = (json.loads(result.stdout, object_pairs_hook=unique_json_object) if service_queue
+                        else json.loads(result.stdout))
             if (not isinstance(response, dict) or type(response.get("status")) is not int
                     or "body" not in response):
                 raise ValueError("Invalid bridge response")
@@ -252,7 +279,14 @@ class PVClient:
             raise PVUnavailable("Platform-V did not return an authoritative response.") from None
 
     def prepare(self, key, actor, method, path, body, revision):
-        with closing(sqlite3.connect(self.operation_db)) as db, db:
+        guard = nullcontext(True)
+        if self.erasure_journal is not None:
+            match = re.fullmatch(r"discord_(?:message_)?(\d+)(?:_nickname)?", key)
+            occurred = snowflake_ns(match[1]) if match else time.time_ns()
+            guard = self.erasure_journal.write({actor: occurred})
+        with guard as allowed, closing(sqlite3.connect(self.operation_db)) as db, db:
+            if not allowed:
+                raise PVUnavailable("This request predates the account erasure cutoff.")
             db.execute("DELETE FROM operations WHERE created < ?", (int(time.time()) - 7 * 86400,))
             db.execute("INSERT INTO operations VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')",
                        (key, actor, method, path, body, revision, int(time.time())))
@@ -432,7 +466,7 @@ def add_pv_commands(discord, tree, pv, chat_actions=None):
             ))
         return None
 
-    async def show(interaction, response, *, export="", action=""):
+    async def show(interaction, response, *, export="", action="", export_owner=None, requested_ns=None):
         if action == "summary" and response["status"] == 404:
             return await send(interaction, "There’s no Blustone account linked to this Discord account yet. "
                               "Choose **Create or link account** in `/account` to get started.")
@@ -474,7 +508,8 @@ def add_pv_commands(discord, tree, pv, chat_actions=None):
                     allowed_mentions=discord.AllowedMentions.none(),
                 )
                 try:
-                    pv.schedule_export_message(interaction.channel_id, message.id, expires_at)
+                    pv.schedule_export_message(interaction.channel_id, message.id, expires_at,
+                                               actor=export_owner, requested_ns=requested_ns)
                 except sqlite3.Error:
                     try:
                         await message.delete()
@@ -514,7 +549,15 @@ def add_pv_commands(discord, tree, pv, chat_actions=None):
             lines.append(entry)
         await send(interaction, "\n".join(lines))
 
-    async def deliver_requested_export(interaction, actor, response):
+    async def deliver_requested_export(interaction, actor, response, requested_ns):
+        gate = getattr(pv, "erasure_gate", None)
+        journal = getattr(pv, "erasure_journal", None)
+        async with gate.activity() if gate is not None else nullcontext():
+            if journal is not None and not journal.permitted(actor, requested_ns):
+                return
+            await fetch_export(interaction, actor, response, requested_ns)
+
+    async def fetch_export(interaction, actor, response, requested_ns):
         request = data_of(response)
         request_id = request.get("id") if isinstance(request, dict) else None
         if not isinstance(request_id, str) or not REQUEST_ID.fullmatch(request_id):
@@ -540,7 +583,7 @@ def add_pv_commands(discord, tree, pv, chat_actions=None):
             download = await pv.call("GET", export_path + "/signed-export", actor=actor)
         except PVUnavailable:
             return await send(interaction, "Your export was created, but I couldn't retrieve it. Please try again later.")
-        return await show(interaction, download, export=True)
+        return await show(interaction, download, export=True, export_owner=actor, requested_ns=requested_ns)
 
     async def show_notifications(interaction, actor, response):
         if response["status"] != 200:
@@ -918,7 +961,7 @@ def add_pv_commands(discord, tree, pv, chat_actions=None):
                                 pv.prepare(key, actor, op.method, path, serialized, revision)
                                 response = await pv.submit(key, actor, op.method, path, serialized, revision)
                             if action == "request-export" and response["status"] in (200, 201, 202):
-                                await deliver_requested_export(click, actor, response)
+                                await deliver_requested_export(click, actor, response, snowflake_ns(interaction.id))
                             elif action == "revoke":
                                 await send(click, "You’ve been signed out on all devices."
                                            if 200 <= response["status"] < 300 else "I couldn’t sign you out.")

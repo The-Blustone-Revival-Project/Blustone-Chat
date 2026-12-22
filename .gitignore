@@ -12,4 +12,6 @@ __pycache__/
 /remembered-facts.sqlite3*
 /player-feedback.sqlite3*
 /pv-operations.sqlite3*
+/chat-erasure.sqlite3*
+/chat-runtime.lock*
 /scene-logs/

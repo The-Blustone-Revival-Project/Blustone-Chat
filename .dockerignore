@@ -21,3 +21,6 @@
 !pv_commands.py
 !service_health.py
 !service_metrics.py
+!chat_erasure.py
+!erasure_stores.py
+!player_notifications.py

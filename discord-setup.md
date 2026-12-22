@@ -89,7 +89,7 @@ py -m venv .venv
 
 Mention a cast member with Discord's mention picker to start a scene. The service asks the model for one coordinated beat using up to `max_hunter_bots` profiles, which defaults to three. Eligible tagged hunters fill the slots in mention order, with the first tag leading. Randomly selected hunters who can participate in that channel fill the remaining slots. A reply to a bot leads with that bot when there are no tags, and on unaddressed follow-ups the lead rotates among eligible characters. After the model replies, the planned speakers begin typing with a slight stagger and post in order from their own accounts. An eligible player follow-up interrupts any remaining lines and stops refreshing their typing indicators. Only posted lines become part of the scene. Use `--reply-mode sequential` to compare with the original separate-request behavior.
 
-Private facts in the ensemble request are labeled with their character IDs. The model is instructed to keep them with their owners until they are said aloud. The service ignores automated messages. A scene expires silently after `scene_timeout_minutes` without a relevant human turn. The setting accepts a positive whole number of minutes and defaults to 10.
+Private facts in the ensemble request are labeled with their character IDs. The model is instructed to keep them with their owners until they are said aloud. The service ignores automated messages. Scenes and Natara conversations expire silently after `scene_timeout_minutes` of inactivity (default 10) or `scene_ttl_minutes` from the start (default 60), whichever comes first. Both settings accept positive whole minutes. An in-progress reply can finish. Transcript retention is configured separately.
 
 A hunter may speak more than once in an ensemble exchange. Each line posts in the model's order, and a returning hunter starts typing again after their earlier line has posted.
 
@@ -102,6 +102,74 @@ With Platform-V configured, Natara can handle account and administration request
 If OpenAI reports that API credits or quota have run out, the character bots appear offline and stop making model requests. Natara stays online and explains the closure in the affected channel. Automatic closure notices are limited to once a minute per channel. Restart the service after API access is restored.
 
 Cast members use each participant's Discord display name and treat them as familiar in the scene. The optional local `common-knowledge.json` supplies a global `facts` list and a `discord_users` map keyed by Discord username. Each entry is a lore statement that applies once the person participates. Use `{display_name}` in the statement to refer to them by their Discord display name. Usernames are matched locally, so update the mapping if a username changes.
+
+## Review player feedback
+
+Configured developers can ask Natara to review an open feedback item. In a
+server channel, Natara shares a broad, anonymous summary and may describe how
+the player seemed to feel. For the stored
+display name, original wording or other details, ask Natara in a one-to-one DM.
+Developers can ask Natara to close the item under review in either setting.
+Closing the item deletes its record from the feedback database.
+
+## Platform-V background queues
+
+Both workers are off by default. Configure the existing private Natara bridge
+and mTLS connection first. Build the bridge from a Platform-V revision that
+accepts `/internal/services/v1/messages/`. Use the configured private origin.
+
+- Set `NATARA_NOTIFICATIONS_ENABLED=1` to poll the existing player-notification
+  queue. PV must grant the certificate URI SAN the `notifications` scope.
+  PV enforces consent and the five-minute undelivered lifetime. Natara sends
+  only DMs. A permanent refusal never falls back to a server channel.
+- Set `NATARA_ERASURE_ENABLED=1` to poll the separate service-message queue.
+  PV must explicitly map the certificate URI SAN to the stable Chat recipient
+  in `SERVICE_MESSAGES_CONFIG_FILE`. Management and notification scopes provide
+  no access to this queue.
+
+`/readyz` and the service heartbeat report each enabled worker's state separately.
+Queue failures do not change overall Chat readiness. Each worker claims one
+delivery at a time. Run one authoritative Chat process per state directory and
+use that process for erasure. The runtime state lock prevents simultaneous Chat
+processes from serving the same state directory. Stop older releases before
+replacing them.
+
+### Erasure coverage and review
+
+Natara removes attributed player prompts, generated transcript rows whose
+context included that player, feedback records, operation receipts, and tracked
+bot-authored account exports through the request cutoff. Affected live scene
+and review contexts are invalidated. Unrelated player prompts and independently
+attributed post-cutoff data stay in place. The worker can delete a tracked export
+message it authored. It never sends an erasure notice to Discord.
+
+Future feedback records store the Discord ID privately for deletion and use the
+source message's time. The ID is excluded from review prompts and replies.
+Legacy display-name-only feedback, unattributed logs or export trackers,
+ambiguous newer legacy derivatives, free-form remembered facts, and potentially
+relevant operator-managed personal configuration can block completion for
+private manual review. Review them under authorized access and resume only after
+resolving the scope. The consumer never matches records by display name.
+
+For authorized evidence preservation, pause the worker and have an operator add
+the subject key to the `evidence_holds` table in the private state database
+`chat-erasure.sqlite3`. Use the `chat_erasure.subject_key` function to compute
+the key locally. Do not share the identity or evidence in logs or Discord.
+The worker leaves held data in place and reports `blocked / retained_evidence`.
+Remove a hold only after an authorized review, then resume the PV delivery.
+
+The private journal keeps opaque delivery IDs, pseudonymous subject keys,
+cutoffs, outcomes, and timestamps. It does not store raw Discord IDs, lease
+tokens, or feedback. Completed receipts and their cutoff barriers are eligible
+for cleanup after 366 days. Unresolved receipts remain until work is resolved.
+Notification receipts keep opaque delivery IDs and outcomes briefly to avoid
+resending after an uncertain acknowledgement.
+
+Existing backups, Discord-held copies, provider-held copies, and external
+operational logs are outside this local deletion. Restore reconciliation and an
+off-VM deletion journal are separate work. Keep the runtime state and queue
+receipts together during a migration. The queue does not establish that erased
+records will stay erased after a restore of older state.
 
 ## Save lore from Discord
 
