@@ -19,13 +19,15 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         interaction = NS(guild_id=None, channel=NS(type=discord.ChannelType.private), user=NS(id=123), locale="ja",
                          response=NS(is_done=lambda: False, send_message=AsyncMock(), defer=AsyncMock()),
                          followup=NS(send=AsyncMock()))
-        for name in ("privacy", "terms"):
-            await tree.get_command(name).callback(interaction)
-            pv.call.assert_awaited_with("GET", f"/policies/{name}?language=ja")
-            self.assertIn(f"<{url}>", interaction.followup.send.call_args.args[0])
         await tree.get_command("account").callback(interaction)
         menu = interaction.response.send_message.call_args.kwargs["view"]
-        link = next(button for button in menu.children if button.label == "Create or link account")
+        buttons = {button.label: button for button in menu.children}
+        for name, label in (("privacy", "Privacy Policy"), ("terms", "Terms of Service")):
+            self.assertIsNone(tree.get_command(name))
+            await buttons[label].callback(interaction)
+            pv.call.assert_awaited_with("GET", f"/policies/{name}?language=ja")
+            self.assertIn(f"<{url}>", interaction.response.send_message.call_args.args[0])
+        link = buttons["Create or link account"]
         await link.callback(interaction)
         pv.call.assert_awaited_with("GET", "/account/login-url?language=ja")
         self.assertIn(f"<{url}>", interaction.response.send_message.call_args.args[0])
@@ -33,8 +35,9 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         await link.callback(interaction)
         self.assertEqual(interaction.response.send_message.call_args.args[0],
                          "Blustone account sign-in is temporarily unavailable.")
-        await tree.get_command("privacy").callback(interaction)
-        self.assertEqual(interaction.followup.send.call_args.args[0], "The Privacy Policy link is currently unavailable.")
+        await buttons["Privacy Policy"].callback(interaction)
+        self.assertEqual(interaction.response.send_message.call_args.args[0],
+                         "The Privacy Policy link is currently unavailable.")
         await client.close()
 
     def test_world_scheduling_preserves_rfc3339_and_requires_future_expiry(self):

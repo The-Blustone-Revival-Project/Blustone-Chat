@@ -37,6 +37,14 @@ def unique_json_object(pairs):
     return result
 
 
+POLICY_TITLES = {"privacy": "Privacy Policy", "terms": "Terms of Service"}
+
+
+def policy_message(name, url):
+    title = POLICY_TITLES[name]
+    return f"{title} · <{url}>" if url else f"The {title} link is currently unavailable."
+
+
 class PVUnavailable(RuntimeError):
     pass
 
@@ -128,6 +136,7 @@ MENU_ROWS = {
         (("nickname-set", "Change nickname"), ("notifications", "Notifications")),
         (("request-export", "Request export"),),
         (("revoke", "Sign out all devices"), ("request-deletion", "Delete account")),
+        tuple(POLICY_TITLES.items()),
     ),
     "servers": (
         (("list", "List worlds"), ("register", "Register world")),
@@ -819,6 +828,9 @@ def add_pv_commands(discord, tree, pv, chat_actions=None):
                     await send(interaction, f"Create or access a Discord-linked account here: <{account_link_url}>. "
                                "To link an existing guest account, start from authenticated My Info in the game.")
                     return
+                if name == "account" and action in POLICY_TITLES:
+                    url = await published_page(pv, f"/policies/{action}", getattr(interaction, "locale", None))
+                    return await send(interaction, policy_message(action, url), suppress_embeds=True)
                 op = CHAT_ACCOUNT[action] if action in CHAT_ACCOUNT else operations[action]
                 path = operation_path(op, target)
                 if op.method == "GET":
