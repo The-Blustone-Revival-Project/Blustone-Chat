@@ -57,6 +57,7 @@ With a configured Platform-V connection, Natara registers these commands for one
 
 - `/account` for the caller's own account, account-site link, nickname, photo, sign-out, export, deletion and notification preferences.
 - `/servers` for listing, registering and updating game worlds, including maintenance, ownership and promotions.
+- Current world owners can review and accept the operator agreement from their world details under `/servers`, or ask Natara to open the same confirmation in a DM. The owner confirms the edition for that world using **Accept operator agreement**.
 - `/platform` for roles, settings and player freezes.
 
 Each command opens a button menu. Actions that need a target or values open a form. Advanced settings accept a JSON object matching the Platform-V API. Sign-out, export, deletion and sensitive administrative changes require confirmation. Platform-V checks permissions using the caller’s Discord user ID.

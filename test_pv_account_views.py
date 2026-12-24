@@ -11,6 +11,58 @@ from service_health import ServiceHealth
 
 
 class AccountViewTests(unittest.IsolatedAsyncioTestCase):
+    async def test_operator_agreement_requires_owner_confirmation_for_exact_edition(self):
+        client = discord.Client(intents=discord.Intents.none())
+        self.addAsyncCleanup(client.close)
+        world = {"server": {"id": 7, "owner_discord_id": "123"}, "operator_agreement_accepted": False}
+        agreement = {"url": "https://example.invalid/agreement-v1.html", "version": "1", "sha256": "a" * 64}
+        revision = '"10"'
+
+        async def call(method, path, **kwargs):
+            if path == "/operator-agreement":
+                self.assertEqual(kwargs, {})
+            data = {"/servers/7": world, "/me": {"role": "pv_owner"}, "/operator-agreement": agreement}[path]
+            return {"status": 200, "etag": revision, "body": {"data": data}}
+
+        pv = NS(call=AsyncMock(side_effect=call), prepare=Mock(), submit=AsyncMock(side_effect=[
+            {"status": 412, "body": {}},
+            {"status": 200, "body": {"data": {"operator_agreement_accepted": True}}},
+        ]))
+        actions = {}
+        natara_commands(discord, client, ServiceHealth(), pv, actions)
+
+        def interaction(user_id, message_id):
+            return NS(user=NS(id=user_id), id=message_id, guild_id=None, channel=NS(type=discord.ChannelType.private),
+                      response=NS(is_done=lambda: True, defer=AsyncMock()), followup=NS(send=AsyncMock()))
+
+        non_owner = interaction(456, 101)
+        await actions["operator-agreement"](non_owner, "operator-agreement", "7", chat=True)
+        self.assertIn("Only the current world owner", non_owner.followup.send.call_args.args[0])
+        owner = interaction(123, 102)
+        await actions["operator-agreement"](owner, "operator-agreement", "7", chat=True)
+        self.assertIn(agreement["url"], owner.followup.send.call_args.args[0])
+        button = owner.followup.send.call_args.kwargs["view"].children[0]
+        self.assertEqual(button.label, "Accept operator agreement")
+        await button.callback(non_owner)
+        pv.submit.assert_not_awaited()
+        pv.prepare.assert_not_called()
+        agreement.update(url="https://example.invalid/agreement-v2.html", version="2", sha256="b" * 64)
+        revision = '"11"'
+        click = interaction(123, 103)
+        await button.callback(click)
+        first = pv.submit.call_args.args
+        self.assertEqual(first[:4], ("discord_102", "123", "PUT", "/servers/7/operator-agreement"))
+        self.assertEqual(json.loads(first[4]), {"version": "1", "sha256": "a" * 64, "accepted": True})
+        self.assertEqual(first[5], "10")
+        self.assertIn(agreement["url"], click.followup.send.call_args.args[0])
+        fresh = click.followup.send.call_args.kwargs["view"].children[0]
+        await fresh.callback(click)
+        second = pv.submit.call_args.args
+        self.assertEqual(second[0], "discord_103")
+        self.assertEqual(json.loads(second[4]), {"version": "2", "sha256": "b" * 64, "accepted": True})
+        self.assertEqual(second[5], "11")
+        self.assertIn("accepted for world #7", click.followup.send.call_args.args[0])
+
     async def test_published_links_use_pv_locale_and_have_no_fallback(self):
         client = discord.Client(intents=discord.Intents.none())
         url = "https://example.invalid/ja/page?from=discord"

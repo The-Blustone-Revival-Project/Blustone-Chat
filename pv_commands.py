@@ -92,6 +92,7 @@ SERVERS = {
     "maintenance": Operation("PUT", "/servers/{target}/maintenance", "json", "number", True),
     "crowded": Operation("PUT", "/servers/{target}/crowded", "json", "number", True),
     "new": Operation("PUT", "/servers/{target}/new", "json", "number", True),
+    "operator-agreement": Operation("PUT", "/servers/{target}/operator-agreement", target="number"),
 }
 PLATFORM = {
     "role": Operation("GET", "/me"),
@@ -112,7 +113,9 @@ PV_CHAT_TOOL = {
         "Run a Blustone account, world, or administration action explicitly requested in this DM. "
         "Natara sends the result or confirmation directly in Discord. Use summary for My profile, "
         "show for a world's details, catalog for the game catalog, and role for your permissions. "
-        "Use request-export to request, check and deliver an export. Use the separate nickname tool for nicknames."
+        "Use request-export to request, check and deliver an export. Use the separate nickname tool for nicknames. "
+        "Use operator-agreement with a world ID and empty value to show the current agreement and open the "
+        "owner's explicit acceptance button. Only the server owner can press it."
     ),
     "parameters": {"type": "object", "properties": {
         "action": {"type": "string", "enum": sorted(
@@ -321,7 +324,8 @@ class PVClient:
                 response = await self.call(method, path, actor=actor, body=body, key=key, revision=revision)
             except PVUnavailable:
                 response = None
-            if response is not None and response["status"] != 503:
+            if response is not None and (response["status"] != 503
+                                         or error_code(response) == "operator_agreement_unavailable"):
                 with closing(sqlite3.connect(self.operation_db)) as db, db:
                     db.execute("UPDATE operations SET outcome=? WHERE key=?", (str(response["status"]), key))
                 return response
@@ -468,8 +472,11 @@ def add_pv_commands(discord, tree, pv, chat_actions=None):
                 lines.append(f"**Manual maintenance start** · {timestamp(server['maintenance_starts_at'])}")
             if data.get("manual_maintenance_active"):
                 lines.append("**Maintenance expires** · No automatic expiry. Clear it manually.")
-            elif data.get("client_state") == 5:
+            elif data.get("client_state") == 5 and data.get("operator_agreement_accepted") is not False:
                 lines.append("The world isn’t responding.")
+            if isinstance(data.get("operator_agreement_accepted"), bool):
+                acceptance = "Current edition accepted" if data["operator_agreement_accepted"] else "Acceptance required"
+                lines.append(f"**Operator agreement** · {acceptance}")
             if not server.get("new"):
                 new_expiry = "No active New grant"
             elif server.get("new_expires_at"):
@@ -804,6 +811,9 @@ def add_pv_commands(discord, tree, pv, chat_actions=None):
                     if role == "pv_owner":
                         view.add_item(action_button("new", "Set New expiration", 1, actor, target))
                         view.add_item(action_button("owner", "Change owner", 1, actor, target))
+                if (not server.get("erased") and str(server.get("owner_discord_id")) == actor
+                        and world.get("operator_agreement_accepted") is not True):
+                    view.add_item(action_button("operator-agreement", "Review operator agreement", 2, actor, target))
                 return format_read("show", world), view
 
             text, view = details_card(data_of(response))
@@ -814,7 +824,8 @@ def add_pv_commands(discord, tree, pv, chat_actions=None):
                 await send(interaction, "Use this command in a one-to-one DM with Natara.", ephemeral=True)
                 return
             actor = str(interaction.user.id)
-            await interaction.response.defer(thinking=True)
+            if not interaction.response.is_done():
+                await interaction.response.defer(thinking=True)
             role = None
             if requires_owner:
                 role = await owner_role(interaction, actor, pv_only=chat and action in PV_OWNER_ACTIONS)
@@ -851,6 +862,7 @@ def add_pv_commands(discord, tree, pv, chat_actions=None):
 
                 key = f"discord_{interaction.id}"
                 body = {}
+                revision = None
                 if op.input == "json":
                     body = json.loads(value)
                     if not isinstance(body, dict):
@@ -909,11 +921,32 @@ def add_pv_commands(discord, tree, pv, chat_actions=None):
                         return await show(interaction, preferences)
                     original_preferences = data_of(preferences)
                     body = {**original_preferences, **body, "server_ids": []}
-                if chat and role == "server_owner" and name == "servers" and target:
+                if action == "operator-agreement":
+                    world = await pv.call("GET", f"/servers/{target}", actor=actor)
+                    if world["status"] != 200:
+                        return await show(interaction, world)
+                    current = data_of(world)
+                    server = current.get("server", current)
+                    if str(server.get("owner_discord_id")) != actor or server.get("erased"):
+                        return await send(interaction, "Only the current world owner can accept the operator agreement.")
+                    if current.get("operator_agreement_accepted") is True:
+                        return await send(interaction, f"World #{target} has already accepted the current operator agreement.")
+                    document = await pv.call("GET", "/operator-agreement")
+                    if document["status"] != 200:
+                        return await send(interaction, "The operator agreement is currently unavailable.")
+                    agreement = data_of(document)
+                    url, version, digest = (agreement.get(field) for field in ("url", "version", "sha256"))
+                    etag = re.fullmatch(r'"([0-9]+)"', document.get("etag", ""))
+                    if (not etag or not valid_page_url(url) or urlsplit(url).scheme != "https"
+                            or not isinstance(version, str) or not 0 < len(version) <= 128
+                            or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)):
+                        return await send(interaction, "I couldn’t verify the current operator agreement.")
+                    revision = etag[1]
+                    body = {"version": version, "sha256": digest, "accepted": True}
+                elif chat and role == "server_owner" and name == "servers" and target:
                     owned = await pv.call("GET", f"/servers/{target}", actor=actor)
                     if owned["status"] != 200:
                         return await show(interaction, owned)
-                revision = None
                 if op.registry:
                     current = await pv.call("GET", "/servers", actor=actor)
                     if current["status"] != 200:
@@ -960,9 +993,16 @@ def add_pv_commands(discord, tree, pv, chat_actions=None):
                 }
                 if action == "principal-set":
                     details[action] = f"Change the role for Discord user `{target}` to **{ROLE_NAMES[body['role']]}**?"
+                if action == "operator-agreement":
+                    details[action] = (
+                        f"Review the [operator agreement](<{url}>), version **{plain(version, 128)}**, "
+                        f"for **{plain(server_title(server), 70)}** (world #{target}).\n\n"
+                        "Choose **Accept operator agreement** to agree to this edition for this world."
+                    )
                 preview = details.get(action, f"Confirm {action.replace('-', ' ')}" + (f" for {target}" if target else "") + ".")
                 view = discord.ui.View(timeout=90)
-                button = discord.ui.Button(label="Confirm", style=discord.ButtonStyle.danger
+                label = "Accept operator agreement" if action == "operator-agreement" else "Confirm"
+                button = discord.ui.Button(label=label, style=discord.ButtonStyle.danger
                                            if action in ("revoke", "request-deletion", "freeze") else discord.ButtonStyle.primary)
                 lock = asyncio.Lock()
 
@@ -989,6 +1029,18 @@ def add_pv_commands(discord, tree, pv, chat_actions=None):
                             else:
                                 pv.prepare(key, actor, op.method, path, serialized, revision)
                                 response = await pv.submit(key, actor, op.method, path, serialized, revision)
+                            if action == "operator-agreement":
+                                code = error_code(response)
+                                if response["status"] == 412 or code == "operator_agreement_changed":
+                                    await send(click, "World settings or the agreement changed. Review the current edition.")
+                                    return await run_action(click, action, target)
+                                if code == "operator_agreement_unavailable":
+                                    return await send(click, "The operator agreement is currently unavailable.")
+                                if code == "owner_acceptance_required":
+                                    return await send(click, "Only the current world owner can accept the operator agreement.")
+                                if response["status"] == 200 and data_of(response).get("operator_agreement_accepted") is True:
+                                    return await send(click, f"Operator agreement accepted for world #{target}.")
+                                return await show(click, response, action="show")
                             if action == "request-export" and response["status"] in (200, 201, 202):
                                 await deliver_requested_export(click, actor, response, snowflake_ns(interaction.id))
                             elif action == "revoke":
