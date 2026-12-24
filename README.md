@@ -1,6 +1,6 @@
 # Blustone Chat
 
-Blustone Chat runs English-language ensemble scenes in Discord. Natara listens for players, and each hunter posts through their own Discord account. See the [Discord production setup](discord-setup.md) for configuration, startup, and logging.
+Blustone Chat runs English-language ensemble scenes in Discord. Natara listens for players, and each hunter posts through their own Discord account. See the [Discord production setup](discord-setup.md) for configuration, startup, and logging. [Execution modes](discord-setup.md#execution-modes) cover the default combined process, listener-only operation and standalone Natara workers.
 
 The Blustone deployment requires access to the private `blustone-chat-assets` repository and generated character profiles. The separate checkout holds artwork, media catalogs, and the source snapshot. Check it out alongside this repository or set `BLUSTONE_CONTENT_DIR` to its location. The dialogue corpus uses Git LFS. In that checkout, `source-material` holds the dialogue exports, five dialogue JET packs, lore, and the `INGAME_TALK.db` and `CHAR_STR.db` exports. Paths in this app's `characters.json` are relative to the content checkout.
 

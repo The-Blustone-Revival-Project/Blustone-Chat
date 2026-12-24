@@ -112,6 +112,47 @@ display name, original wording or other details, ask Natara in a one-to-one DM.
 Developers can ask Natara to close the item under review in either setting.
 Closing the item deletes its record from the feedback database.
 
+## Execution modes
+
+The Docker image and local Python entrypoint use the same commands. One
+container runs the full service by default. Append the command to
+`python discord_service.py` or set the Compose bot service's `command` list.
+
+| Command | Discord Gateway and conversations | PV queue consumers |
+|---|---|---|
+| omitted or `serve --with-workers` | on | as enabled below |
+| `serve` | on | off even if enabled in the environment |
+| `worker` | off | as enabled below |
+
+Use combined mode for normal operation. The state lock is exclusive. Stop the
+listener before switching to worker-only with the same state directory.
+Erasure must cover the authoritative files, pending feedback and active
+conversation memory. Never run an erasure worker on a copy of the live state.
+
+In listener mode, in-memory feedback processing, scene expiry and privacy
+cleanup continue. All modes retain transcript cleanup and, with PV configured,
+export-message expiry. Leaving the queue consumers disabled can delay deletion
+requests and allow outstanding notifications to expire.
+
+Worker-only is useful during a listener outage. It requires the private PV
+bridge and a JSON configuration. It logs in to Discord REST as Natara only,
+without Gateway connections, slash command sync, model requests, character
+profiles or media catalogs. It opens no Chat readiness listener. Disable
+listener probes while using this mode. The Compose example still mounts
+its normal content directories. Set the command as follows.
+
+    command: ["worker"]
+
+The minimum worker credential configuration is
+
+    {"discord_tokens":{"customer-service":"REPLACE_WITH_BOT_TOKEN"}}
+
+For real erasure work, preserve the authoritative developer settings, private
+knowledge, retention settings, transcript path and SQLite state. A full bot
+configuration works too. Protect these files as secrets. To validate offline,
+run `docker compose run --rm bot worker --check`. This checks configuration
+and knowledge files only. It does not authenticate or exercise the bridge.
+
 ## Platform-V background queues
 
 Both workers are off by default. Configure the existing private Natara bridge
@@ -120,14 +161,14 @@ accepts `/internal/services/v1/messages/`. Use the configured private origin.
 
 - Set `NATARA_NOTIFICATIONS_ENABLED=1` to poll the existing player-notification
   queue. PV must grant the certificate URI SAN the `notifications` scope.
-  PV enforces consent and the five-minute undelivered lifetime. Natara sends
+  PV enforces consent and supplies the expiry for each notice. Natara sends
   only DMs. A permanent refusal never falls back to a server channel.
 - Set `NATARA_ERASURE_ENABLED=1` to poll the separate service-message queue.
   PV must explicitly map the certificate URI SAN to the stable Chat recipient
   in `SERVICE_MESSAGES_CONFIG_FILE`. Management and notification scopes provide
   no access to this queue.
 
-`/readyz` and the service heartbeat report each enabled worker's state separately.
+In combined mode, `/readyz` and the service heartbeat report each enabled worker's state separately.
 Queue failures do not change overall Chat readiness. Each worker claims one
 delivery at a time. Run one authoritative Chat process per state directory and
 use that process for erasure. The runtime state lock prevents simultaneous Chat

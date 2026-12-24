@@ -82,7 +82,8 @@ def main():
         try:
             subprocess.run([*compose, "config", "--quiet"], cwd=ROOT, env=env, check=True)
             subprocess.run([*compose, "build"], cwd=ROOT, env=env, check=True)
-            subprocess.run([*compose, "run", "--rm", "bot", "--check"], cwd=ROOT, env=env, check=True)
+            for mode in ([], ["serve"], ["serve", "--with-workers"], ["worker"]):
+                subprocess.run([*compose, "run", "--rm", "bot", *mode, "--check"], cwd=ROOT, env=env, check=True)
             for program in (WRITE_STATE, READ_STATE):
                 subprocess.run([*compose, "run", "--rm", "--entrypoint", "python", "bot", "-c", program],
                                cwd=ROOT, env=env, check=True)

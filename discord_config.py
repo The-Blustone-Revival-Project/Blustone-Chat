@@ -91,23 +91,27 @@ class Config:
     status_page_url: str = STATUS_PAGE
 
 
-def read_config(path):
+def read_config(path, *, worker_only=False):
     try:
         raw = json.loads(Path(path).read_text(encoding="utf-8-sig"))
     except json.JSONDecodeError as exc:
         raise ValueError(f"Invalid service JSON at line {exc.lineno}, column {exc.colno}.") from None
-    required = {"openai_api_key", "discord_tokens"}
+    required = {"discord_tokens"} if worker_only else {"openai_api_key", "discord_tokens"}
     optional = {"administrator_handles", "portrait_cdn_base_url", "fan_art_cdn_base_url",
                 "fan_art_max_records", "fan_art_max_viewed_records", "scene_log_retention_days",
                 "max_hunter_bots", "character_knowledge_limits", "max_prior_scene_segments", "scene_timeout_minutes",
                 "development_discord_invite_url", "developer_discord_ids", "developers",
                 "export_message_retention_hours", "scene_ttl_minutes", "status_page_url"}
+    if worker_only:
+        optional.add("openai_api_key")
     if not isinstance(raw, dict) or not required <= set(raw) <= required | optional:
+        if worker_only:
+            raise ValueError("Worker configuration requires discord_tokens and recognized service settings.")
         raise ValueError("The file needs openai_api_key and discord_tokens. Guilds and channels are discovered from Discord.")
     names = roster_names()
     names[CUSTOMER_SERVICE] = "Natara"
-    key, tokens = raw["openai_api_key"], raw["discord_tokens"]
-    if not isinstance(key, str) or not key.strip():
+    key, tokens = raw.get("openai_api_key", ""), raw["discord_tokens"]
+    if not isinstance(key, str) or (not worker_only and not key.strip()):
         raise ValueError("Set openai_api_key in the service configuration.")
     if not isinstance(tokens, dict) or not tokens or not set(tokens) <= set(names):
         raise ValueError("Discord token keys must be roster IDs or customer-service.")
@@ -118,7 +122,10 @@ def read_config(path):
         raise ValueError("Each Discord bot must have a separate token.")
     if CUSTOMER_SERVICE not in tokens:
         raise ValueError("Configure the customer-service token for Natara, the Discord message listener.")
-    if len(set(tokens) - {CUSTOMER_SERVICE}) < 2:
+    if worker_only:
+        # Do not carry character or model credentials into the worker runtime.
+        key, tokens = "", {CUSTOMER_SERVICE: tokens[CUSTOMER_SERVICE]}
+    elif len(set(tokens) - {CUSTOMER_SERVICE}) < 2:
         raise ValueError("Configure at least two character bots.")
     administrators = raw.get("administrator_handles", [])
     if not isinstance(administrators, list) or not all(

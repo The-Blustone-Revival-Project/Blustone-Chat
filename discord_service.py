@@ -429,7 +429,13 @@ def accessible(client, guild_id, channel, discord):
 async def run(discord, config, cast, common_knowledge, known_users, fan_art, reply_mode="ensemble", *,
               scene_log_dir=None, portrait_alternates=(), attack_videos=None,
               memory_db=ROOT / "remembered-facts.sqlite3", fan_art_tool=False, readyz_address=None, pv=None,
-              enable_erasure=False, enable_notifications=False):
+              enable_erasure=False, enable_notifications=False, mode="combined"):
+    if mode not in ("combined", "serve", "worker"):
+        raise ValueError("Invalid execution mode.")
+    if mode == "worker" and pv is None:
+        raise ValueError("Worker mode requires the Platform-V bridge.")
+    if mode == "serve":
+        enable_notifications = enable_erasure = False
     memory = RememberedFacts(memory_db)
     feedback = PlayerFeedback(memory_db.with_name("player-feedback.sqlite3"))
     feedback_queue = asyncio.Queue(maxsize=256)
@@ -478,12 +484,12 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
         line = link_portraits(line, portraits.entries, config.portrait_cdn_base_url,
                               fan_art=candidates, fan_art_cdn=config.fan_art_cdn_base_url)
         return link_attack_videos(line, attack_videos)
-    for cid in config.tokens:
+    for cid in ((CUSTOMER_SERVICE,) if mode == "worker" else config.tokens):
         intents = discord.Intents.none()
-        intents.guilds = True
-        intents.guild_messages = cid == CUSTOMER_SERVICE
-        intents.dm_messages = cid == CUSTOMER_SERVICE
-        intents.message_content = cid == CUSTOMER_SERVICE
+        intents.guilds = mode != "worker"
+        intents.guild_messages = cid == CUSTOMER_SERVICE and mode != "worker"
+        intents.dm_messages = cid == CUSTOMER_SERVICE and mode != "worker"
+        intents.message_content = cid == CUSTOMER_SERVICE and mode != "worker"
         clients[cid] = discord.Client(intents=intents, allowed_mentions=discord.AllowedMentions.none())
     natara = clients[CUSTOMER_SERVICE]
     developer_names = {}
@@ -521,6 +527,49 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
                       if enable_erasure and pv is not None else None)
     notification_worker = (NotificationWorker(pv, discord, natara, journal=journal, gate=gate)
                            if enable_notifications and pv is not None else None)
+
+    async def expire_scene_logs():
+        while True:
+            async with gate.activity() if gate is not None else nullcontext():
+                await asyncio.to_thread(delete_expired_scene_logs, scene_log_dir, config.scene_log_retention_days)
+            await asyncio.sleep(3600)
+
+    def background_tasks(armed):
+        # Retention belongs to the state owner even when PV queue polling is off.
+        jobs = []
+        if scene_log_dir is not None:
+            jobs.append(asyncio.create_task(expire_scene_logs()))
+        if pv is not None:
+            jobs.append(asyncio.create_task(pv.expire_exports(discord, natara, armed)))
+        for worker in (erasure_worker, notification_worker):
+            if worker is not None:
+                jobs.append(asyncio.create_task(worker.run(armed)))
+        return jobs
+
+    if mode == "worker":
+        # login() initializes the REST session. Never connect to the Gateway,
+        # register commands or accept messages in this process.
+        armed = asyncio.Event()
+        jobs = []
+        try:
+            try:
+                await natara.login(config.tokens[CUSTOMER_SERVICE])
+            except discord.LoginFailure:
+                raise RuntimeError("Natara worker could not sign in.") from None
+            armed.set()
+            jobs = background_tasks(armed)
+            log.info("Natara REST worker started. Erasure: %s. Notifications: %s.",
+                     enable_erasure, enable_notifications)
+            done, _ = await asyncio.wait(jobs, return_when=asyncio.FIRST_COMPLETED)
+            for job in done:
+                job.result()
+            raise RuntimeError("A Natara background worker stopped.")
+        finally:
+            armed.clear()
+            for job in jobs:
+                job.cancel()
+            await asyncio.gather(*jobs, return_exceptions=True)
+            await natara.close()
 
     def record_developer(user):
         developer_names[str(user.id)] = {"handle": user.name, "display_name": user.display_name}
@@ -1120,12 +1169,6 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
             for service in list(services.values()):
                 await service.expire_idle()
 
-    async def expire_scene_logs():
-        while True:
-            async with gate.activity() if gate is not None else nullcontext():
-                await asyncio.to_thread(delete_expired_scene_logs, scene_log_dir, config.scene_log_retention_days)
-            await asyncio.sleep(3600)
-
     async def collect_feedback():
         while True:
             batch = [await feedback_queue.get()]
@@ -1204,13 +1247,9 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
     metrics_reporter = asyncio.create_task(report_metrics())
     health_poll = asyncio.create_task(health.poll())
     feedback_worker = asyncio.create_task(collect_feedback())
-    pv_tasks = ([asyncio.create_task(pv.monitor()), asyncio.create_task(pv.expire_exports(discord, natara, armed))]
-                if pv is not None else [])
-    if erasure_worker is not None:
-        pv_tasks.append(asyncio.create_task(erasure_worker.run(armed)))
-    if notification_worker is not None:
-        pv_tasks.append(asyncio.create_task(notification_worker.run(armed)))
-    cleanup = asyncio.create_task(expire_scene_logs()) if scene_log_dir is not None else None
+    pv_tasks = background_tasks(armed)
+    if pv is not None:
+        pv_tasks.append(asyncio.create_task(pv.monitor()))
     tasks = [asyncio.create_task(connect(cid, client)) for cid, client in clients.items()]
     readiness = asyncio.create_task(verify_ready())
     try:
@@ -1234,18 +1273,18 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
         feedback_worker.cancel()
         for task in pv_tasks:
             task.cancel()
-        if cleanup is not None:
-            cleanup.cancel()
-            await asyncio.gather(cleanup, return_exceptions=True)
+        await asyncio.gather(*pv_tasks, return_exceptions=True)
         await asyncio.gather(*(client.close() for client in clients.values()), return_exceptions=True)
         for task in tasks:
             task.cancel()
-        await asyncio.gather(*tasks, readiness, sweeper, metrics_reporter, health_poll, feedback_worker, *pv_tasks,
+        await asyncio.gather(*tasks, readiness, sweeper, metrics_reporter, health_poll, feedback_worker,
                              return_exceptions=True)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("command", nargs="?", choices=("serve", "worker"))
+    parser.add_argument("--with-workers", action="store_true", help="Run PV workers alongside the Discord listener.")
     parser.add_argument("--check", action="store_true", help="Validate credentials are configured without network requests.")
     parser.add_argument("--config", type=Path, help="Private JSON configuration file.")
     parser.add_argument("--private-knowledge", type=Path, default=ROOT / "common-knowledge.json",
@@ -1259,21 +1298,36 @@ def main():
     parser.add_argument("--readyz-host", default="127.0.0.1", help="Bind address for the readiness endpoint.")
     parser.add_argument("--readyz-port", type=int, choices=range(1, 65536), metavar="PORT",
                         help="Enable the readiness endpoint on this port.")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    if args.with_workers and args.command != "serve":
+        parser.error("--with-workers requires serve")
+    args.mode = "combined" if args.command is None or args.with_workers else args.command
+    return parser, args
+
+
+def main():
+    parser, args = parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     configure_metrics()
     try:
         default = ROOT / "discord-config.json"
-        config = read_config(args.config or default) if args.config or default.is_file() else legacy_config(read_environment())
-        cast = load_actors(config, full_voice=args.full_voice)
+        worker_only = args.mode == "worker"
+        if worker_only:
+            config = read_config(args.config or default, worker_only=True)
+        else:
+            config = read_config(args.config or default) if args.config or default.is_file() else legacy_config(read_environment())
         common_knowledge, known_users = load_common_knowledge(
             ROOT / "common-knowledge.shared.json", args.private_knowledge,
         )
-        alternates = load_portrait_alternates(CATALOG_ROOT / "official-portrait-alternates.json",
-                                             common_knowledge["hunters"])
-        attack_videos = load_attack_videos(CATALOG_ROOT / "attack-videos.json", common_knowledge["hunters"])
-        fan_art = (load_fan_art(CATALOG_ROOT / "fan-art.json")
-                   if config.fan_art_cdn_base_url and config.fan_art_max_records else [])
+        if worker_only:
+            cast, alternates, attack_videos, fan_art = {}, (), {}, []
+        else:
+            cast = load_actors(config, full_voice=args.full_voice)
+            alternates = load_portrait_alternates(CATALOG_ROOT / "official-portrait-alternates.json",
+                                                 common_knowledge["hunters"])
+            attack_videos = load_attack_videos(CATALOG_ROOT / "attack-videos.json", common_knowledge["hunters"])
+            fan_art = (load_fan_art(CATALOG_ROOT / "fan-art.json")
+                       if config.fan_art_cdn_base_url and config.fan_art_max_records else [])
         if args.check:
             print(f"Validated {len(cast)} character profiles, "
                   f"{len(common_knowledge['hunters'])} shared hunters, {len(alternates)} alternate portraits, "
@@ -1285,12 +1339,15 @@ def main():
         args.memory_db.parent.mkdir(parents=True, exist_ok=True)
         with runtime_lock(args.memory_db.parent):
             pv = PVClient.from_environment(args.memory_db.parent, export_hours=config.export_message_retention_hours)
+            log.info("Chat execution mode: %s", args.mode)
+            if worker_only and args.readyz_port:
+                log.info("The Chat readiness listener is disabled in worker mode.")
             asyncio.run(run(discord, config, cast, common_knowledge, known_users, fan_art, args.reply_mode,
                             scene_log_dir=args.scene_log_dir, portrait_alternates=alternates,
                             attack_videos=attack_videos, memory_db=args.memory_db, fan_art_tool=args.fan_art_tool,
                             readyz_address=(args.readyz_host, args.readyz_port) if args.readyz_port else None, pv=pv,
                             enable_erasure=os.environ.get("NATARA_ERASURE_ENABLED") == "1",
-                            enable_notifications=os.environ.get("NATARA_NOTIFICATIONS_ENABLED") == "1"))
+                            enable_notifications=os.environ.get("NATARA_NOTIFICATIONS_ENABLED") == "1", mode=args.mode))
     except KeyboardInterrupt:
         return
     except (ValueError, RuntimeError, ImportError, OSError) as error:
