@@ -63,6 +63,47 @@ class SceneLoggingTests(unittest.IsolatedAsyncioTestCase):
                 root, scene_log_retention({"production": None}), now=now + 60 * day), 0)
             self.assertTrue((longer_retention / "user-prompts.jsonl").exists())
 
+    def test_holds_protect_whole_scene_and_release_without_resetting_age(self):
+        from chat_erasure import ErasureJournal, subject_key
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            journal = ErasureJournal(root / "chat-erasure.sqlite3")
+            now = time.time() + 32 * 86400
+
+            def expire():
+                return delete_expired_scene_logs(root, {"production": 30}, now=now, journal=journal)
+
+            def make(actor):
+                scene = SceneLog(root, "production", "discord", journal=journal)
+                scene.prompt(100, "Player", "C001", "Hello", discord_user_id=actor)
+                scene.reply(100, "C001", "Hunter", "Hi")
+                return scene
+
+            held = make("123")
+            held.prompt(101, "Other", "C001", "Hi", discord_user_id="456")
+            dependency = make("456")
+            dependency.dependencies = {"123": 1}
+            dependency.model_request(102, "C001", {"input": []})
+            unrelated = make("456")
+            malformed = make("456")
+            (malformed.folder / "user-prompts.jsonl").write_text("{", encoding="utf-8")
+            with journal.transaction() as db:
+                db.execute("INSERT INTO evidence_holds VALUES (?)", (subject_key("123"),))
+            self.assertEqual(expire(), 1)
+            self.assertFalse(unrelated.folder.exists())
+            self.assertEqual(len(list(held.folder.iterdir())), 2)
+            self.assertTrue(dependency.folder.exists())
+            self.assertTrue(malformed.folder.exists())
+            with journal.transaction() as db:
+                db.execute("DELETE FROM evidence_holds")
+            self.assertEqual(expire(), 3)
+            self.assertFalse(held.folder.exists())
+            unknown = make("123")
+            with journal.transaction() as db:
+                db.execute("DROP TABLE evidence_holds")
+            self.assertEqual(expire(), 0)
+            self.assertTrue(unknown.folder.exists())
+
     def test_retention_config_defaults_and_rejects_invalid_values(self):
         self.assertEqual(scene_log_retention({}), {"production": 30})
         self.assertEqual(scene_log_retention({"production": None}), {"production": None})

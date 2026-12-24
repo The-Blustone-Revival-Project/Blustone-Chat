@@ -40,7 +40,16 @@ Match records by `scene_id` and `turn_id`, then sort by `sequence` to replay the
 
 Use `--scene-log-dir PATH` to change the log root. The default log directory is ignored by Git.
 
-Set `scene_log_retention_days.production` in the private configuration to control how long transcripts are kept. The default is 30 days. Set a positive number of days or `null` to keep the logs indefinitely. At startup and hourly, the service deletes a scene's transcript files once the newest file reaches the configured age.
+Set `scene_log_retention_days.production` in the private configuration to control how long transcripts are kept. The default is 30 days. Set a positive number of days or `null` to keep the logs indefinitely. At startup and hourly, the service deletes a scene's transcript files once the newest file reaches the configured age, subject to evidence holds.
+
+For a harassment or safety investigation, the existing account evidence hold also
+pauses scheduled transcript expiry for scenes attributed to that user, including
+shared conversations and generated context. This is an account-level hold, so
+review its scope regularly and release it when no longer needed. A hold on one
+participant does not override another participant's separate erasure process.
+During a hold, damaged or unattributable scenes are skipped for review. If the
+hold registry cannot be read, expiry pauses. The next successful hourly cleanup
+after release uses the original file ages. No additional 30-day period begins.
 
 Set `portrait_cdn_base_url` in the private config to the HTTPS directory containing the official portraits. When the model requests a portrait by ID, the service adds an inline image and an `[Image]` link at the end of the dialogue. Base portraits use the hunter ID, such as `C001.png`. Alternate outfit portraits use IDs such as `C001A` and are listed with their visual descriptions in `official-portrait-alternates.json`. Grant the character bots **Embed Links** in those channels. An empty URL disables portrait links.
 

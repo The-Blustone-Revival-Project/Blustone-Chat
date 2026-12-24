@@ -462,7 +462,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
     feedback = PlayerFeedback(memory_db.with_name("player-feedback.sqlite3"))
     feedback_queue = asyncio.Queue(maxsize=256)
     journal_path = memory_db.with_name("chat-erasure.sqlite3")
-    journal = ErasureJournal(journal_path) if enable_erasure or journal_path.is_file() else None
+    journal = ErasureJournal(journal_path) if enable_erasure or scene_log_dir is not None or journal_path.is_file() else None
     gate = ActivityGate() if journal is not None else None
     if pv is not None and journal is not None:
         pv.erasure_journal = journal
@@ -555,7 +555,8 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
     async def expire_scene_logs():
         while True:
             async with gate.activity() if gate is not None else nullcontext():
-                await asyncio.to_thread(delete_expired_scene_logs, scene_log_dir, config.scene_log_retention_days)
+                await asyncio.to_thread(delete_expired_scene_logs, scene_log_dir, config.scene_log_retention_days,
+                                        journal=journal)
             await asyncio.sleep(3600)
 
     broadcasts = None

@@ -56,10 +56,10 @@ class NotificationWorker:
             db.execute("CREATE TABLE IF NOT EXISTS notification_receipts "
                        "(id TEXT PRIMARY KEY, outcome TEXT NOT NULL, expires INTEGER NOT NULL)")
 
-    async def authorize(self, body):
+    async def authorize(self, body, *, endpoint="/notifications/authorize"):
         from pv_commands import encode
         try:
-            result = await self.pv.call("POST", "/notifications/authorize", body=encode(body))
+            result = await self.pv.call("POST", endpoint, body=encode(body))
         except (PVUnavailable, OSError, TimeoutError):
             raise QueueError("unavailable") from None
         if result["status"] != 200:
@@ -100,6 +100,9 @@ class NotificationWorker:
             if error.status in (403, 404):
                 if error.status == 403:
                     self.dm_failures += 1
+                    # Discord does not distinguish blocking from restrictive DM settings.
+                    if getattr(error, "code", None) == 50007:
+                        return "dm_unavailable"
                 return "undeliverable"
             return "retry"
         except (KeyError, ValueError):

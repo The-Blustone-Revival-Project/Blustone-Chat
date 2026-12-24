@@ -50,6 +50,29 @@ class Notifications(unittest.IsolatedAsyncioTestCase):
         self.post.assert_awaited_with("jobs/abc/ack", {"lease": "next"})
         self.channel.send.assert_awaited_once()
 
+    async def test_unavailable_dm_retries_only_report(self):
+        error = FakeHTTPError(403)
+        error.code = 50007
+        self.channel.send.side_effect = error
+        self.pv.call.side_effect = [self.pv.call.return_value, {"status": 503, "body": {}},
+                                    {"status": 200, "body": {"applied": True}}]
+        self.post.side_effect = [self.job, None, self.job, None]
+        with self.assertRaises(QueueError):
+            await self.worker.once()
+        self.settled("retry")
+        await self.worker.once()
+        self.settled("ack")
+        self.channel.send.assert_awaited_once()
+        self.assertEqual(self.pv.call.await_args.args, ("POST", "/notifications/dm-unavailable"))
+        import json
+        self.assertEqual(json.loads(self.pv.call.await_args.kwargs["body"]), {"id": self.payload["notice_id"]})
+
+    async def test_unrelated_forbidden_does_not_mute(self):
+        self.channel.send.side_effect = FakeHTTPError(403)
+        await self.worker.once()
+        self.settled("ack")
+        self.assertEqual(self.pv.call.await_count, 1)
+
     async def test_consent(self):
         self.pv.call.return_value["body"] = {"allowed": False}
         await self.worker.once()

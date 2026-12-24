@@ -4,10 +4,12 @@ from datetime import date, datetime, timezone
 import json
 import logging
 import re
+import sqlite3
 import stat
 import time
 from uuid import uuid4
 
+from chat_erasure import DISCORD_ID, subject_key
 from pv_commands import snowflake_ns
 
 log = logging.getLogger(__name__)
@@ -33,7 +35,7 @@ def local_entry(path, type_check):
     return info
 
 
-def delete_expired_scene_logs(root, retention, *, now=None):
+def delete_expired_scene_logs(root, retention, *, now=None, journal=None):
     """Remove owned transcript files after the last write to their scene has aged out."""
     try:
         root_info = local_entry(root, stat.S_ISDIR)
@@ -64,7 +66,11 @@ def delete_expired_scene_logs(root, retention, *, now=None):
                 for scene in day.iterdir():
                     try:
                         if SCENE_FOLDER.fullmatch(scene.name) and local_entry(scene, stat.S_ISDIR):
-                            deleted += delete_expired_scene(scene, cutoff)
+                            deleted += delete_expired_scene(scene, cutoff, journal=journal)
+                    except sqlite3.Error:
+                        # Never bypass an unavailable hold registry. Try again next hour.
+                        log.warning("Transcript cleanup paused because evidence holds could not be checked.")
+                        return deleted
                     except OSError:
                         log.warning("Could not remove expired transcripts for %s.", scene.name, exc_info=True)
         except FileNotFoundError:
@@ -76,7 +82,51 @@ def delete_expired_scene_logs(root, retention, *, now=None):
     return deleted
 
 
-def delete_expired_scene(scene, cutoff):
+def protected_scene(files, db):
+    """Keep the scene together when a held participant contributed context."""
+    holds = {row[0] for row in db.execute("SELECT subject_key FROM evidence_holds")}
+    if not holds:
+        return False
+    # Older generated rows rely on prompt attribution. If the scene cannot
+    # be attributed safely during a hold, defer cleanup for review.
+    attributed = False
+    try:
+        for path in files:
+            with path.open(encoding="utf-8") as stream:
+                for line in stream:
+                    row = json.loads(line)
+                    if not isinstance(row, dict):
+                        return True
+                    dependencies = row.get("subject_times_ns", {})
+                    if not isinstance(dependencies, dict):
+                        return True
+                    subjects = list(dependencies)
+                    if path.name == "user-prompts.jsonl" or "discord_user_id" in row:
+                        subjects.append(row.get("discord_user_id"))
+                    for actor in subjects:
+                        if not isinstance(actor, str) or not DISCORD_ID.fullmatch(actor):
+                            return True
+                        if subject_key(actor) in holds:
+                            return True
+                        attributed = True
+    except (ValueError, RecursionError):
+        return True
+    return not attributed
+
+
+def delete_expired_scene(scene, cutoff, *, journal=None):
+    # Avoid acquiring the writer lock for recent scenes. Recheck timestamps
+    # under the same lock used by transcript writers and evidence holds.
+    if journal is not None:
+        for name in TRANSCRIPT_FILES:
+            info = local_entry(scene / name, stat.S_ISREG)
+            if info and info.st_mtime > cutoff:
+                return 0
+    with journal.transaction() if journal is not None else nullcontext() as db:
+        return expire_under_lock(scene, cutoff, db)
+
+
+def expire_under_lock(scene, cutoff, db):
     files = []
     for name in TRANSCRIPT_FILES:
         path = scene / name
@@ -88,7 +138,7 @@ def delete_expired_scene(scene, cutoff):
         if info.st_mtime > cutoff:
             return 0
         files.append(path)
-    if not files:
+    if not files or (db is not None and protected_scene(files, db)):
         return 0
     for path in files:
         path.unlink(missing_ok=True)

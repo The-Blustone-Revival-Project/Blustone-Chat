@@ -161,6 +161,18 @@ class BrokerNotificationWorker(NotificationWorker):
             with closing(sqlite3.connect(self.pv.operation_db)) as db, db:
                 db.execute("INSERT OR IGNORE INTO notification_receipts VALUES (?, ?, ?)",
                            (key, outcome, retain))
+            # Save the failed delivery first. On redelivery retry only the PV
+            # callback, never another DM to a recipient who cannot receive it.
+            if outcome == "dm_unavailable":
+                try:
+                    reply = await self.authorize({"id": job["payload"]["notice_id"]},
+                                                 endpoint="/notifications/dm-unavailable")
+                    if type(reply.get("applied")) is not bool:
+                        raise QueueError("protocol_error")
+                except QueueError:
+                    await self.broker.post(path + "retry", lease)
+                    raise
+                outcome = "undeliverable"
             await self.broker.post(path + "ack", lease)
             with closing(sqlite3.connect(self.pv.operation_db)) as db, db:
                 db.execute("UPDATE notification_receipts SET expires=? WHERE id=?",

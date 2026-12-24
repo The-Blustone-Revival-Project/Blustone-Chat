@@ -531,7 +531,8 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
         if export or len(readable) > 1900:
             if len(encoded) > interaction.filesize_limit:
                 return await send(interaction, "That result is too large for Discord. Use the authenticated account website for exports.")
-            filename = "blustone-export.json" if export else "pv-result.json"
+            # Avoid Discord's inline JSON preview without changing the signed bytes.
+            filename = "blustone-export" if export else "pv-result.json"
             if export:
                 expires_at = int(time.time()) + pv.export_hours * 3600
                 duration = f"{pv.export_hours} {'hour' if pv.export_hours == 1 else 'hours'}"
@@ -746,8 +747,6 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
                         if key not in draft:
                             return await send(click, "That preference is no longer available. Reopen Notifications.")
                         draft[key] = desired
-                        if "server_ids" in draft:
-                            draft["server_ids"] = []
                         body = encode(draft)
                         pv.prepare(operation_key, actor, "PUT", path, body, None)
                         result = await pv.submit(operation_key, actor, "PUT", path, body, None)
@@ -765,7 +764,106 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
             button.callback = toggle
             view.add_item(button)
 
+        game = discord.ui.Button(label="Game worlds and global mute", row=1)
+
+        async def open_settings(click):
+            if str(click.user.id) != actor or click.guild_id is not None or view.is_finished():
+                return
+            await click.response.defer()
+            try:
+                result = await pv.call("GET", "/players/me/game-notifications", actor=actor)
+                if result["status"] != 200:
+                    return await show(click, result)
+                await show_game_settings(click, actor, data_of(result))
+            except PVUnavailable:
+                await send(click, "I couldn't load your game preferences. Please try again.")
+
+        game.callback = open_settings
+        view.add_item(game)
         await send(interaction, description, view=view)
+
+    async def show_game_settings(interaction, actor, prefs):
+        path = "/players/me/game-notifications"
+        labels = {"do_not_disturb": "Mute", "temple_detect": "Temple detection",
+                  "hot_deal": "Hot deals", "time_limit_event": "Limited events",
+                  "friend_request": "Friend requests", "msg_receive": "Messages",
+                  "gvg_register": "Guild registration", "gvg_defense": "Guild defense",
+                  "gvg_offense": "Guild offense", "gvg_result": "Guild results"}
+        lock = preference_locks.setdefault(actor, asyncio.Lock())
+
+        def panel(data, world=0, page=0):
+            title = f"World #{world}" if world else "Game defaults"
+            muted = data["global_do_not_disturb"]
+            text = (f"**{title}** · Global mute is **{'on' if muted else 'off'}**.\n"
+                    "Global mute silences all personal notifications, including account notices. "
+                    "It leaves guild announcements alone.\n"
+                    "World mute covers gameplay and maintenance. Worlds inherit defaults unless customized.")
+            controls = discord.ui.View(timeout=300)
+            worlds = data["visited_server_ids"]
+            values = {o["id"]: o["is_active"] for o in data["options"]}
+            values.update({o["id"]: o["is_active"] for o in data["world_overrides"].get(str(world), [])})
+
+            async def change(click, patch=None, selected=world, offset=page):
+                if click.guild_id is not None or str(click.user.id) != actor or controls.is_finished():
+                    return
+                await click.response.defer()
+                async with lock:
+                    if controls.is_finished():
+                        return
+                    try:
+                        if patch is None:
+                            result = await pv.call("GET", path, actor=actor)
+                        else:
+                            key = f"discord_{click.id}"
+                            body = encode(patch)
+                            pv.prepare(key, actor, "PATCH", path, body, None)
+                            result = await pv.submit(key, actor, "PATCH", path, body, None)
+                        if result["status"] != 200:
+                            return await show(click, result)
+                        content, next_view = panel(data_of(result), selected, offset)
+                        await click.edit_original_response(content=content, view=next_view)
+                        controls.stop()
+                    except (PVUnavailable, sqlite3.Error):
+                        await send(click, "I couldn't verify the settings. Reopen Notifications to check.")
+
+            choices = [discord.SelectOption(label="Game defaults", value="0")]
+            choices.extend(discord.SelectOption(label=f"World #{i}", value=str(i))
+                           for i in worlds[page:page+22])
+            if page:
+                choices.append(discord.SelectOption(label="Previous worlds", value="prev"))
+            if page+22 < len(worlds):
+                choices.append(discord.SelectOption(label="More worlds", value="next"))
+            picker = discord.ui.Select(placeholder="Choose a world or edit defaults", options=choices, row=0)
+
+            async def choose(click):
+                item = picker.values[0]
+                if item in ("prev", "next"):
+                    return await change(click, offset=page + (22 if item == "next" else -22))
+                await change(click, selected=int(item))
+
+            picker.callback = choose
+            controls.add_item(picker)
+
+            def button(label, enabled, patch, row):
+                control = discord.ui.Button(label=f"{label} · {'On' if enabled else 'Off'}", row=row,
+                                            style=discord.ButtonStyle.primary if enabled else discord.ButtonStyle.secondary)
+
+                async def toggle(click):
+                    await change(click, patch)
+
+                control.callback = toggle
+                controls.add_item(control)
+
+            button("Global mute", muted, {"global_do_not_disturb": not muted}, 1)
+            for i, (key, label) in enumerate(labels.items()):
+                patch = {"options": [{"id": key, "is_active": 1-values[key]}]}
+                if world:
+                    patch["server_id"] = world
+                button(label, values[key], patch, 2+i//4)
+            return text, controls
+
+        content, controls = panel(prefs)
+        await send(interaction, content, view=controls)
 
     async def show_world_list(interaction, actor, response, details):
         if response["status"] != 200:

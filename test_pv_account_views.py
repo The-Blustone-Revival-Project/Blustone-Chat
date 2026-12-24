@@ -226,11 +226,17 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         client = discord.Client(intents=discord.Intents.none())
         prefs = {"account_notices": True, "entry_notices": False,
                  "maintenance_reminders": True, "server_ids": [1]}
+        game = {"options": [{"id": key, "is_active": 0} for key in (
+            "do_not_disturb", "temple_detect", "hot_deal", "time_limit_event", "friend_request",
+            "msg_receive", "gvg_register", "gvg_defense", "gvg_offense", "gvg_result")],
+            "visited_server_ids": [4], "global_do_not_disturb": False,
+            "world_overrides": {"4": [{"id": "hot_deal", "is_active": 1}]}}
         worlds = [{"server": {"owner_discord_id": "456"}}]
 
         async def call(method, path, **kwargs):
             data = {
                 "/players/me/notifications": prefs,
+                "/players/me/game-notifications": game,
                 "/players/me/requests/request-a/export": {"payload": "signed-content"},
                 "/players/me": {"pvid": 123, "display_name": "Player",
                                 "profile_url": "https://example.invalid/profile.png"},
@@ -264,21 +270,38 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         await confirmation.children[0].callback(click)
         delivered = click.followup.send.call_args
         self.assertIn("available here for 12 hours. This message will expire", delivered.args[0])
+        self.assertEqual(delivered.kwargs["file"].filename, "blustone-export")
         self.assertEqual(delivered.kwargs["file"].fp.read(), b'{"payload":"signed-content"}')
         pv.call.assert_awaited_with("GET", "/players/me/requests/request-a/export", actor="123")
         pv.schedule_export_message.assert_called_once()
         await menu["Notifications"].callback(click)
         view = click.followup.send.call_args.kwargs["view"]
         self.assertIn("Account notices · On", [getattr(child, "label", "") for child in view.children])
-        self.assertEqual(len(view.children), 3)
+        self.assertEqual(len(view.children), 4)
         pv.submit.return_value = {"status": 200, "body": {"data": {
-            **prefs, "account_notices": False, "server_ids": []}}}
+            **prefs, "account_notices": False}}}
         click.edit_original_response = AsyncMock()
         await view.children[0].callback(click)
         saved = json.loads(pv.prepare.call_args.args[4])
-        self.assertEqual(saved, {**prefs, "account_notices": False, "server_ids": []})
+        self.assertEqual(saved, {**prefs, "account_notices": False})
         self.assertEqual(view.children[0].label, "Account notices · Off")
         click.edit_original_response.assert_awaited_once()
+        await view.children[-1].callback(click)
+        panel = click.followup.send.call_args.kwargs["view"]
+        pv.submit.return_value = {"status": 200, "body": {"data": {**game, "global_do_not_disturb": True}}}
+        global_button = next(b for b in panel.children if getattr(b, "label", "") == "Global mute · Off")
+        await global_button.callback(click)
+        self.assertEqual(json.loads(pv.prepare.call_args.args[4]), {"global_do_not_disturb": True})
+        panel = click.edit_original_response.call_args.kwargs["view"]
+        picker = next(b for b in panel.children if isinstance(b, discord.ui.Select))
+        picker._values = ["4"]
+        await picker.callback(click)
+        panel = click.edit_original_response.call_args.kwargs["view"]
+        self.assertIn("Hot deals · On", [getattr(b, "label", "") for b in panel.children])
+        mute = next(b for b in panel.children if getattr(b, "label", "") == "Mute · Off")
+        await mute.callback(click)
+        self.assertEqual(json.loads(pv.prepare.call_args.args[4]),
+                         {"server_id": 4, "options": [{"id": "do_not_disturb", "is_active": 1}]})
         for action in ("Sign out all devices", "Delete account"):
             await menu[action].callback(click)
             self.assertNotIn("json", click.followup.send.call_args.args[0])
