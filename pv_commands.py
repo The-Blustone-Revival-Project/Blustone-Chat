@@ -80,6 +80,7 @@ ACCOUNT = {
     "request-deletion": Operation("POST", "/players/me/requests"),
     "photo": Operation("PUT", "/players/me/photo"),
     "nickname-set": Operation("PUT", "/players/me/nickname", "nickname"),
+    "preferred-world": Operation("GET", "/players/me/preferred-world"),
     "notifications": Operation("GET", "/players/me/notifications"),
 }
 SERVERS = {
@@ -112,6 +113,8 @@ PV_CHAT_TOOL = {
     "description": (
         "Run a Blustone account, world, or administration action explicitly requested in this DM. "
         "Natara sends the result or confirmation directly in Discord. Use summary for My profile, "
+        "Use preferred-world with empty target and value to show or change automatic login worlds. "
+        "The player must select a button in the DM. "
         "show for a world's details, catalog for the game catalog, and role for your permissions. "
         "Use request-export to request, check and deliver an export. Use the separate nickname tool for nicknames. "
         "Use operator-agreement with a world ID and empty value to show the current agreement and open the "
@@ -128,7 +131,7 @@ PV_CHAT_TOOL = {
             "new: enabled boolean and optional expiration_mode (default, at, none) and expires_at timestamp; "
             "owner: discord_user_id; principal-set: role (none, server_owner, pv_owner); freeze: frozen boolean and optional resume_at timestamp. "
             "Use RFC 3339 timestamps. register/edit: languages, localizations, public_url, resource_version as a string, "
-            "resource_download_url, health_check_url. settings-set requires the full settings object. Otherwise empty."
+            "resource_download_url, health_check_url, supports_export and supports_deletion booleans. settings-set requires the full settings object. Otherwise empty."
         )},
     }, "required": ["action", "target", "value"], "additionalProperties": False},
 }
@@ -136,7 +139,7 @@ PV_CHAT_TOOL = {
 MENU_ROWS = {
     "account": (
         (("summary", "My profile"), ("link", "Create or link account"), ("photo", "Sync Photo")),
-        (("nickname-set", "Change nickname"), ("notifications", "Notifications")),
+        (("nickname-set", "Change nickname"), ("notifications", "Notifications"), ("preferred-world", "Preferred world")),
         (("request-export", "Request export"),),
         (("revoke", "Sign out all devices"), ("request-deletion", "Delete account")),
         tuple(POLICY_TITLES.items()),
@@ -184,6 +187,9 @@ def server_title(server):
     return (translations.get("en") or next(iter(translations.values()), {})).get("name") or "Unnamed world"
 
 
+WORLD_CAPABILITIES = {"supports_export": "Account export", "supports_deletion": "Account deletion"}
+
+
 def world_flags(world):
     server = world.get("server", world)
     return {
@@ -191,6 +197,7 @@ def world_flags(world):
         "disabled": not server.get("disabled", False) and not server.get("erased", False),
         "crowded": bool(server.get("crowded")),
         "new": bool(server.get("new")),
+        **{key: server.get(key) is True for key in WORLD_CAPABILITIES},
     }
 
 
@@ -265,11 +272,6 @@ class PVClient:
         if not all(values) or any(not Path(values[i]).is_file() for i in (0, 2, 3, 4)):
             raise ValueError("Configure the Natara PV bridge, origin, CA and client identity files.")
         return cls(*values, state_dir / "pv-operations.sqlite3", export_hours=export_hours)
-
-    async def service_message(self, action, body):
-        if action not in ("claim", "renew", "ack"):
-            raise ValueError("Unknown service-message action")
-        return await self.call("POST", "/messages/" + action, body=encode(body), service_queue=True)
 
     async def call(self, method, path, *, actor=None, body=b"", key=None, revision=None, probe=False,
                    service_queue=False):
@@ -410,7 +412,7 @@ async def save_nickname(pv, actor, operation_key, nickname, approval_model):
     return await pv.submit(operation_key, actor, "PUT", path, body, None)
 
 
-def add_pv_commands(discord, tree, pv, chat_actions=None):
+def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
     """Register DM menus and optionally expose their action handlers to Natara chat."""
     if pv is None:
         return
@@ -534,7 +536,7 @@ def add_pv_commands(discord, tree, pv, chat_actions=None):
                 expires_at = int(time.time()) + pv.export_hours * 3600
                 duration = f"{pv.export_hours} {'hour' if pv.export_hours == 1 else 'hours'}"
                 message = await interaction.followup.send(
-                    f"Your export is available here for {duration}. This message will expire <t:{expires_at}:R>.",
+                    ("Some services could not contribute. See the signed status list. " if isinstance(data, dict) and isinstance(data.get("payload"), dict) and data["payload"].get("complete") is False else "") + f"Your export is available here for {duration}. This message will expire <t:{expires_at}:R>.",
                     file=discord.File(BytesIO(encoded), filename), wait=True,
                     allowed_mentions=discord.AllowedMentions.none(),
                 )
@@ -581,22 +583,16 @@ def add_pv_commands(discord, tree, pv, chat_actions=None):
         await send(interaction, "\n".join(lines))
 
     async def deliver_requested_export(interaction, actor, response, requested_ns):
-        gate = getattr(pv, "erasure_gate", None)
-        journal = getattr(pv, "erasure_journal", None)
-        async with gate.activity() if gate is not None else nullcontext():
-            if journal is not None and not journal.permitted(actor, requested_ns):
-                return
-            await fetch_export(interaction, actor, response, requested_ns)
-
-    async def fetch_export(interaction, actor, response, requested_ns):
+        # Poll outside the erasure gate. Holding it while waiting for
+        # Chat's own contribution would prevent that worker from running.
         request = data_of(response)
         request_id = request.get("id") if isinstance(request, dict) else None
         if not isinstance(request_id, str) or not REQUEST_ID.fullmatch(request_id):
             return await send(interaction, "The export request was accepted, but I couldn't identify the download.")
         export_path = f"/players/me/requests/{request_id}"
         if request.get("pv_status") == "pending":
-            for _ in range(2):
-                await asyncio.sleep(1)
+            for delay in (1, 1, 2, 3, *([5] * 126)):
+                await asyncio.sleep(delay)
                 try:
                     progress = await pv.call("GET", export_path, actor=actor)
                 except PVUnavailable:
@@ -610,11 +606,107 @@ def add_pv_commands(discord, tree, pv, chat_actions=None):
             return await send(interaction, "Your export is still being prepared. Try requesting an export again later.")
         if request.get("pv_status") != "completed":
             return await send(interaction, "Your export isn't available for download. You can request a new export.")
+        gate = getattr(pv, "erasure_gate", None)
+        journal = getattr(pv, "erasure_journal", None)
+        async with gate.activity() if gate is not None else nullcontext():
+            if journal is not None and not journal.permitted(actor, requested_ns):
+                return
+            try:
+                download = await pv.call("GET", export_path + "/export", actor=actor)
+            except PVUnavailable:
+                return await send(interaction, "Your export was created, but I couldn't retrieve it. Please try again later.")
+            return await show(interaction, download, export=True, export_owner=actor, requested_ns=requested_ns)
+
+    async def preferred_world(interaction, actor, response):
+        if response["status"] != 200:
+            return await show(interaction, response, action="summary")
+        current = data_of(response)["server_id"]
+        language = {"ja":"ja", "ko":"ko", "zh-CN":"zh", "zh-TW":"zh-hant"}.get(
+            str(getattr(interaction, "locale", "")), "en")
+        # Clearing a gone world must remain possible even if the catalog is empty.
         try:
-            download = await pv.call("GET", export_path + "/export", actor=actor)
+            result = await pv.call("GET", "/catalog?language=" + language)
         except PVUnavailable:
-            return await send(interaction, "Your export was created, but I couldn't retrieve it. Please try again later.")
-        return await show(interaction, download, export=True, export_owner=actor, requested_ns=requested_ns)
+            result = {"status": 503}
+        catalog = data_of(result) if result["status"] == 200 else {}
+        names = {row["srv_id"]: row["name"] for row in catalog.get("app_srv_name_list", [])}
+        worlds = [row["srv_id"] for row in catalog.get("app_srv_list", [])
+                  if row.get("state") in (1, 2, 3, 4)]
+        lock = asyncio.Lock()
+        view = discord.ui.View(timeout=300)
+
+        def label(world):
+            if world is None:
+                return "Automatic"
+            return f"#{world} · {names.get(world) or 'World'}"[:80]
+
+        def owned(click):
+            return (str(click.user.id) == actor and click.guild_id is None and
+                    click.channel.type == discord.ChannelType.private and not view.is_finished())
+
+        def choice(world, row):
+            button = discord.ui.Button(label=label(world), row=row, disabled=world == current,
+                                       style=discord.ButtonStyle.primary if world == current else discord.ButtonStyle.secondary)
+
+            async def save(click):
+                if not owned(click):
+                    return
+                await click.response.defer()
+                async with lock:
+                    if view.is_finished():
+                        return
+                    path = "/players/me/preferred-world"
+                    key = f"discord_{click.id}"
+                    body = encode({"server_id": world})
+                    try:
+                        pv.prepare(key, actor, "PUT", path, body, None)
+                        saved = await pv.submit(key, actor, "PUT", path, body, None)
+                    except (PVUnavailable, sqlite3.Error):
+                        view.stop()
+                        return await click.edit_original_response(
+                            content="I couldn't verify the save. Reopen Preferred world to check.", view=None)
+                    if saved["status"] == 409 and error_code(saved) == "world_unavailable":
+                        return await send(click, "That world is unavailable. Choose another or reopen the list.")
+                    if saved["status"] != 200:
+                        return await show(click, saved)
+                    view.stop()
+                    await click.edit_original_response(
+                        content=f"Preferred world saved · **{plain(label(world))}**. Applies at your next automatic login.",
+                        allowed_mentions=discord.AllowedMentions.none(), view=None)
+
+            button.callback = save
+            view.add_item(button)
+
+        def page(index):
+            view.clear_items()
+            for position, world in enumerate(worlds[index:index+12]):
+                choice(world, position//3)
+            choice(None, 4)
+            for title, offset in (("Previous", index-12), ("Next", index+12)):
+                if 0 <= offset < len(worlds):
+                    button = discord.ui.Button(label=title, row=4)
+
+                    async def turn(click, start=offset):
+                        if owned(click):
+                            await click.response.edit_message(content=page(start), view=view,
+                                                              allowed_mentions=discord.AllowedMentions.none())
+
+                    button.callback = turn
+                    view.add_item(button)
+            text = (f"**Preferred world** · {plain(label(current))}\n"
+                    "Choose a world for automatic login. Automatic uses your last world, then the language default "
+                    "if you have no history. A manual in-game selection applies to that login only.")
+            if result["status"] != 200:
+                text += "\nThe world list is temporarily unavailable."
+            elif current is not None and current not in worlds:
+                text += "\nYour preferred world is currently unavailable."
+            if not worlds:
+                text += "\nThere are no available worlds to choose from."
+            if len(worlds) > 12:
+                text += f"\nPage {index//12+1} of {(len(worlds)+11)//12}"
+            return text
+
+        await send(interaction, page(0), view=view)
 
     async def show_notifications(interaction, actor, response):
         if response["status"] != 200:
@@ -745,14 +837,14 @@ def add_pv_commands(discord, tree, pv, chat_actions=None):
                 editable = owner and not server.get("erased")
                 view = discord.ui.View(timeout=300)
                 labels = {"maintenance": "Maintenance", "disabled": "Enabled",
-                          "crowded": "Crowded", "new": "New"}
+                          "crowded": "Crowded", "new": "New", **WORLD_CAPABILITIES}
                 for field, label in labels.items():
                     enabled = flags[field]
                     state = "On" if enabled else "Off"
                     if field == "maintenance" and enabled and not world.get("manual_maintenance_active"):
                         state = "Scheduled"
-                    can_edit = editable and (field in ("maintenance", "disabled") or role == "pv_owner")
-                    button = discord.ui.Button(label=f"{label} · {state}", row=0, disabled=not can_edit,
+                    can_edit = editable and (field in WORLD_CAPABILITIES or field in ("maintenance", "disabled") or role == "pv_owner")
+                    button = discord.ui.Button(label=f"{label} · {state}", row=3 if field in WORLD_CAPABILITIES else 0, disabled=not can_edit,
                                                style=discord.ButtonStyle.success if enabled else discord.ButtonStyle.secondary)
 
                     async def toggle(click, key=field, allowed=can_edit):
@@ -782,11 +874,14 @@ def add_pv_commands(discord, tree, pv, chat_actions=None):
                             payload = {"disabled": flags[key]} if key == "disabled" else {"enabled": not flags[key]}
                             if key == "new" and payload["enabled"]:
                                 payload["expiration_mode"] = "default"
+                            method, mutation = "PUT", f"{path}/{key}"
+                            if key in WORLD_CAPABILITIES:
+                                method, mutation = "PATCH", path
+                                payload = {key: not flags[key]}
                             serialized = encode(payload)
                             operation_key = f"discord_{click.id}"
-                            mutation = f"{path}/{key}"
-                            pv.prepare(operation_key, actor, "PUT", mutation, serialized, revision)
-                            result = await pv.submit(operation_key, actor, "PUT", mutation, serialized, revision)
+                            pv.prepare(operation_key, actor, method, mutation, serialized, revision)
+                            result = await pv.submit(operation_key, actor, method, mutation, serialized, revision)
                             if result["status"] != 200:
                                 return await show(click, result)
                             try:
@@ -814,7 +909,10 @@ def add_pv_commands(discord, tree, pv, chat_actions=None):
                 if (not server.get("erased") and str(server.get("owner_discord_id")) == actor
                         and world.get("operator_agreement_accepted") is not True):
                     view.add_item(action_button("operator-agreement", "Review operator agreement", 2, actor, target))
-                return format_read("show", world), view
+                text = format_read("show", world)
+                if editable:
+                    text += "\nDeclare support only after your world worker is configured. Changes apply to future requests."
+                return text, view
 
             text, view = details_card(data_of(response))
             return await send(interaction, text, view=view)
@@ -850,7 +948,9 @@ def add_pv_commands(discord, tree, pv, chat_actions=None):
                     if name == "servers" and action == "show":
                         return await show_world_details(interaction, target)
                     response = await pv.call("GET", path, actor=None if action == "catalog" else actor)
-                    if action == "notifications":
+                    if action == "preferred-world":
+                        await preferred_world(interaction, actor, response)
+                    elif action == "notifications":
                         await show_notifications(interaction, actor, response)
                     elif name == "servers" and action == "list":
                         await show_world_list(interaction, actor, response, show_world_details)
@@ -1155,7 +1255,6 @@ def add_pv_commands(discord, tree, pv, chat_actions=None):
             button.callback = clicked
             return button
 
-        @tree.command(name=name, description=description)
         @discord.app_commands.allowed_contexts(guilds=False, dms=True, private_channels=False)
         async def command(interaction: discord.Interaction):
             if interaction.guild_id is not None or interaction.channel.type != discord.ChannelType.private:
@@ -1173,6 +1272,12 @@ def add_pv_commands(discord, tree, pv, chat_actions=None):
             heading = {"account": "Your Blustone account", "servers": "Blustone game worlds",
                        "platform": "Platform-V administration"}[name]
             await send(interaction, f"**{heading}**\nChoose what you'd like to do.", view=view)
+
+        if name == "platform" and broadcasts is not None:
+            from guild_broadcasts import register_platform
+            register_platform(tree, broadcasts, command)
+        else:
+            tree.command(name=name, description=description)(command)
 
     register("account", "Manage your own Blustone account in this DM.", ACCOUNT)
     register("servers", "View or manage game servers in this DM.", SERVERS)

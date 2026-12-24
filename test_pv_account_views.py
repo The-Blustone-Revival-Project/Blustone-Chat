@@ -11,6 +11,54 @@ from service_health import ServiceHealth
 
 
 class AccountViewTests(unittest.IsolatedAsyncioTestCase):
+    async def test_preferred_world_is_private_and_requires_player_click(self):
+        client = discord.Client(intents=discord.Intents.none())
+        self.addAsyncCleanup(client.close)
+        rows = [{"srv_id":i, "state":5 if i == 2 else 1} for i in range(1,15)]
+        catalog = {"app_srv_list":rows, "app_srv_name_list":[{"srv_id":14,"name":"Test"}]}
+        saved = {"status":200, "body":{"data":{"server_id":14}}}
+        pv = NS(call=AsyncMock(side_effect=[
+            {"status":200, "body":{"data":{"server_id":2}}},
+            {"status":200, "body":{"data":catalog}}]), prepare=Mock(),
+            submit=AsyncMock(side_effect=[
+                {"status":409,"body":{"error":{"code":"world_unavailable"}}}, saved]))
+        actions = {}
+        natara_commands(discord, client, ServiceHealth(), pv, actions)
+
+        def click(actor=123, guild=None):
+            return NS(user=NS(id=actor), id=123456, guild_id=guild,
+                      channel=NS(type=discord.ChannelType.private),
+                      response=NS(is_done=lambda:True, defer=AsyncMock(),edit_message=AsyncMock()),
+                      edit_original_response=AsyncMock(),followup=NS(send=AsyncMock()))
+
+        msg = click()
+        await actions["preferred-world"](msg, "preferred-world", chat=True)
+        pv.call.assert_any_await("GET", "/players/me/preferred-world", actor="123")
+        view = msg.followup.send.await_args.kwargs["view"]
+        self.assertIn("unavailable",msg.followup.send.await_args.args[0])
+        self.assertFalse(any(b.label.startswith("#2 ") for b in view.children))
+        await next(b for b in view.children if b.label=="Next").callback(msg)
+        button = next(b for b in view.children if b.label=="#14 · Test")
+        await button.callback(click(456))
+        await button.callback(click(guild=123))
+        pv.submit.assert_not_awaited()
+        await button.callback(msg)
+        self.assertIn("unavailable",msg.followup.send.await_args.args[0])
+        await button.callback(click())
+        args = pv.submit.await_args.args
+        self.assertEqual(args[1:4], ("123","PUT","/players/me/preferred-world"))
+        self.assertEqual(json.loads(args[4]), {"server_id":14})
+        self.assertTrue(view.is_finished())
+
+        pv.call.side_effect = [saved, {"status":503,"body":{}}]
+        pv.submit.side_effect = [{"status":200,"body":{"data":{"server_id":None}}}]
+        await actions["preferred-world"](msg, "preferred-world", chat=True)
+        clear = msg.followup.send.await_args.kwargs["view"].children[0]
+        self.assertEqual(clear.label,"Automatic")
+        await clear.callback(click())
+        self.assertEqual(json.loads(pv.submit.await_args.args[4]), {"server_id":None})
+
+
     async def test_operator_agreement_requires_owner_confirmation_for_exact_edition(self):
         client = discord.Client(intents=discord.Intents.none())
         self.addAsyncCleanup(client.close)
@@ -159,6 +207,13 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         updated = interaction.edit_original_response.call_args.kwargs["view"]
         self.assertIn("Maintenance · On", [item.label for item in updated.children])
         self.assertIn("Clear it manually", interaction.edit_original_response.call_args.kwargs["content"])
+        for label, field in (("Account export", "supports_export"), ("Account deletion", "supports_deletion")):
+            control = next(item for item in updated.children if item.label == label + " · Off")
+            self.assertFalse(control.disabled)
+            await control.callback(interaction)
+            self.assertEqual(pv.submit.call_args.args[2:], ("PATCH", "/servers/1",
+                             ('{"' + field + '":true}').encode(), "7"))
+            updated = interaction.edit_original_response.call_args.kwargs["view"]
         permissions["role"] = "pv_owner"
         await section.accessory.callback(interaction)
         owner_view = interaction.response.send_message.call_args.kwargs["view"]

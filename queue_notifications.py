@@ -10,40 +10,39 @@ from urllib.parse import urlsplit
 import aiohttp
 
 from chat_erasure import DISCORD_ID, QueueError, epoch_ns
-from player_notifications import NotificationWorker
-from pv_commands import PVUnavailable
+from player_notifications import GAME_NOTICES, NotificationWorker
+from chat_erasure import opaque, ErasureWorker, TYPE, Delivery, Lease
 from service_metrics import emit
 
 TOKEN = re.compile(r"[a-zA-Z0-9_-]{1,128}")
-PREFERENCES = {
-    "account_suspended": "account_notices",
-    "maintenance_entry_denied": "entry_notices",
-    "maintenance_reminder": "maintenance_reminders",
-}
+KINDS = set(GAME_NOTICES) | {"account_suspended", "maintenance_entry_denied", "maintenance_reminder"}
 
 
 class NotificationQueue:
     """Use the Chat consumer identity only on the configured queue origin."""
 
-    def __init__(self):
+    def __init__(self, queue="notification"):
+        if queue not in ("notification", "broadcast", "account-delete-chat", "export-chat"):
+            raise ValueError("Unsupported queue")
         origin = os.environ.get("NATARA_QUEUE_ORIGIN", "")
         url = urlsplit(origin)
         if (url.scheme != "https" or not url.hostname or url.username is not None
                 or url.path not in ("", "/") or url.query or url.fragment
                 or "\\" in origin or url.port == 0):
             raise ValueError("NATARA_QUEUE_ORIGIN must be a private HTTPS origin")
-        self.base = origin.rstrip("/") + "/v1/notification/"
+        self.base = origin.rstrip("/") + f"/v1/{queue}/"
         self.tls = ssl.create_default_context(cafile=os.environ["NATARA_QUEUE_CA"])
         self.tls.minimum_version = ssl.TLSVersion.TLSv1_3
         self.tls.load_cert_chain(os.environ["NATARA_QUEUE_CERT"], os.environ["NATARA_QUEUE_KEY"])
 
-    async def post(self, path, body):
+    async def post(self, path, body, *, key=None, session=None):
         try:
-            async with self.session.post(self.base + path, json=body, ssl=self.tls,
+            headers = {"Idempotency-Key": key} if key else {}
+            async with (session or self.session).post(self.base + path, json=body, ssl=self.tls, headers=headers,
                                          allow_redirects=False) as response:
                 if response.status == 204:
                     return None
-                if response.status == 200 and path == "claim":
+                if response.status == 200 and path in ("claim", "submit"):
                     job = await response.json()
                     if isinstance(job, dict):
                         return job
@@ -61,9 +60,11 @@ def template(payload):
     if not isinstance(subject, str) or not DISCORD_ID.fullmatch(subject) or int(subject) >= 2**64:
         raise ValueError
     kind = payload.get("kind")
-    if not isinstance(kind, str) or kind not in PREFERENCES:
+    if not isinstance(kind, str) or kind not in KINDS:
         raise ValueError
-    fields = {"type", "recipient_discord_id", "kind"}
+    if not opaque(payload.get("notice_id")):
+        raise ValueError
+    fields = {"notice_id", "type", "recipient_discord_id", "kind"}
     row = {"kind": kind}
     end = None
     if kind == "account_suspended":
@@ -100,31 +101,6 @@ class BrokerNotificationWorker(NotificationWorker):
             self.broker.session = session
             await super().run(armed)
 
-    async def permitted(self, subject, kind, world):
-        try:
-            response = await self.pv.call("GET", "/players/me/notifications", actor=subject)
-        except (PVUnavailable, OSError, TimeoutError):
-            raise QueueError("unavailable") from None
-        body = response.get("body")
-        status = response.get("status")
-        if status == 404 and isinstance(body, dict) and isinstance(body.get("error"), dict):
-            if body["error"].get("code") == "not_linked":
-                return False
-        if status != 200:
-            raise QueueError({401: "invalid_credentials", 403: "forbidden"}.get(status, "unavailable"))
-        prefs = body.get("data") if isinstance(body, dict) else None
-        key = PREFERENCES[kind]
-        if not isinstance(prefs, dict) or type(prefs.get(key)) is not bool:
-            raise QueueError("protocol_error")
-        if kind == "maintenance_reminder":
-            # With no explicit selection, PV targets the last visited world at publication.
-            ids = prefs.get("server_ids")
-            if not isinstance(ids, list) or any(type(i) is not int for i in ids):
-                raise QueueError("protocol_error")
-            if ids and int(world) not in ids:
-                return False
-        return prefs[key]
-
     async def deliver(self, job, deadline):
         try:
             subject, row, end = template(job["payload"])
@@ -139,12 +115,18 @@ class BrokerNotificationWorker(NotificationWorker):
                 if now >= end:
                     return "expired"
                 deadline = min(end, deadline)
-            # scheduled_ms is a due time. It cannot establish creation after an erasure.
-            if self.journal and not self.journal.permitted(subject, 0):
+            # A broker lease grants delivery responsibility, never consent.
+            decision = await self.authorize( {"id": job["payload"]["notice_id"]})
+            if decision == {"allowed": False}:
                 return "undeliverable"
-            if not await self.permitted(subject, row["kind"], job["payload"].get("server_id")):
-                return "undeliverable"
-            return await self.send(row, subject, deadline, 0)
+            if decision.get("allowed") is not True or decision.get("payload") != job["payload"]:
+                raise QueueError("protocol_error")
+            try:
+                created = epoch_ns(decision["created_at"])
+                deadline = min(deadline, epoch_ns(decision["expires_at"]))
+            except (KeyError, ValueError, OverflowError, OSError):
+                raise QueueError("protocol_error") from None
+            return await self.send(row, subject, deadline, created)
 
     async def once(self):
         job = await self.broker.post("claim", {"wait_seconds": 15, "lease_seconds": 120})
@@ -184,3 +166,60 @@ class BrokerNotificationWorker(NotificationWorker):
                 db.execute("UPDATE notification_receipts SET expires=? WHERE id=?",
                            (self.clock() // 10**9 + 86400, key))
         emit("player_notification", outcome=outcome)
+
+
+class BrokerErasureWorker(ErasureWorker):
+    """Adapt broker leases to the existing single-flight erasure journal."""
+
+    def __init__(self, *args, broker=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.broker = broker or NotificationQueue("account-delete-chat")
+
+    async def run(self, armed=None):
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=25),
+                                         cookie_jar=aiohttp.DummyCookieJar()) as session:
+            self.broker.session = session
+            await super().run(armed)
+
+    async def renew(self, delivery):
+        # Renewal gives 900 seconds. Discount round-trip time and a safety margin.
+        start = self.clock()
+        await self.broker.post(self.path + "renew", {"lease": delivery.token})
+        return start + 890 * 10**9
+
+    async def once(self):
+        job = await self.broker.post("claim", {"lease_seconds": 300})
+        if job is None:
+            return
+        try:
+            payload = job["payload"]
+            if (not TOKEN.fullmatch(job["id"]) or not TOKEN.fullmatch(job["lease"])
+                    or not isinstance(payload, dict) or payload["type"] != TYPE
+                    or set(payload) != {"event_id", "created_at", "type", "discord_user_id"}
+                    or not opaque(payload["event_id"]) or not DISCORD_ID.fullmatch(payload["discord_user_id"])
+                    or int(payload["discord_user_id"]) >= 2**64 or type(job["until_ms"]) is not int):
+                raise ValueError
+            # PV's original event time protects activity after a new account link.
+            delivery = Delivery(payload["event_id"], job["lease"], payload["discord_user_id"],
+                                epoch_ns(payload["created_at"]), job["until_ms"] * 10**6)
+            if delivery.cutoff > self.clock():
+                raise ValueError
+        except (KeyError, TypeError, ValueError, OverflowError):
+            raise QueueError("protocol_error") from None
+        self.path = f"jobs/{job['id']}/"
+        lease = Lease(self, delivery)
+        lease.check()
+        renewer = asyncio.create_task(lease.keep_alive())
+        try:
+            try:
+                reason = await self.erase(delivery, lease)
+            except (OSError, sqlite3.Error, TimeoutError):
+                reason = "storage_unavailable"
+        finally:
+            renewer.cancel()
+            await asyncio.gather(renewer, return_exceptions=True)
+        lease.check()
+        # A lost acknowledgement is safe. The journal recognizes the event ID.
+        action = "retry" if reason else "ack"
+        await self.broker.post(self.path + action, {"lease": delivery.token})
+        emit("chat_erasure", outcome=action, reason=reason or "none")

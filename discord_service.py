@@ -16,7 +16,7 @@ from types import SimpleNamespace
 
 from attack_videos import ATTACK_VIDEO_TOOL, finish_attack_reply, has_attack_video, link_attack_videos, load_attack_videos
 from content_paths import CATALOG_ROOT
-from chat_erasure import ActivityGate, ErasureJournal, ErasureWorker, epoch_ns, runtime_lock
+from chat_erasure import ActivityGate, ErasureJournal, epoch_ns, runtime_lock
 from discord_config import (
     Config, load_actors, load_common_knowledge, read_config, relevant_knowledge,
     roster_names,
@@ -32,7 +32,7 @@ from player_feedback import (
     CLOSE_FEEDBACK_TOOL, FEEDBACK_TOOL, PlayerFeedback, classify_feedback, feedback_message, model_feedback,
     public_feedback,
 )
-from player_notifications import NotificationWorker
+from queue_notifications import BrokerNotificationWorker, BrokerErasureWorker
 from pv_commands import (NICKNAME_TOOL, POLICY_TITLES, PV_CHAT_TOOL, PVClient, add_pv_commands, check_chat_nickname,
                          policy_message, published_page, save_nickname, snowflake_ns)
 from remembered_facts import RememberedFacts, parse_remember, remember_reply
@@ -100,7 +100,7 @@ def natara_status(quota_error):
     return f"{maintenance} Character appearances are closed for now because {reason}."
 
 
-def natara_commands(discord, client, health, pv=None, chat_actions=None):
+def natara_commands(discord, client, health, pv=None, chat_actions=None, broadcasts=None):
     tree = discord.app_commands.CommandTree(client)
 
     @tree.command(name="status", description="Show Blustone service and game world status.")
@@ -109,14 +109,17 @@ def natara_commands(discord, client, health, pv=None, chat_actions=None):
         await interaction.response.send_message(health.status(), suppress_embeds=True,
                                                 allowed_mentions=discord.AllowedMentions.none())
 
-    add_pv_commands(discord, tree, pv, chat_actions)
+    if broadcasts is not None:
+        from guild_broadcasts import register
+        register(tree, broadcasts)
+    add_pv_commands(discord, tree, pv, chat_actions, broadcasts)
     return tree
 
 
 def natara_reply(text, status, *, direct_message, operating_characters, key, history=(),
                  development_invite="", developers=(), speaking_to_developer=False, feedback_lookup=None,
                  current_feedback=None, feedback_close=None, pv_commands_enabled=False, nickname_check=None,
-                 pv_action=None, policy_lookup=None):
+                 pv_action=None, policy_lookup=None, broadcast_lookup=None, broadcasts_enabled=False, broadcast_proposal=None):
     instructions = (
         "You are Natara, Blustone's customer-service and administration facilitator. "
         "Reply conversationally and briefly. Use the service roles to explain what each service "
@@ -211,7 +214,26 @@ def natara_reply(text, status, *, direct_message, operating_characters, key, his
             {"role": "user", "content": {"message": text[:2000], "prior_exchange": list(history)}},
         ],
     }
+    if broadcasts_enabled:
+        request["input"][0]["content"][0]["text"]["instructions"] += (
+            " Guild broadcasts are separate from personal DMs. Manage Server permission is required. "
+            "Explain /notifications subscribe, unsubscribe, list, clear and test in the destination text channel. "
+            "Topics are platform announcements, world maintenance, deals/events, and guild battles. "
+            "Omit world for all worlds. Platform announcements never take a world. "
+            "Only maintenance is localized. Personal Do Not Disturb does not affect channels. "
+            "Use current_channel_broadcasts for the current channel only. Never claim subscriptions changed. "
+            "Configured developers can DM /platform announcement:<text> minutes:<1-1440> or "
+            "/platform event:<choice> world:<id>. Draft copy if asked. Only the developer can confirm publication."
+        )
     functions = ()
+    if broadcast_lookup is not None:
+        functions += (({"type":"function", "name":"current_channel_broadcasts", "strict":True,
+                        "description":"Show active notification subscriptions in this channel only.",
+                        "parameters":{"type":"object","properties":{},"required":[],"additionalProperties":False}},
+                       lambda args: yaml_prompt({"subscriptions":broadcast_lookup()})),)
+    if broadcast_proposal is not None:
+        from guild_broadcasts import PROPOSE_TOOL
+        functions += ((PROPOSE_TOOL, broadcast_proposal),)
     public_review_reply = None
     policy_reply = None
     if speaking_to_developer and feedback_lookup is not None:
@@ -228,7 +250,7 @@ def natara_reply(text, status, *, direct_message, operating_characters, key, his
                 public_review_reply = item["summary"] if item else "There’s no open player feedback to review."
             return yaml_prompt({"player_feedback": item})
 
-        functions = ((FEEDBACK_TOOL, review_feedback),)
+        functions += ((FEEDBACK_TOOL, review_feedback),)
         if current_feedback is not None and current_feedback.get("state") != "deleted" and feedback_close is not None:
             def close_feedback(arguments):
                 if arguments != {}:
@@ -522,20 +544,12 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
         return (subject in config.developer_discord_ids or bool(known_users)
                 or explicit_id(json.dumps(common_knowledge), subject))
 
-    erasure_worker = (ErasureWorker(pv, ErasureStores(journal, gate, scene_log_dir, feedback, memory, pv,
+    if (enable_erasure or enable_notifications) and pv is None:
+        raise ValueError("Account workers require the PV integration.")
+    erasure_worker = (BrokerErasureWorker(pv, ErasureStores(journal, gate, scene_log_dir, feedback, memory, pv,
                                                     scrub_memory, delete_export, private_gap))
                       if enable_erasure and pv is not None else None)
-    worker_type = NotificationWorker
-    if enable_notifications:
-        source = os.environ.get("NATARA_NOTIFICATION_SOURCE", "pv")
-        if source == "queue":
-            from queue_notifications import BrokerNotificationWorker
-            if pv is None:
-                raise ValueError("Queue notifications require Platform-V preference checks.")
-            worker_type = BrokerNotificationWorker
-        elif source != "pv":
-            raise ValueError("NATARA_NOTIFICATION_SOURCE must be pv or queue")
-    notification_worker = (worker_type(pv, discord, natara, journal=journal, gate=gate)
+    notification_worker = (BrokerNotificationWorker(pv, discord, natara, journal=journal, gate=gate)
                            if enable_notifications and pv is not None else None)
 
     async def expire_scene_logs():
@@ -544,6 +558,20 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
                 await asyncio.to_thread(delete_expired_scene_logs, scene_log_dir, config.scene_log_retention_days)
             await asyncio.sleep(3600)
 
+    broadcasts = None
+    if os.environ.get("NATARA_BROADCASTS_ENABLED") == "1":
+        from guild_broadcasts import Broadcasts
+        if pv is None:
+            raise ValueError("Broadcasts require the PV integration and operations database.")
+        broadcasts = Broadcasts(pv.operation_db, natara, config.developer_discord_ids)
+
+    export_worker = None
+    if mode != "serve" and os.getenv("NATARA_EXPORT_ENABLED") == "1":
+        if pv is None:
+            raise ValueError("Chat exports require the private PV bridge")
+        from account_export import ExportWorker
+        export_worker = ExportWorker(pv, scene_log_dir, feedback.path, gate)
+
     def background_tasks(armed):
         # Retention belongs to the state owner even when PV queue polling is off.
         jobs = []
@@ -551,7 +579,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
             jobs.append(asyncio.create_task(expire_scene_logs()))
         if pv is not None:
             jobs.append(asyncio.create_task(pv.expire_exports(discord, natara, armed)))
-        for worker in (erasure_worker, notification_worker):
+        for worker in (export_worker, erasure_worker, notification_worker, broadcasts if mode != "serve" else None):
             if worker is not None:
                 jobs.append(asyncio.create_task(worker.run(armed)))
         return jobs
@@ -585,7 +613,15 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
         developer_names[str(user.id)] = {"handle": user.name, "display_name": user.display_name}
     health = ServiceHealth(config.status_page_url)
     chat_actions = {}
-    commands = natara_commands(discord, natara, health, pv, chat_actions)
+    commands = natara_commands(discord, natara, health, pv, chat_actions, broadcasts)
+    if broadcasts is not None:
+        @natara.event
+        async def on_guild_remove(guild):
+            broadcasts.remove(guild.id)
+
+        @natara.event
+        async def on_guild_channel_delete(channel):
+            broadcasts.remove(channel.guild.id, channel.id)
 
     async def hide_character(cid):
         try:
@@ -594,7 +630,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
             log.warning("Could not update %s's Discord presence.", config.names[cid])
 
     async def send_status(destination, *, direct_message=False, user_text=None, conversation=None, message_id=None,
-                          player=None, locale=None):
+                          player=None, locale=None, guild_manager=False):
         nonlocal quota_error
         history = ()
         current_feedback = None
@@ -603,6 +639,14 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
         nickname_check = None
         pv_action = None
         policy_lookup = None
+        proposed = None
+
+        def propose(args):
+            nonlocal proposed
+            from guild_broadcasts import proposal
+            if proposed is None:
+                proposed = proposal(args)
+            return yaml_prompt({"pending_confirmation": proposed is not None})
 
         if pv is not None:
             policy_loop = asyncio.get_running_loop()
@@ -768,6 +812,11 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
                                                          nickname_check=nickname_check,
                                                          pv_action=pv_action,
                                                          policy_lookup=policy_lookup,
+                                                         broadcasts_enabled=broadcasts is not None,
+                                                         broadcast_proposal=propose if broadcasts and guild_manager else None,
+                                                         broadcast_lookup=(
+                                                             lambda: broadcasts.listing(*conversation[:2])
+                                                         ) if broadcasts and conversation and not direct_message else None,
                                                          key=config.llm_token)
             except ModelQuotaExhausted as error:
                 if quota_error is None:
@@ -789,7 +838,11 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
                 status = f"{status}\n\n{NATARA_PLATFORM_OFFLINE}"
         started = time.monotonic()
         try:
-            sent = await destination.send(status, allowed_mentions=discord.AllowedMentions.none())
+            options = {}
+            if broadcasts and proposed and guild_manager and conversation and not direct_message:
+                status, options["view"] = broadcasts.confirmation(
+                    conversation[2], conversation[0], conversation[1], proposed)
+            sent = await destination.send(status, allowed_mentions=discord.AllowedMentions.none(), **options)
         except discord.HTTPException:
             emit("discord_delivery", speaker="natara", outcome="error", duration_ms=elapsed_ms(started))
             log.warning("Natara could not deliver the service status.")
@@ -1069,7 +1122,9 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
                 await send_status(natara.get_partial_messageable(message.channel.id, guild_id=guild_id),
                                   user_text=message.content,
                                   conversation=(guild_id, message.channel.id, message.author.id), message_id=message.id,
-                                  locale=getattr(message.guild, "preferred_locale", None))
+                                  locale=getattr(message.guild, "preferred_locale", None),
+                                  guild_manager=bool(broadcasts and isinstance(message.channel, discord.TextChannel)
+                                                     and message.author.guild_permissions.manage_guild))
             return
         accounts = {client.user.id: cid for cid, client in clients.items()
                     if cid != CUSTOMER_SERVICE and client.user and client.user.id in mentioned}
@@ -1221,6 +1276,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
             "ai": ai_status,
             "service_message_queue": (erasure_worker.health if erasure_worker else
                                       "not_configured" if enable_erasure else "disabled"),
+            "guild_broadcast_queue": (broadcasts.health if broadcasts and mode != "serve" else "disabled"),
             "player_notification_queue": (notification_worker.health if notification_worker else
                                           "not_configured" if enable_notifications else "disabled"),
         }

@@ -14,7 +14,7 @@ RUN pip install --no-cache-dir -r requirements.txt \
 
 COPY attack_videos.py content_paths.py discord_config.py discord_service.py ensemble.py fan_art.py hunter_variants.py model_client.py model_prompt.py player_feedback.py portraits.py pv_commands.py remembered_facts.py scene_logging.py scene_service.py service_health.py service_metrics.py ./
 COPY characters.json common-knowledge.shared.json ./
-COPY chat_erasure.py erasure_stores.py player_notifications.py queue_notifications.py ./
+COPY account_export.py chat_erasure.py erasure_stores.py player_notifications.py queue_notifications.py guild_broadcasts.py ./
 
 USER 10001:10001
 STOPSIGNAL SIGINT

@@ -58,8 +58,8 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
                 return execute
 
             pv = NS(operation_db=root / "pv.sqlite3", expire_exports=task("exports"))
-            with (patch("discord_service.ErasureWorker.run", task("erasure")),
-                  patch("discord_service.NotificationWorker.run", task("notifications")),
+            with (patch("queue_notifications.NotificationQueue"), patch("discord_service.BrokerErasureWorker.run", task("erasure")),
+                  patch("discord_service.BrokerNotificationWorker.run", task("notifications")),
                   patch("discord_service.natara_commands") as commands):
                 service = asyncio.create_task(run(
                     discord, cfg, {}, {"hunters": []}, {}, [], mode="worker", pv=pv,
@@ -87,8 +87,8 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
             discord = NS(Client=Mock(return_value=client), Intents=NS(none=NS),
                          AllowedMentions=NS(none=lambda: None))
             cfg = Config("", {CUSTOMER_SERVICE: "fixture"}, {})
-            with (patch("discord_service.ErasureWorker") as erasure,
-                  patch("discord_service.NotificationWorker") as notification,
+            with (patch("discord_service.BrokerErasureWorker") as erasure,
+                  patch("discord_service.BrokerNotificationWorker") as notification,
                   patch("discord_service.natara_commands", side_effect=RuntimeError("listener setup")),
                   self.assertRaisesRegex(RuntimeError, "listener setup")):
                 await run(discord, cfg, {}, {"hunters": []}, {}, [], mode="serve", pv=NS(),

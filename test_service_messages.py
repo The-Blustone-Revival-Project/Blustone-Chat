@@ -1,7 +1,5 @@
 import asyncio
 from contextlib import closing
-from datetime import datetime, timezone
-import json
 from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
@@ -10,15 +8,12 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from chat_erasure import (
-    ActivityGate, Delivery, ErasureJournal, ErasureWorker, Lease, QueueError, TYPE, epoch_ns, runtime_lock, subject_key,
-)
+from chat_erasure import ActivityGate, Delivery, ErasureJournal, Lease, epoch_ns, runtime_lock, subject_key
 from erasure_stores import ErasureStores
 from player_feedback import PlayerFeedback
-from player_notifications import NotificationWorker
-from pv_commands import PVClient, PVUnavailable
-from remembered_facts import RememberedFacts
 from scene_logging import SceneLog
+from remembered_facts import RememberedFacts
+from pv_commands import PVClient
 
 SUBJECT = "123450987654321012"
 OTHER = "987650123456789012"
@@ -28,111 +23,11 @@ CUTOFF = "2026-01-01T00:00:00.200000001Z"
 AFTER = "2026-01-01T00:00:00.300Z"
 
 
-def stamp(ns):
-    return datetime.fromtimestamp(ns / 10**9, timezone.utc).isoformat()
-
-
 def snowflake(date_text):
     return ((epoch_ns(date_text) // 10**6) - 1420070400000) << 22
 
 
-def capture(rows):
-    return [{"status": 200, "body": {"data": rows}}]
-
-
-def delivery(**changes):
-    return {"id": ID, "type": TYPE, "payload": {"discord_user_id": SUBJECT},
-            "created_at": CUTOFF, "lease_until": stamp(time.time_ns() + 120 * 10**9),
-            "lease_token": TOKEN, **changes}
-
-
-class QueueStub:
-    def __init__(self, action_responses):
-        self.responses = action_responses
-        self.calls = []
-
-    async def service_message(self, action, body):
-        self.calls.append((action, body))
-        response = self.responses[action].pop(0)
-        if isinstance(response, Exception):
-            raise response
-        return response
-
-
-class QueueTests(unittest.IsolatedAsyncioTestCase):
-    async def test_empty_invalid_scope_and_pvid_only_are_never_processed(self):
-        for row in (None, delivery(type="player.erasure_requested.v1"),
-                    delivery(payload={"pvid": "123"}), delivery(payload={"discord_user_id": SUBJECT, "pvid": "123"}),
-                    delivery(payload={"discord_user_id": "0" + SUBJECT}), delivery(extra=True)):
-            pv = QueueStub({"claim": capture([row] if row else []),
-                            "ack": [{"status": 200, "body": {"acknowledged": True}}]})
-            erase = AsyncMock()
-            worker = ErasureWorker(pv, erase)
-            if row:
-                with self.assertRaisesRegex(QueueError, "protocol_error"):
-                    await worker.once()
-                self.assertEqual(pv.calls[-1][1]["reason"], "unsupported_scope")
-            else:
-                await worker.once()
-            erase.assert_not_called()
-            self.assertEqual(pv.calls[0], ("claim", {"limit": 1}))
-
-    async def test_lost_ack_is_retried_without_repeating_cleanup(self):
-        pv = QueueStub({"claim": capture([delivery()]), "ack": [
-            PVUnavailable(), {"status": 503, "body": {}}, {"status": 200, "body": {"acknowledged": True}}]})
-        erase = AsyncMock(return_value=None)
-        await ErasureWorker(pv, erase, sleep=AsyncMock()).once()
-        erase.assert_awaited_once()
-        self.assertEqual(pv.calls[1:], [("ack", {"id": ID, "lease_token": TOKEN, "outcome": "completed"})] * 3)
-
-    async def test_renews_during_long_cleanup_and_stops_on_lost_lease(self):
-        for status in (200, 403, 409):
-            renewed = asyncio.Event()
-            calls = []
-
-            async def request(action, body):
-                calls.append((action, body))
-                if action == "claim":
-                    return capture([delivery(lease_until=stamp(time.time_ns() + 300_000_000))])[0]
-                if action == "renew":
-                    renewed.set()
-                    return {"status": status, "body": {"lease_until": stamp(time.time_ns() + 20 * 10**9)}}
-                return {"status": 200, "body": {"acknowledged": True}}
-
-            async def erase(_, lease):
-                await asyncio.wait_for(renewed.wait(), 2)
-                lease.check()
-
-            worker = ErasureWorker(SimpleNamespace(service_message=request), erase)
-            if status == 200:
-                await worker.once()
-                self.assertEqual(calls[-1][0], "ack")
-            else:
-                with self.assertRaises(QueueError):
-                    await worker.once()
-                self.assertEqual(calls[-1][0], "renew")
-            self.assertEqual(calls[1], ("renew", {"id": ID, "lease_token": TOKEN}))
-
-    async def test_unavailable_revoked_and_not_found_are_not_completion(self):
-        for status, state in ((403, "forbidden"), (404, "not_found"), (503, "unavailable")):
-            worker = ErasureWorker(QueueStub({"claim": [{"status": status, "body": {}}]}), AsyncMock())
-            with self.assertRaisesRegex(QueueError, state):
-                await worker.once()
-        self.assertEqual(epoch_ns(CUTOFF) - epoch_ns("2026-01-01T00:00:00.2Z"), 1)
-
-    async def test_bridge_uses_private_prefix_without_player_actor_and_rejects_duplicate_keys(self):
-        with TemporaryDirectory() as directory:
-            pv = PVClient("bridge", "https://private", "ca", "cert", "key", Path(directory) / "state.db")
-            with patch("pv_commands.subprocess.run") as bridge:
-                bridge.return_value = SimpleNamespace(stdout=b'{"status":200,"body":{"data":[]}}')
-                await pv.service_message("claim", {"limit": 1})
-                self.assertIn("/internal/services/v1/messages/claim", bridge.call_args.args[0])
-                self.assertNotIn("-actor", bridge.call_args.args[0])
-                self.assertEqual(json.loads(bridge.call_args.kwargs["input"]), {"limit": 1})
-                bridge.return_value.stdout = b'{"status":200,"body":{"data":[],"data":[]}}'
-                with self.assertRaises(PVUnavailable):
-                    await pv.service_message("claim", {"limit": 1})
-
+class RuntimeTests(unittest.TestCase):
     def test_second_runtime_cannot_take_over_live_state(self):
         with TemporaryDirectory() as directory, runtime_lock(Path(directory)):
             with self.assertRaisesRegex(RuntimeError, "state directory"):
@@ -154,7 +49,7 @@ class StoreTests(unittest.IsolatedAsyncioTestCase):
         self.stores = ErasureStores(self.journal, self.gate, self.root / "logs", self.feedback, self.facts,
                                     self.pv, lambda *args: self.scrubbed.append(args), self.deleted, lambda _: False)
         self.log = SceneLog(self.root / "logs", "production", "discord", journal=self.journal)
-        self.task = Delivery.parse(delivery())
+        self.task = Delivery(ID, TOKEN, SUBJECT, epoch_ns(CUTOFF), time.time_ns()+120*10**9)
         self.lease = Lease(SimpleNamespace(clock=time.time_ns), self.task)
 
     def prompts(self):
@@ -208,7 +103,7 @@ class StoreTests(unittest.IsolatedAsyncioTestCase):
         self.log.prompt(old, "Possibly anyone", "C001", "legacy prompt")
         self.assertEqual(await self.stores(self.task, self.lease), "manual_review_required")
         self.assertIn("legacy prompt", self.prompts())
-        held = Delivery.parse(delivery(id="c" * 43, payload={"discord_user_id": OTHER}))
+        held = Delivery("c"*43, TOKEN, OTHER, epoch_ns(CUTOFF), time.time_ns()+120*10**9)
         self.feedback_for(OTHER, BEFORE)
         with self.journal.transaction() as db:
             db.execute("INSERT INTO evidence_holds VALUES (?)", (subject_key(OTHER),))
@@ -240,38 +135,3 @@ class StoreTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("source for review", self.prompts())
         self.assertIn("new other player", self.prompts())
         self.assertIn("possible copy", (self.log.folder / "agent-replies.jsonl").read_text())
-
-
-class NoticeTests(unittest.IsolatedAsyncioTestCase):
-    async def test_dm_only_expiry_and_terminal_receipt_prevent_resend(self):
-        with TemporaryDirectory() as temp:
-            dm = SimpleNamespace(send=AsyncMock())
-            user = SimpleNamespace(create_dm=AsyncMock(return_value=dm))
-            client = SimpleNamespace(get_user=lambda _: user)
-            discord = SimpleNamespace(AllowedMentions=SimpleNamespace(none=lambda: None),
-                                      HTTPException=type("HTTPException", (Exception,), {}))
-            now = time.time_ns()
-            row = {"id": ID, "lease_token": TOKEN, "delivery": "dm", "recipient_discord_id": SUBJECT,
-                   "kind": "account_suspended", "created_at": stamp(now - 10**9),
-                   "expires_at": stamp(now + 300 * 10**9), "lease_until": stamp(now + 20 * 10**9)}
-            reply = {"status": 200, "body": {"acknowledged": True}}
-            claim = capture([row])[0]
-            pv = SimpleNamespace(operation_db=Path(temp) / "pv.db",
-                                 call=AsyncMock(side_effect=[claim, reply, claim, reply]))
-            worker = NotificationWorker(pv, discord, client)
-            await worker.once()
-            await worker.once()
-            dm.send.assert_awaited_once()
-            self.assertEqual(pv.call.call_args_list[-1].args, ("POST", "/notifications/ack"))
-            expired = {**row, "id": "c" * 43, "expires_at": stamp(now - 1_000_000)}
-            pv.call.side_effect = capture([expired])
-            with self.assertRaisesRegex(QueueError, "expired"):
-                await worker.once()
-            dm.send.assert_awaited_once()
-
-            erased = {**row, "id": "d" * 43}
-            worker.journal = SimpleNamespace(permitted=lambda *_: False)
-            pv.call.side_effect = [capture([erased])[0], reply]
-            await worker.once()
-            dm.send.assert_awaited_once()
-            self.assertEqual(json.loads(pv.call.call_args.kwargs["body"])["outcome"], "undeliverable")

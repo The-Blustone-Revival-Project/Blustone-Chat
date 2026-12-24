@@ -24,4 +24,6 @@
 !chat_erasure.py
 !erasure_stores.py
 !player_notifications.py
+!account_export.py
 !queue_notifications.py
+!guild_broadcasts.py

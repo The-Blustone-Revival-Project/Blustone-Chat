@@ -118,7 +118,7 @@ The Docker image and local Python entrypoint use the same commands. One
 container runs the full service by default. Append the command to
 `python discord_service.py` or set the Compose bot service's `command` list.
 
-| Command | Discord Gateway and conversations | PV queue consumers |
+| Command | Discord Gateway and conversations | Broker consumers |
 |---|---|---|
 | omitted or `serve --with-workers` | on | as enabled below |
 | `serve` | on | off even if enabled in the environment |
@@ -159,15 +159,17 @@ Both workers are off by default. Configure the existing private Natara bridge
 and mTLS connection first. Build the bridge from a Platform-V revision that
 accepts `/internal/services/v1/messages/`. Use the configured private origin.
 
-- Set `NATARA_NOTIFICATIONS_ENABLED=1` to poll the existing player-notification
+- Set `NATARA_NOTIFICATIONS_ENABLED=1` to consume the independent notification
   queue. PV must grant the certificate URI SAN the `notifications` scope.
   PV enforces consent and supplies the expiry for each notice. Natara sends
   only DMs. A permanent refusal never falls back to a server channel.
-- Set `NATARA_ERASURE_ENABLED=1` to poll the separate service-message queue.
-  PV must explicitly map the certificate URI SAN to the stable Chat recipient
-  in `SERVICE_MESSAGES_CONFIG_FILE`. Management and notification scopes provide
-  no access to this queue.
-
+- Set `NATARA_ERASURE_ENABLED=1` for independent
+  delivery. Use the same `NATARA_QUEUE_ORIGIN`, `NATARA_QUEUE_CA`,
+  `NATARA_QUEUE_CERT` and `NATARA_QUEUE_KEY` as notifications. Grant the Chat
+  identity consume access to `account-delete-chat`. Keep PV configured for account
+  operations. Stop old consumers before switching. An evidence hold or
+  incomplete cleanup retries until dead-lettered. Review the hold before redrive.
+  The original event time protects later Discord activity even across republishing.
 In combined mode, `/readyz` and the service heartbeat report each enabled worker's state separately.
 Queue failures do not change overall Chat readiness. Each worker claims one
 delivery at a time. Run one authoritative Chat process per state directory and
@@ -178,13 +180,11 @@ replacing them.
 ### Independent notification queue
 
 Keep the PV bridge configured for recipient checks. Enable the worker in
-combined or worker mode, then select **one** source. The default source
-is `pv`. To use the independent broker, supply these container environment
+combined or worker mode. Supply these container environment
 variables and mount the Chat identity read-only.
 
 ```text
 NATARA_NOTIFICATIONS_ENABLED=1
-NATARA_NOTIFICATION_SOURCE=queue
 NATARA_QUEUE_ORIGIN=https://queue:9443
 NATARA_QUEUE_CA=/config/queue/ca.crt
 NATARA_QUEUE_CERT=/config/queue/client.crt
@@ -192,28 +192,28 @@ NATARA_QUEUE_KEY=/config/queue/client.key
 ```
 
 Use a TLS 1.3 endpoint whose certificate covers the configured hostname.
-Grant Chat consume access to `notification` and permit the PV bridge to read
-`GET /players/me/notifications` as the intended Discord user. The broker
+Grant Chat consume access to `notification` and grant the PV bridge the
+`notifications` scope for `POST /notifications/authorize`. The broker
 certificate is independent of the PV bridge credentials. Chat never switches
-sources on failure. Coordinate the publisher cutover and drain pending PV
-notices before switching. Selecting this source does not move existing jobs
-or enable a PV publisher.
+sources on failure. Stop old consumers before enabling the new ones. PV republishes outstanding work after previous leases expire.
 
 Only trusted PV producers should submit `notification.dm.v1`. Supply
-`recipient_discord_id` and one of these fixed DM templates.
+`notice_id`, `recipient_discord_id` and one of these fixed DM templates.
 
 | kind | Additional fields |
 | --- | --- |
+| temple_detect, hot_deal, time_limit_event, friend_request, msg_receive | Decimal string server_id |
+| gvg_register, gvg_defense, gvg_offense, gvg_result | Decimal string server_id |
 | account_suspended | Optional UTC resume_at |
 | maintenance_entry_denied | Decimal string server_id |
 | maintenance_reminder | Decimal string server_id and UTC maintenance_starts_at |
 
-PV must check the incident and choose the recipient, including last visited
-world when the reminder list is empty. Chat checks current linkage, consent
-and explicit reminder selections. It cannot detect an early cancellation from
-preferences alone. Prefer a short per-job TTL for time-sensitive notices.
-A prior local erasure suppresses broker DMs for that identity even after
-relinking because v1 lacks a trustworthy creation timestamp.
+PV checks consent when creating and leasing the notice. The independent
+worker also asks PV to authorize the exact payload before sending. Do Not
+Disturb silences gameplay and both maintenance categories. Suspension DMs
+require account consent independently. Chat checks PV creation time against
+its erasure journal. Legacy broker jobs without a PV notice ID cannot be
+authorized. Drain them before switching or reconcile them as dead letters.
 
 Chat long-polls for 15 seconds, leases one job for 120 seconds and bounds
 Discord operations by lease, message expiry and any template end time.
@@ -231,6 +231,77 @@ loopback port 19443. Set `CHAT_TEST_QUEUE_DIR` to its generated
 `python -m unittest test_queue_notifications`. The test submits a synthetic
 job and substitutes local doubles for PV preferences and Discord. Never use
 a shared queue for this test.
+
+### Preferred world
+
+A linked player can DM Natara `/account` and select **Preferred world**, or
+ask her to change their preferred world. The private menu shows available
+worlds by stable ID and localized name. Only the requesting player can save
+a choice. **Automatic** clears the preference and lets PV use the most recent
+world or, without history, the language default.
+
+The next automatic login uses the choice. Explicit in-game choices override
+it for one login. If the preferred world goes offline, reopen this menu and
+choose another world. Natara uses the existing PV bridge, catalog access and
+`manage` scope for GET and PUT on `/players/me/preferred-world`.
+
+### Discord server subscriptions
+
+Guild broadcasts use a separate `broadcast` queue. They default to off.
+Use the updated Queue workflow configuration, the existing PV bridge and
+`NATARA_QUEUE_ORIGIN`, `NATARA_QUEUE_CA`, `NATARA_QUEUE_CERT` and
+`NATARA_QUEUE_KEY` from above. Grant Chat publish and consume rights on
+`broadcast`. Set `NATARA_BROADCASTS_ENABLED=1` and start combined mode for
+command sync and delivery. This switch works independently of personal DMs.
+The service reports `guild_broadcast_queue` separately. Listener-only mode
+registers commands without polling. Worker-only mode only delivers.
+
+Discord members with **Manage Server** can use the following commands in the
+destination text channel. Natara needs View Channel and Send Messages there.
+
+| Command | Result |
+| --- | --- |
+| `/notifications subscribe topic:Platform announcements` | Receive developer announcements across the platform |
+| `/notifications subscribe topic:World maintenance world:4 language:ja` | Receive Japanese maintenance notices for world 4 |
+| `/notifications unsubscribe` | Remove the chosen topic with the same optional world filter |
+| `/notifications list` | Privately list this guild's subscriptions with optional page number |
+| `/notifications test` | Post a labeled local test in a subscribed channel without using Queue |
+| `/notifications clear` | Remove all subscriptions in this channel only |
+
+Omit world for all-world maintenance, deals and events, or guild battles.
+World-specific subscriptions take precedence over overlapping all-world
+subscriptions. Maintenance templates support en, ko, ja, zh-CN and zh-TW.
+Fixed event templates are English. Developer text stays in its original
+language. Guild subscriptions are independent of player preferences.
+
+Mention Natara in a channel to ask what it receives. A manager can also ask
+her to subscribe or unsubscribe there. Natara previews the exact change.
+Only the requester can confirm it within two minutes, with a fresh permission
+check. The model cannot select a different channel or publish an announcement.
+
+#### Publishing as a developer
+
+In a one-to-one DM with Natara, use
+`/platform announcement:Welcome to Blustone! minutes:60`.
+For public events choose `/platform event:gvg_register world:4 minutes:30`.
+The public choices cover hot deals, time-limited events and the four guild
+battle phases. These require explicit publication. No player's DM triggers
+a public post. With no arguments the existing platform menu remains available.
+
+Only configured Discord developer IDs can preview and confirm publication.
+Review the text carefully. It is public and must never contain private data.
+Mentions and link previews are suppressed. Confirm within three minutes or
+let the preview expire. Expiry starts at enqueue, defaults to 60 minutes and
+can be set to 1–1440 minutes. If confirmation is uncertain, retry the same
+button to preserve the idempotency key. Creating a new preview creates a new
+submission. Expiry stops future delivery and does not remove Discord posts.
+
+Subscriptions and per-channel job receipts live in the operations SQLite
+database. Only subscriptions existing when a job became eligible are targeted.
+Unsubscribing before delivery prevents pending sends. Discord refusals skip
+the channel. Temporary errors retry, skipping channels with receipts.
+A crash between Discord accepting a message and SQLite recording it can
+duplicate a post. The broadcasts worker does not store message bodies locally.
 
 ### Erasure coverage and review
 
@@ -281,3 +352,26 @@ Start the message with a real Discord bot mention, followed by one explicit comm
 Commands work in guild channels and threads the tagged bot can access and post in. Saved facts take effect on the next reply and persist in the local `remembered-facts.sqlite3` database across restarts and profile rebuilds. Character facts count toward the per-character knowledge limit. Common facts are outside that limit. Back up the database alongside the private configuration to carry the facts to a new installation.
 
 Configure `character_knowledge_limits` in the private settings. The defaults are `limit: 20`, `max_roles: 3`, and `max_goals: 2`. The caps apply per hunter across baseline and scene-relevant facts, including facts saved just for that hunter.
+
+## Combined account export
+
+Enable NATARA_EXPORT_ENABLED=1 in worker or combined mode. Use the Chat
+queue certificate with export-chat consumption and the updated natara-client
+bridge with a PV service-message subscription for Chat and exports enabled.
+The worker returns only attributed feedback text and the player's own saved
+prompts. Other speakers, model context, internal classifications and
+unattributed records are excluded. Signed downloads go to the requesting
+player through the existing private workflow. Check the signed completeness
+flag for omissions. Polling allows for a ten-minute PV collection window.
+If Chat restarts during delivery, the player may need to request a new copy.
+
+## Declare world account capabilities
+
+In a private conversation, open /servers, choose List worlds and open a
+world's details. Account export and Account deletion are independent
+toggles for that world's owner and PV owners. They declare installed worker
+support for new requests. Configure PV subscriptions, certificates and queue
+permissions separately before switching them on. The underlying register
+and edit actions accept supports_export and supports_deletion booleans.
+Ownership transfers preserve both settings. The new owner must accept
+the operator agreement.

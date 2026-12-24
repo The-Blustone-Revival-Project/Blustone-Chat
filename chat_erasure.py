@@ -1,4 +1,4 @@
-"""Private Platform-V erasure queue and local deletion receipts."""
+"""Broker erasure deliveries and local deletion receipts."""
 
 import asyncio
 from contextlib import asynccontextmanager, closing, contextmanager
@@ -9,14 +9,13 @@ import re
 import sqlite3
 import time
 
-from pv_commands import PVUnavailable
+
 from service_metrics import emit
 
 OPAQUE = re.compile(r"[A-Za-z0-9_-]{43}")
 DISCORD_ID = re.compile(r"[1-9][0-9]{0,19}")
 UTC_TIMESTAMP = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?(?:Z|\+00:00)")
 TYPE = "discord_user.erasure_requested.v1"
-DELIVERY_FIELDS = {"id", "type", "payload", "created_at", "lease_until", "lease_token"}
 RECEIPT_RETENTION = 366 * 86400
 
 
@@ -56,26 +55,6 @@ class Delivery:
     subject: str
     cutoff: int
     deadline: int
-
-    @classmethod
-    def parse(cls, row):
-        if not isinstance(row, dict) or set(row) != DELIVERY_FIELDS or row["type"] != TYPE:
-            raise ValueError("Unexpected service message envelope")
-        payload = row["payload"]
-        if not isinstance(payload, dict) or set(payload) != {"discord_user_id"}:
-            raise ValueError("Unexpected erasure subject")
-        subject = payload["discord_user_id"]
-        if (not isinstance(subject, str) or not DISCORD_ID.fullmatch(subject) or int(subject) >= 2**64
-                or not opaque(row["id"]) or not opaque(row["lease_token"])):
-            raise ValueError("Invalid service message identifiers")
-        cutoff, deadline = epoch_ns(row["created_at"]), epoch_ns(row["lease_until"])
-        if cutoff >= deadline:
-            raise ValueError("Invalid service message interval")
-        return cls(row["id"], row["lease_token"], subject, cutoff, deadline)
-
-    def lease_body(self):
-        return {"id": self.id, "lease_token": self.token}
-
 
 class ErasureJournal:
     def __init__(self, path):
@@ -198,10 +177,7 @@ class Lease:
             await asyncio.sleep(max(0, (self.renew_at - self.worker.clock()) / 10**9))
             try:
                 self.check()
-                body = await self.worker.request("renew", self.delivery.lease_body())
-                if set(body) != {"lease_until"}:
-                    raise ValueError
-                deadline = epoch_ns(body["lease_until"])
+                deadline = await self.worker.renew(self.delivery)
                 self.check()
                 if deadline <= self.worker.clock():
                     raise QueueError("lease_lost")
@@ -219,63 +195,6 @@ class ErasureWorker:
         self.clock = clock
         self.sleep = sleep
         self.health = "starting"
-
-    async def request(self, action, body):
-        try:
-            result = await self.pv.service_message(action, body)
-        except (PVUnavailable, OSError, TimeoutError):
-            raise QueueError("unavailable") from None
-        status = result["status"]
-        if status != 200:
-            raise QueueError({403: "forbidden", 404: "not_found", 409: "lease_lost",
-                              503: "unavailable"}.get(status, "protocol_error"))
-        if not isinstance(result["body"], dict):
-            raise QueueError("protocol_error")
-        return result["body"]
-
-    async def acknowledge(self, body):
-        for delay in (0, 1, 2):
-            if delay:
-                await self.sleep(delay)
-            try:
-                if await self.request("ack", body) != {"acknowledged": True}:
-                    raise QueueError("protocol_error")
-                return
-            except QueueError as error:
-                if error.state != "unavailable" or delay == 2:
-                    raise
-
-    async def once(self):
-        claim = await self.request("claim", {"limit": 1})
-        if set(claim) != {"data"} or not isinstance(claim["data"], list) or len(claim["data"]) > 1:
-            raise QueueError("protocol_error")
-        if not claim["data"]:
-            return
-        row = claim["data"][0]
-        try:
-            delivery = Delivery.parse(row)
-            if delivery.cutoff > self.clock():
-                raise ValueError("Future erasure cutoff")
-        except ValueError:
-            if isinstance(row, dict) and opaque(row.get("id")) and opaque(row.get("lease_token")):
-                await self.acknowledge({"id": row["id"], "lease_token": row["lease_token"],
-                                        "outcome": "blocked", "reason": "unsupported_scope"})
-            raise QueueError("protocol_error") from None
-        lease = Lease(self, delivery)
-        lease.check()
-        renewer = asyncio.create_task(lease.keep_alive())
-        try:
-            try:
-                reason = await self.erase(delivery, lease)
-                ack = {"outcome": "blocked", "reason": reason} if reason else {"outcome": "completed"}
-            except (OSError, sqlite3.Error, TimeoutError):
-                ack = {"outcome": "retry", "retry_after_seconds": 30}
-            lease.check()
-            await self.acknowledge({**delivery.lease_body(), **ack})
-            emit("chat_erasure", outcome=ack["outcome"], reason=ack.get("reason", "none"))
-        finally:
-            renewer.cancel()
-            await asyncio.gather(renewer, return_exceptions=True)
 
     async def run(self, armed=None):
         if armed is not None:

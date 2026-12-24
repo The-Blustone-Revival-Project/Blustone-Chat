@@ -1,13 +1,26 @@
 """Opt-in delivery of Platform-V's existing consent-gated player notices."""
 
 import asyncio
-from contextlib import closing, nullcontext
+from contextlib import closing
 import sqlite3
 import time
 
-from chat_erasure import DISCORD_ID, epoch_ns, opaque, QueueError
+from chat_erasure import QueueError, epoch_ns
 from pv_commands import PVUnavailable
 from service_metrics import emit
+
+
+GAME_NOTICES = {
+    "temple_detect": "A temple has been discovered.",
+    "hot_deal": "A new hot deal is available.",
+    "time_limit_event": "A limited-time event is available.",
+    "friend_request": "You have a new friend request.",
+    "msg_receive": "You have a new in-game message.",
+    "gvg_register": "Guild battle registration is open.",
+    "gvg_defense": "The guild battle defense phase has begun.",
+    "gvg_offense": "The guild battle offense phase has begun.",
+    "gvg_result": "Guild battle results are available.",
+}
 
 
 def notice_text(row):
@@ -21,6 +34,8 @@ def notice_text(row):
     world = " ".join(world[:100].split()) if isinstance(world, str) and world.strip() else "Your world"
     # World names are operator-supplied. Avoid rendering links or markup from them.
     world = world.translate(str.maketrans("", "", "`*_~[]()<>|"))
+    if kind in GAME_NOTICES:
+        return f"{world} · {GAME_NOTICES[kind]}"
     if kind == "maintenance_entry_denied":
         return f"{world} is under maintenance. Restart the game to refresh the world list."
     if kind == "maintenance_reminder":
@@ -41,10 +56,10 @@ class NotificationWorker:
             db.execute("CREATE TABLE IF NOT EXISTS notification_receipts "
                        "(id TEXT PRIMARY KEY, outcome TEXT NOT NULL, expires INTEGER NOT NULL)")
 
-    async def request(self, action, body):
+    async def authorize(self, body):
         from pv_commands import encode
         try:
-            result = await self.pv.call("POST", "/notifications/" + action, body=encode(body))
+            result = await self.pv.call("POST", "/notifications/authorize", body=encode(body))
         except (PVUnavailable, OSError, TimeoutError):
             raise QueueError("unavailable") from None
         if result["status"] != 200:
@@ -95,49 +110,6 @@ class NotificationWorker:
             raise
         except (OSError, TimeoutError):
             return "retry"
-
-    async def once(self):
-        claim = await self.request("claim", {"limit": 1})
-        if set(claim) != {"data"} or not isinstance(claim["data"], list) or len(claim["data"]) > 1:
-            raise QueueError("protocol_error")
-        if not claim["data"]:
-            return
-        row = claim["data"][0]
-        if not isinstance(row, dict) or not opaque(row.get("id")) or not opaque(row.get("lease_token")):
-            raise QueueError("protocol_error")
-        subject = row.get("recipient_discord_id")
-        if (row.get("delivery") != "dm" or not isinstance(subject, str) or not DISCORD_ID.fullmatch(subject)
-                or int(subject) >= 2**64):
-            raise QueueError("protocol_error")
-        try:
-            created = epoch_ns(row["created_at"])
-            expires = epoch_ns(row["expires_at"])
-            deadline = min(expires, epoch_ns(row["lease_until"]))
-        except (ValueError, KeyError):
-            raise QueueError("protocol_error") from None
-        with closing(sqlite3.connect(self.pv.operation_db)) as db, db:
-            receipt = db.execute("SELECT outcome FROM notification_receipts WHERE id=?", (row["id"],)).fetchone()
-        if receipt:
-            outcome = receipt[0]
-        else:
-            async with self.gate.activity() if self.gate is not None else nullcontext():
-                outcome = await self.send(row, subject, deadline, created)
-            if outcome != "retry":
-                with closing(sqlite3.connect(self.pv.operation_db)) as db, db:
-                    db.execute("INSERT OR IGNORE INTO notification_receipts VALUES (?, ?, ?)",
-                               (row["id"], outcome, expires // 10**9 + 86400))
-        ack = {"id": row["id"], "lease_token": row["lease_token"], "outcome": outcome}
-        for delay in (0, 1, 2):
-            if delay:
-                await asyncio.sleep(delay)
-            try:
-                if await self.request("ack", ack) != {"acknowledged": True}:
-                    raise QueueError("protocol_error")
-                break
-            except QueueError as error:
-                if error.state != "unavailable" or delay == 2:
-                    raise
-        emit("player_notification", outcome=outcome)
 
     async def run(self, armed):
         await armed.wait()

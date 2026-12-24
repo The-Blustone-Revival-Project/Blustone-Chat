@@ -20,16 +20,17 @@ class Notifications(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        self.prefs = {"account_notices": True, "entry_notices": True,
-                      "maintenance_reminders": True, "server_ids": [4]}
-        self.pv = SimpleNamespace(operation_db=Path(directory.name)/"operations.db",
-                                  call=AsyncMock(return_value={"status": 200, "body": {"data": self.prefs}}))
+        self.pv = SimpleNamespace(operation_db=Path(directory.name)/"operations.db", call=AsyncMock())
         self.client = Mock()
         self.channel = SimpleNamespace(send=AsyncMock())
         self.client.get_user.return_value.create_dm = AsyncMock(return_value=self.channel)
         self.discord = SimpleNamespace(HTTPException=FakeHTTPError, AllowedMentions=Mock())
         self.payload = {"type": "notification.dm.v1", "kind": "account_suspended",
                         "recipient_discord_id": "123"}
+        self.payload["notice_id"] = "a"*43
+        self.decision = {"allowed": True, "payload": self.payload, "created_at": "2026-01-01T00:00:00Z",
+                         "expires_at": "2099-01-01T00:00:00Z"}
+        self.pv.call.return_value = {"status": 200, "body": self.decision}
         self.now = time.time_ns()
         self.job = {"id": "abc", "lease": "abc123", "until_ms": self.now//10**6+120000,
                     "payload": self.payload}
@@ -44,22 +45,23 @@ class Notifications(unittest.IsolatedAsyncioTestCase):
         self.post.side_effect = [self.job, QueueError("unavailable"), dict(self.job, lease="next"), None]
         with self.assertRaises(QueueError):
             await self.worker.once()
-        self.pv.call.assert_awaited_once_with("GET", "/players/me/notifications", actor="123")
+        self.assertEqual(self.pv.call.await_args.args, ("POST", "/notifications/authorize"))
         await BrokerNotificationWorker(self.pv, self.discord, self.client, broker=self.worker.broker).once()
         self.post.assert_awaited_with("jobs/abc/ack", {"lease": "next"})
         self.channel.send.assert_awaited_once()
 
     async def test_consent(self):
-        self.prefs["account_notices"] = False
+        self.pv.call.return_value["body"] = {"allowed": False}
         await self.worker.once()
         self.client.get_user.assert_not_called()
         self.settled("ack")
 
-    async def test_unlinked(self):
-        self.pv.call.return_value = {"status": 404, "body": {"error": {"code": "not_linked"}}}
-        await self.worker.once()
+    async def test_wrong_subject(self):
+        self.decision["payload"] = dict(self.payload, recipient_discord_id="987")
+        with self.assertRaises(QueueError):
+            await self.worker.once()
         self.client.get_user.assert_not_called()
-        self.settled("ack")
+        self.settled("retry")
 
     async def test_pv_failure(self):
         self.pv.call.return_value = {"status": 503, "body": {}}
@@ -89,10 +91,22 @@ class Notifications(unittest.IsolatedAsyncioTestCase):
         self.worker.journal = Mock()
         self.worker.journal.permitted.return_value = False
         await self.worker.once()
-        self.pv.call.assert_not_awaited()
+        self.channel.send.assert_not_awaited()
         self.settled("ack")
 
+    async def test_game_templates(self):
+        from player_notifications import GAME_NOTICES
+        self.assertEqual(len(GAME_NOTICES), 9)
+        for kind, message in GAME_NOTICES.items():
+            self.payload.update(kind=kind, server_id="4")
+            self.job["id"] = kind
+            self.post.side_effect = [self.job, None]
+            await self.worker.once()
+            self.assertIn(message, self.channel.send.await_args.args[0])
+        self.assertEqual(self.channel.send.await_count, 9)
+
     async def test_other_world(self):
+        self.pv.call.return_value["body"] = {"allowed": False}
         self.payload.update(kind="maintenance_reminder", server_id="5",
                             maintenance_starts_at="2099-01-01T00:00:00Z")
         await self.worker.once()
