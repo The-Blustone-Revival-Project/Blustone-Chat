@@ -175,6 +175,63 @@ use that process for erasure. The runtime state lock prevents simultaneous Chat
 processes from serving the same state directory. Stop older releases before
 replacing them.
 
+### Independent notification queue
+
+Keep the PV bridge configured for recipient checks. Enable the worker in
+combined or worker mode, then select **one** source. The default source
+is `pv`. To use the independent broker, supply these container environment
+variables and mount the Chat identity read-only.
+
+```text
+NATARA_NOTIFICATIONS_ENABLED=1
+NATARA_NOTIFICATION_SOURCE=queue
+NATARA_QUEUE_ORIGIN=https://queue:9443
+NATARA_QUEUE_CA=/config/queue/ca.crt
+NATARA_QUEUE_CERT=/config/queue/client.crt
+NATARA_QUEUE_KEY=/config/queue/client.key
+```
+
+Use a TLS 1.3 endpoint whose certificate covers the configured hostname.
+Grant Chat consume access to `notification` and permit the PV bridge to read
+`GET /players/me/notifications` as the intended Discord user. The broker
+certificate is independent of the PV bridge credentials. Chat never switches
+sources on failure. Coordinate the publisher cutover and drain pending PV
+notices before switching. Selecting this source does not move existing jobs
+or enable a PV publisher.
+
+Only trusted PV producers should submit `notification.dm.v1`. Supply
+`recipient_discord_id` and one of these fixed DM templates.
+
+| kind | Additional fields |
+| --- | --- |
+| account_suspended | Optional UTC resume_at |
+| maintenance_entry_denied | Decimal string server_id |
+| maintenance_reminder | Decimal string server_id and UTC maintenance_starts_at |
+
+PV must check the incident and choose the recipient, including last visited
+world when the reminder list is empty. Chat checks current linkage, consent
+and explicit reminder selections. It cannot detect an early cancellation from
+preferences alone. Prefer a short per-job TTL for time-sensitive notices.
+A prior local erasure suppresses broker DMs for that identity even after
+relinking because v1 lacks a trustworthy creation timestamp.
+
+Chat long-polls for 15 seconds, leases one job for 120 seconds and bounds
+Discord operations by lease, message expiry and any template end time.
+Refused DMs and withdrawn consent are terminal. Temporary failures and
+unknown templates use broker retry and dead-letter limits. Acknowledgement
+means processing finished and does not prove Discord delivery.
+SQLite records only job ID, outcome and retention deadline before ack.
+Confirmed receipts expire after a day. Unconfirmed receipts survive through
+job expiry plus a day, indefinitely for jobs without expiry. A crash after
+Discord accepts a DM and before SQLite commits can duplicate a DM.
+
+For an isolated integration test, run a disposable Queue workflow stack on
+loopback port 19443. Set `CHAT_TEST_QUEUE_DIR` to its generated
+`<queue-repository>/.local/<test-directory>` and run
+`python -m unittest test_queue_notifications`. The test submits a synthetic
+job and substitutes local doubles for PV preferences and Discord. Never use
+a shared queue for this test.
+
 ### Erasure coverage and review
 
 Natara removes attributed player prompts, generated transcript rows whose

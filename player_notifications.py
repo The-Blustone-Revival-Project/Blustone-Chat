@@ -30,6 +30,8 @@ def notice_text(row):
 
 
 class NotificationWorker:
+    success_delay = 5
+
     def __init__(self, pv, discord, client, *, journal=None, gate=None, clock=time.time_ns):
         self.pv, self.discord, self.client = pv, discord, client
         self.journal, self.gate, self.clock = journal, gate, clock
@@ -65,14 +67,16 @@ class NotificationWorker:
         try:
             text = notice_text(row)
             # Claim one at a time. discord.py handles Discord buckets and Retry-After.
-            remaining()
+            timeout = remaining()
             user = self.client.get_user(int(subject))
             if user is None:
-                user = await asyncio.wait_for(self.client.fetch_user(int(subject)), remaining())
-            channel = await asyncio.wait_for(user.create_dm(), remaining())
+                user = await asyncio.wait_for(self.client.fetch_user(int(subject)), timeout)
+            timeout = remaining()
+            channel = await asyncio.wait_for(user.create_dm(), timeout)
+            timeout = remaining()
             await asyncio.wait_for(channel.send(text, allowed_mentions=self.discord.AllowedMentions.none(),
                                                 suppress_embeds=True),
-                                   remaining())
+                                   timeout)
             self.dm_failures = 0
             return "delivered"
         except self.discord.HTTPException as error:
@@ -143,7 +147,7 @@ class NotificationWorker:
                 with closing(sqlite3.connect(self.pv.operation_db)) as db, db:
                     db.execute("DELETE FROM notification_receipts WHERE expires<?", (self.clock() // 10**9,))
                 await self.once()
-                self.health, backoff = "connected", 5
+                self.health, backoff = "connected", self.success_delay
             except QueueError as error:
                 self.health = error.state
                 if error.state == "invalid_credentials":

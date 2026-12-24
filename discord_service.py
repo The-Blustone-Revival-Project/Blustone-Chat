@@ -525,7 +525,17 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
     erasure_worker = (ErasureWorker(pv, ErasureStores(journal, gate, scene_log_dir, feedback, memory, pv,
                                                     scrub_memory, delete_export, private_gap))
                       if enable_erasure and pv is not None else None)
-    notification_worker = (NotificationWorker(pv, discord, natara, journal=journal, gate=gate)
+    worker_type = NotificationWorker
+    if enable_notifications:
+        source = os.environ.get("NATARA_NOTIFICATION_SOURCE", "pv")
+        if source == "queue":
+            from queue_notifications import BrokerNotificationWorker
+            if pv is None:
+                raise ValueError("Queue notifications require Platform-V preference checks.")
+            worker_type = BrokerNotificationWorker
+        elif source != "pv":
+            raise ValueError("NATARA_NOTIFICATION_SOURCE must be pv or queue")
+    notification_worker = (worker_type(pv, discord, natara, journal=journal, gate=gate)
                            if enable_notifications and pv is not None else None)
 
     async def expire_scene_logs():
