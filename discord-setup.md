@@ -254,6 +254,25 @@ it for one login. If the preferred world goes offline, reopen this menu and
 choose another world. Natara uses the existing PV bridge, catalog access and
 `manage` scope for GET and PUT on `/players/me/preferred-world`.
 
+### Profile country and local fuel times
+
+In a one-to-one DM, open **/account** and select **Profile country** or
+**Supply time**. The country is visible on profiles in every world. An
+unset flag can be chosen for free. Changing an existing flag uses the
+only lifetime change. The picker searches localized names and two-letter
+codes from PV. The flag can suggest city names without setting a zone.
+
+Guests get automatic scheduling at native sign-in without a Discord
+link. After linking, players can select an IANA time zone or return to
+automatic estimation. An existing day's schedule finishes before a change
+takes effect. The next scheduled window is a preview of the selected
+clock, independent of eligibility or past claims.
+
+The existing mTLS bridge needs `manage` access to GET and PUT
+`/players/me/country` and `/players/me/time-zone`. Deploy PV first.
+Conversation can open the same private menu. Only a click from the
+requesting player within the active view can save a change.
+
 ### Discord server subscriptions
 
 Guild broadcasts use a separate `broadcast` queue. They default to off.

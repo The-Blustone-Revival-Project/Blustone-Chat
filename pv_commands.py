@@ -80,6 +80,8 @@ ACCOUNT = {
     "request-deletion": Operation("POST", "/players/me/requests"),
     "photo": Operation("PUT", "/players/me/photo"),
     "nickname-set": Operation("PUT", "/players/me/nickname", "nickname"),
+    "country": Operation("GET", "/players/me/country"),
+    "time-zone": Operation("GET", "/players/me/time-zone"),
     "preferred-world": Operation("GET", "/players/me/preferred-world"),
     "notifications": Operation("GET", "/players/me/notifications"),
 }
@@ -112,10 +114,11 @@ PV_CHAT_TOOL = {
     "type": "function", "name": "manage_blustone", "strict": True,
     "description": (
         "Run a Blustone account, world, or administration action explicitly requested in this DM. "
-        "Natara sends the result or confirmation directly in Discord. Use summary for My profile, "
+        "Natara sends the result or confirmation directly in Discord. Use summary for My profile. "
+        "Use country for profile flags or time-zone for fuel times with empty target and value. Only the player can confirm a change. "
         "Use preferred-world with empty target and value to show or change automatic login worlds. "
         "The player must select a button in the DM. "
-        "show for a world's details, catalog for the game catalog, and role for your permissions. "
+        "Use show for a world's details, catalog for the game catalog, and role for your permissions. "
         "Use request-export to request, check and deliver an export. Use the separate nickname tool for nicknames. "
         "Use operator-agreement with a world ID and empty value to show the current agreement and open the "
         "owner's explicit acceptance button. Only the server owner can press it."
@@ -140,7 +143,7 @@ MENU_ROWS = {
     "account": (
         (("summary", "My profile"), ("link", "Create or link account"), ("photo", "Sync Photo")),
         (("nickname-set", "Change nickname"), ("notifications", "Notifications"), ("preferred-world", "Preferred world")),
-        (("request-export", "Request export"),),
+        (("country", "Profile country"), ("time-zone", "Supply time"), ("request-export", "Request export")),
         (("revoke", "Sign out all devices"), ("request-deletion", "Delete account")),
         tuple(POLICY_TITLES.items()),
     ),
@@ -1046,7 +1049,23 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
                     if name == "servers" and action == "show":
                         return await show_world_details(interaction, target)
                     response = await pv.call("GET", path, actor=None if action == "catalog" else actor)
-                    if action == "preferred-world":
+                    if action in ("country", "time-zone"):
+                        from regional_settings import regional_menu
+
+                        if response["status"] != 200:
+                            return await show(interaction, response, action="summary")
+
+                        async def save_setting(click, payload):
+                            key = f"discord_{click.id}"
+                            body = encode(payload)
+                            try:
+                                pv.prepare(key, actor, "PUT", path, body, None)
+                                return await pv.submit(key, actor, "PUT", path, body, None)
+                            except (PVUnavailable, sqlite3.Error):
+                                return None
+
+                        await regional_menu(interaction, actor, action, data_of(response), send, save_setting)
+                    elif action == "preferred-world":
                         await preferred_world(interaction, actor, response)
                     elif action == "notifications":
                         await show_notifications(interaction, actor, response)
