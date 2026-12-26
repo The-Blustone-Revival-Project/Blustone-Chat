@@ -263,10 +263,15 @@ only lifetime change. The picker searches localized names and two-letter
 codes from PV. The flag can suggest city names without setting a zone.
 
 Guests get automatic scheduling at native sign-in without a Discord
-link. After linking, players can select an IANA time zone or return to
-automatic estimation. An existing day's schedule finishes before a change
-takes effect. The next scheduled window is a preview of the selected
-clock, independent of eligibility or past claims.
+link. After linking, players can enter a fixed UTC offset (for example,
+`UTC+05:45` or `-03:30`) or search for a city. The picker converts a city to
+its current offset locally. The saved command sends signed `offset_minutes`
+from -720 to 840, or omits the field entirely for Automatic.
+
+A fixed offset stays the same year-round. Automatic mode applies the next
+known clock change and refreshes the prediction at sign-in. A player's
+new schedule starts after the current supply day ends. The menu previews
+delivery times independently of eligibility and past claims.
 
 The existing mTLS bridge needs `manage` access to GET and PUT
 `/players/me/country` and `/players/me/time-zone`. Deploy PV first.

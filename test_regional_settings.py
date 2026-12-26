@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, Mock
 import discord
 
 from discord_service import natara_commands
-from regional_settings import labels, matches
+from regional_settings import format_offset, labels, matches, parse_offset, schedule
 from service_health import ServiceHealth
 
 
@@ -29,6 +29,23 @@ class RegionalSettingsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(matches("Tokyo", None, {}), ["Asia/Tokyo"])
         self.assertEqual(matches("New York", None, {}), ["America/New_York"])
         self.assertEqual(matches("UTC", None, {}), ["UTC"])
+
+    def test_signed_minutes(self):
+        for minutes in (-720, -210, -30, 0, 345, 525, 765, 840):
+            self.assertEqual(parse_offset(format_offset(minutes)), minutes)
+        for value in ("UTC+14:01", "-1201", "+12:60", "UTC+99", "5.5", "Tokyo"):
+            self.assertIsNone(parse_offset(value))
+        self.assertEqual(parse_offset("UTC"), 0)
+        self.assertEqual(parse_offset("+0545"), 345)
+        self.assertEqual(parse_offset("-3:30"), -210)
+
+    def test_transition_display(self):
+        text = schedule({"now_utc": 1800000000, "mode": "manual", "offset_minutes": -300,
+                         "next_transition_utc": 1800001500, "next_offset_minutes": -240,
+                         "pending_offset_minutes": 0, "effective_at_utc": 1800060000})
+        self.assertIn("UTC-05:00", text)
+        self.assertIn("UTC-04:00 starts", text)
+        self.assertIn("UTC+00:00 starts", text)
 
     async def menu(self, action, data):
         client = discord.Client(intents=discord.Intents.none())
@@ -68,18 +85,20 @@ class RegionalSettingsTests(unittest.IsolatedAsyncioTestCase):
                                               "country_code": "CA"})
 
     async def test_schedule(self):
-        for mode in ("automatic", "manual"):
-            pv, view = await self.menu("time-zone", {"mode": "manual", "time_zone": "UTC",
+        for query, minutes in ((None, None), ("Tokyo", 540), ("UTC+05:45", 345), ("+00:00", 0), ("-03:30", -210)):
+            mode = "automatic" if query is None else "manual"
+            pv, view = await self.menu("time-zone", {"mode": "manual", "offset_minutes": 0,
                                                      "revision": 3, "now_utc": 1800000000})
             payload = {"confirm_pvid": 17, "revision": 3, "mode": mode}
             if mode == "automatic":
                 await button(view, "Use automatic").callback(click())
             else:
-                await self.search(view, "Choose time zone", "Tokyo")
-                payload["time_zone"] = "Asia/Tokyo"
+                await self.search(view, "Choose UTC offset", query)
+                payload["offset_minutes"] = minutes
             pv.submit.assert_not_awaited()
             pv.submit.return_value = {"status": 409}
             press = click()
             await button(view, "Confirm supply time").callback(press)
+            self.assertEqual(json.loads(pv.prepare.call_args.args[4]), payload)
             self.assertEqual(json.loads(pv.submit.await_args.args[4]), payload)
             self.assertIn("Reopen", press.edit_original_response.await_args.kwargs["content"])
