@@ -12,6 +12,7 @@ from chat_erasure import QueueError, epoch_ns
 from player_notifications import GAME_NOTICES
 from queue_notifications import NotificationQueue, TOKEN
 from service_metrics import emit
+from world_names import WorldNames
 
 TOPICS = {"announcement": "Platform announcements", "maintenance": "World maintenance",
           "events": "Deals and events", "guild_battle": "Guild battles"}
@@ -53,7 +54,7 @@ def validate(payload):
     return KINDS[kind], int(world)
 
 
-def render(payload, language="en"):
+def render(payload, language="en", name=None):
     topic, world = validate(payload)
     kind = payload["kind"]
     if topic == "announcement":
@@ -66,11 +67,12 @@ def render(payload, language="en"):
             message = labels[1 if kind == "maintenance_started" else 2]
     else:
         message = GAME_NOTICES[kind]
-    return f"**Blustone · World #{world}**\n{message}"
+    return f"**Blustone · {name or f'World #{world}'}**\n{message}"
 
 
 class Broadcasts:
-    def __init__(self, db, client, developers, broker=None):
+    def __init__(self, db, client, developers, broker=None, *, pv=None):
+        self.worlds = WorldNames(pv)
         self.path, self.client, self.developers = db, client, developers
         self.broker = broker or NotificationQueue("broadcast")
         self.health = "starting"
@@ -162,7 +164,10 @@ class Broadcasts:
                     language = self.targets(job, topic, world, channel).get((guild,channel))
                     if language is None or time.time()*1000 >= deadline:
                         continue
-                    await dest.send(render(payload, language), allowed_mentions=discord.AllowedMentions.none(),
+                    name = await self.worlds.lookup(world, language) if world else None
+                    if self.targets(job, topic, world, channel).get((guild,channel)) != language:
+                        continue
+                    await dest.send(render(payload, language, name), allowed_mentions=discord.AllowedMentions.none(),
                                     suppress_embeds=True)
             except discord.NotFound:
                 self.remove(guild, channel)
@@ -228,7 +233,11 @@ class Broadcasts:
         if not self.can_publish(interaction):
             await interaction.response.send_message("Only configured developers can publish in a DM.", ephemeral=True)
             return
-        text = render(payload)
+        _, world = validate(payload)
+        # A slash command must be acknowledged before doing network I/O.
+        if world:
+            await interaction.response.defer()
+        text = render(payload, name=await self.worlds.lookup(world) if world else None)
         key = "discord-" + str(interaction.id)
         view = discord.ui.View(timeout=180)
         button = discord.ui.Button(label="Publish to subscribed channels", style=discord.ButtonStyle.danger)
@@ -252,7 +261,8 @@ class Broadcasts:
 
         button.callback = confirm
         view.add_item(button)
-        await interaction.response.send_message(
+        send = interaction.followup.send if world else interaction.response.send_message
+        await send(
             f"**Preview · {TOPICS[KINDS[payload['kind']]]} · expires {minutes} min after enqueue**\n{text}",
             view=view, suppress_embeds=True, allowed_mentions=discord.AllowedMentions.none())
 

@@ -13,6 +13,7 @@ from chat_erasure import DISCORD_ID, QueueError, epoch_ns
 from player_notifications import GAME_NOTICES, NotificationWorker
 from chat_erasure import opaque, ErasureWorker, TYPE, Delivery, Lease
 from service_metrics import emit
+from world_names import WorldNames
 
 TOKEN = re.compile(r"[a-zA-Z0-9_-]{1,128}")
 KINDS = set(GAME_NOTICES) | {"account_suspended", "maintenance_entry_denied", "maintenance_reminder"}
@@ -22,7 +23,8 @@ class NotificationQueue:
     """Use the Chat consumer identity only on the configured queue origin."""
 
     def __init__(self, queue="notification"):
-        if queue not in ("notification", "broadcast", "account-delete-chat", "export-chat"):
+        if (queue not in ("notification", "broadcast", "account-delete-chat", "export-chat")
+                and not re.fullmatch(r"fixture-reset-world-[1-9][0-9]{0,9}", queue)):
             raise ValueError("Unsupported queue")
         origin = os.environ.get("NATARA_QUEUE_ORIGIN", "")
         url = urlsplit(origin)
@@ -77,7 +79,7 @@ def template(payload):
         world = payload.get("server_id")
         if not isinstance(world, str) or not re.fullmatch("[1-9][0-9]{0,9}", world) or int(world) >= 2**31:
             raise ValueError
-        row["server_name"] = "World #" + world
+        row["server_id"] = int(world)
         if kind == "maintenance_reminder":
             fields.add("maintenance_starts_at")
             end = epoch_ns(payload["maintenance_starts_at"])
@@ -94,6 +96,7 @@ class BrokerNotificationWorker(NotificationWorker):
     def __init__(self, *args, broker=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.broker = broker or NotificationQueue()
+        self.worlds = WorldNames(self.pv)
 
     async def run(self, armed):
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=25),
@@ -126,6 +129,9 @@ class BrokerNotificationWorker(NotificationWorker):
                 deadline = min(deadline, epoch_ns(decision["expires_at"]))
             except (KeyError, ValueError, OverflowError, OSError):
                 raise QueueError("protocol_error") from None
+            if "server_id" in row:
+                world = row["server_id"]
+                row["server_name"] = await self.worlds.lookup(world) or f"World #{world}"
             return await self.send(row, subject, deadline, created)
 
     async def once(self):

@@ -75,6 +75,7 @@ class Operation:
 
 ACCOUNT = {
     "summary": Operation("GET", "/players/me"),
+    "reset-fixture": Operation("GET", "/players/me"),
     "revoke": Operation("POST", "/players/me/revoke"),
     "request-export": Operation("POST", "/players/me/requests"),
     "request-deletion": Operation("POST", "/players/me/requests"),
@@ -116,6 +117,8 @@ PV_CHAT_TOOL = {
         "Run a Blustone account, world, or administration action explicitly requested in this DM. "
         "Natara sends the result or confirmation directly in Discord. Use summary for My profile. "
         "Use country for profile flags or time-zone for fuel times with empty target and value. Only the player can confirm a change. "
+        "Use reset-fixture only for an explicit request to erase the player's own Fixture World save. "
+        "Leave target and value empty. It opens a private confirmation. Never substitute request-deletion. "
         "Use preferred-world with empty target and value to show or change automatic login worlds. "
         "The player must select a button in the DM. "
         "Use show for a world's details, catalog for the game catalog, and role for your permissions. "
@@ -144,7 +147,7 @@ MENU_ROWS = {
         (("summary", "My profile"), ("link", "Create or link account"), ("photo", "Sync Photo")),
         (("nickname-set", "Change nickname"), ("notifications", "Notifications"), ("preferred-world", "Preferred world")),
         (("country", "Profile country"), ("time-zone", "Supply time"), ("request-export", "Request export")),
-        (("revoke", "Sign out all devices"), ("request-deletion", "Delete account")),
+        (("revoke", "Sign out all devices"), ("reset-fixture", "Reset Fixture World"), ("request-deletion", "Delete account")),
         tuple(POLICY_TITLES.items()),
     ),
     "servers": (
@@ -419,6 +422,9 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
     """Register DM menus and optionally expose their action handlers to Natara chat."""
     if pv is None:
         return
+    from fixture_reset import configured_world, reset_prompt
+    from world_names import display_name
+    fixture_world = configured_world()
     preference_locks = WeakValueDictionary()
 
     async def send(interaction, text, **kwargs):
@@ -1046,6 +1052,8 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
                 if op.method == "GET":
                     if value:
                         raise ValueError("This action does not take a value.")
+                    if action == "reset-fixture":
+                        return await reset_prompt(interaction, pv, send)
                     if name == "servers" and action == "show":
                         return await show_world_details(interaction, target)
                     response = await pv.call("GET", path, actor=None if action == "catalog" else actor)
@@ -1186,10 +1194,19 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
                         return
                     if not 200 <= result["status"] < 300:
                         await show(interaction, result)
-                    elif action == "maintenance":
-                        await send(interaction, f"Maintenance for world #{target} starts {timestamp(body[schedule])}.")
                     else:
-                        await send(interaction, f"World #{target} is marked New until {timestamp(body[schedule])}.")
+                        # Use the same registry snapshot the operator just edited.
+                        rows = data_of(current)
+                        title = f"World #{target}"
+                        for row in rows if isinstance(rows, list) else []:
+                            server = row.get("server", row)
+                            if str(server.get("id")) == target and server.get("localizations"):
+                                title = display_name(server_title(server)) or title
+                                break
+                        if action == "maintenance":
+                            await send(interaction, f"Maintenance for {title} starts {timestamp(body[schedule])}.")
+                        else:
+                            await send(interaction, f"{title} is marked New until {timestamp(body[schedule])}.")
                     return
                 deletion_warning = "Delete your Blustone account? This is irreversible."
                 if action == "request-deletion":
@@ -1385,10 +1402,17 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
             view = discord.ui.View(timeout=300)
             for row, actions in enumerate(MENU_ROWS[name]):
                 for action, title in actions:
-                    view.add_item(action_button(action, title, row, actor))
+                    if action != "reset-fixture" or fixture_world:
+                        view.add_item(action_button(action, title, row, actor))
             heading = {"account": "Your Blustone account", "servers": "Blustone game worlds",
                        "platform": "Platform-V administration"}[name]
             await send(interaction, f"**{heading}**\nChoose what you'd like to do.", view=view)
+
+        if name == "account" and fixture_world:
+            @tree.command(name="reset-fixture", description="Start over on Fixture World only. Requires confirmation.")
+            @discord.app_commands.allowed_contexts(guilds=False, dms=True, private_channels=False)
+            async def reset_fixture(interaction: discord.Interaction):
+                await run_action(interaction, "reset-fixture")
 
         if name == "platform" and broadcasts is not None:
             from guild_broadcasts import register_platform

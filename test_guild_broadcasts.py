@@ -102,6 +102,21 @@ class GuildBroadcasts(unittest.IsolatedAsyncioTestCase):
         self.assertIn("メンテナンス",self.channel.send.await_args.args[0])
         self.assertFalse(self.channel.send.await_args.kwargs["allowed_mentions"].everyone)
 
+    async def test_localized_world_title(self):
+        pv = NS(call=AsyncMock(return_value={"status":200,"body":{"data":{"app_srv_name_list":[
+            {"srv_id":1,"name":"Other"}, {"srv_id":4,"name":"**テスト** @everyone"}
+        ]}}}))
+        service=Broadcasts(self.path,self.client,(),self.service.broker,pv=pv)
+        service.change(1,2,"maintenance",4,"ja")
+        self.job["scheduled_ms"]=int(time.time()*1000)+1
+        self.post.side_effect=[self.job,None]
+        await service.once()
+        pv.call.assert_awaited_once_with("GET","/catalog?language=ja")
+        message=self.channel.send.await_args.args[0]
+        self.assertIn("テスト",message)
+        self.assertNotIn("@everyone",message)
+        self.assertNotIn("World #",message)
+
     async def test_partial_failure(self):
         other=NS(guild=NS(id=1),type=discord.ChannelType.text,send=AsyncMock(side_effect=[OSError(),None]))
         self.client.get_channel.side_effect=lambda i: self.channel if i==2 else other

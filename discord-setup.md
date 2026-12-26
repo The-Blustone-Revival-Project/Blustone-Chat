@@ -278,7 +278,33 @@ The existing mTLS bridge needs `manage` access to GET and PUT
 Conversation can open the same private menu. Only a click from the
 requesting player within the active view can save a change.
 
+### Optional Fixture World save reset
+
+Set `NATARA_FIXTURE_WORLD_ID` to the **one** test world's positive PV ID.
+Omit it to disable resets. Reuse the PV bridge and `NATARA_QUEUE_*` mTLS
+settings. Grant Chat publish only on the matching `fixture-reset-world-ID`
+queue for this operation. Enable `WORLD_RESET_ENABLED=1` in Fixture World
+with the same `WORLD_ID` and `WORLD_QUEUE_ID` and give its queue identity
+consume access. Install the matching Queue contract first. Replace the
+example ID in both the queue name and the `server_id` field rule.
+No player reset requires the account-deletion queue or another world.
+
+In a private DM use `/reset-fixture`, choose **Reset Fixture World** in
+`/account`, or ask Natara to start over on Fixture World. The conversation
+skill can open a 90-second confirmation only. Close the game on all devices
+before confirming. Natara checks the linked player twice and sends only
+the PVID, fixed world ID and operation type. No player IDs or world names
+can be supplied as command arguments. A successful worker acknowledgement
+means it is safe to reopen the game. If the receipt is uncertain, allow
+five minutes for the job to expire before checking the save.
+
 ### Discord server subscriptions
+
+World broadcasts use the registered name in the channel's selected
+language. Private notices use the English PV catalog, which falls back
+to the world's first supported language. IDs continue to select subscriptions.
+Names refresh after a minute. During a catalog outage, delivery uses a
+previously known name or a numbered label if no name was available.
 
 Guild broadcasts use a separate `broadcast` queue. They default to off.
 Use the updated Queue workflow configuration, the existing PV bridge and

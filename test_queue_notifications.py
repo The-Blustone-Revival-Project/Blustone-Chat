@@ -136,6 +136,15 @@ class Notifications(unittest.IsolatedAsyncioTestCase):
         self.channel.send.assert_not_awaited()
         self.settled("ack")
 
+    async def test_world_dm_with_catalog(self):
+        self.payload.update(kind="maintenance_entry_denied",server_id="4")
+        self.pv.call.side_effect=[self.pv.call.return_value,{"status":200,"body":{"data":{
+            "app_srv_name_list":[{"srv_id":4,"name":"Snowfield Test"}]}}}]
+        await self.worker.once()
+        self.assertIn("Snowfield Test is under maintenance", self.channel.send.await_args.args[0])
+        self.pv.call.assert_awaited_with("GET","/catalog?language=en")
+        self.settled("ack")
+
     async def test_world_dm(self):
         self.payload.update(kind="maintenance_entry_denied", server_id="4")
         await self.worker.once()
