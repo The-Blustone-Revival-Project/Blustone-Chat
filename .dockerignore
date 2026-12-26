@@ -27,3 +27,6 @@
 !account_export.py
 !queue_notifications.py
 !guild_broadcasts.py
+!regional_settings.py
+!fixture_reset.py
+!world_names.py
