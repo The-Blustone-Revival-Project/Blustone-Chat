@@ -144,7 +144,7 @@ PV_CHAT_TOOL = {
 
 MENU_ROWS = {
     "account": (
-        (("summary", "My profile"), ("link", "Create or link account"), ("photo", "Sync Photo")),
+        (("summary", "My profile"), ("link", "How to link Discord"), ("photo", "Sync Photo")),
         (("nickname-set", "Change nickname"), ("notifications", "Notifications"), ("preferred-world", "Preferred world")),
         (("country", "Profile country"), ("time-zone", "Supply time"), ("request-export", "Request export")),
         (("revoke", "Sign out all devices"), ("reset-world", "Reset world save"), ("request-deletion", "Delete account")),
@@ -511,7 +511,7 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
     async def show(interaction, response, *, export="", action="", export_owner=None, requested_ns=None):
         if action == "summary" and response["status"] == 404:
             return await send(interaction, "There’s no Blustone account linked to this Discord account yet. "
-                              "Choose **Create or link account** in `/account` to get started.")
+                              "Choose **How to link Discord** in `/account` to get started.")
         if export and response["status"] == 404:
             return await send(interaction, "This export is no longer available. Request a new export.")
         if not 200 <= response["status"] < 300:
@@ -1041,12 +1041,14 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
                     return
             try:
                 if action == "link":
-                    account_link_url = await published_page(pv, "/account/login-url", getattr(interaction, "locale", None))
-                    if account_link_url is None:
-                        return await send(interaction, "Blustone account sign-in is temporarily unavailable.")
-                    await send(interaction, f"Create or access a Discord-linked account here: <{account_link_url}>. "
-                               "To link an existing guest account, start from authenticated My Info in the game.")
-                    return
+                    return await send(interaction, (
+                        "**Already playing as a guest?** Open the game on the device with your progress. "
+                        "Go to **My Info**, check your player name and ID, then tap **Link Discord**. "
+                        "After linking, sign in with Discord from the title screen.\n\n"
+                        "Signing in with Discord first can create a separate account. "
+                        "If you already did that, contact support before continuing.\n\n"
+                        "**New player?** Start in the game and choose Discord sign-in."
+                    ))
                 if name == "account" and action in POLICY_TITLES:
                     url = await published_page(pv, f"/policies/{action}", getattr(interaction, "locale", None))
                     return await send(interaction, policy_message(action, url), suppress_embeds=True)

@@ -127,14 +127,14 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
             await buttons[label].callback(interaction)
             pv.call.assert_awaited_with("GET", f"/policies/{name}?language=ja")
             self.assertIn(f"<{url}>", interaction.response.send_message.call_args.args[0])
-        link = buttons["Create or link account"]
-        await link.callback(interaction)
-        pv.call.assert_awaited_with("GET", "/account/login-url?language=ja")
-        self.assertIn(f"<{url}>", interaction.response.send_message.call_args.args[0])
-        pv.call.return_value = {"status": 503, "body": {"error": {"code": "login_url_unavailable"}}}
-        await link.callback(interaction)
-        self.assertEqual(interaction.response.send_message.call_args.args[0],
-                         "Blustone account sign-in is temporarily unavailable.")
+        pv.call.reset_mock()
+        await buttons["How to link Discord"].callback(interaction)
+        pv.call.assert_not_awaited()
+        instructions = interaction.response.send_message.call_args.args[0]
+        self.assertIn("My Info", instructions)
+        self.assertIn("separate account", instructions)
+        self.assertNotIn("http", instructions)
+        pv.call.return_value = {"status": 503, "body": {"error": {"code": "policy_unavailable"}}}
         await buttons["Privacy Policy"].callback(interaction)
         self.assertEqual(interaction.response.send_message.call_args.args[0],
                          "The Privacy Policy link is currently unavailable.")
@@ -331,7 +331,7 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         await menu["My profile"].callback(click)
         self.assertEqual(click.followup.send.call_args.args[0],
                          "There’s no Blustone account linked to this Discord account yet. "
-                         "Choose **Create or link account** in `/account` to get started.")
+                         "Choose **How to link Discord** in `/account` to get started.")
         await client.close()
 
     async def test_administrators_resolve_only_after_authorization_and_role_menu_has_three_choices(self):

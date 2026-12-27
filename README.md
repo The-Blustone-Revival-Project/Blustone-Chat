@@ -49,7 +49,7 @@ Game cards for the same hunter share their knowledge at runtime. Each card keeps
 
 Set `status_page_url` in the Discord configuration to change the page linked in Natara's status report. The default is `https://status.vshower.com/`. The public health feed is configured separately in the service.
 
-Natara fetches the **Create or link account**, **Privacy Policy**, and **Terms of Service** links from Platform-V when you select them in the DM-only `/account` menu. You can also ask for either policy in chat, in servers or DMs.
+**How to link Discord** explains how to link a guest save through My Info in the game. Natara fetches the **Privacy Policy** and **Terms of Service** links from Platform-V when you select them in the DM-only `/account` menu. You can also ask for either policy in chat, in servers or DMs.
 
 Natara is an out-of-game customer service bot. Ask her about service health or which hunters are making appearances. The `/status` command works in Discord servers and DMs, including when the model is unavailable.
 
