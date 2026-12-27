@@ -278,25 +278,13 @@ The existing mTLS bridge needs `manage` access to GET and PUT
 Conversation can open the same private menu. Only a click from the
 requesting player within the active view can save a change.
 
-### Optional Fixture World save reset
+### Optional world save resets
 
-Set `NATARA_FIXTURE_WORLD_ID` to the **one** test world's positive PV ID.
-Omit it to disable resets. Reuse the PV bridge and `NATARA_QUEUE_*` mTLS
-settings. Grant Chat publish only on the matching `fixture-reset-world-ID`
-queue for this operation. Enable `WORLD_RESET_ENABLED=1` in Fixture World
-with the same `WORLD_ID` and `WORLD_QUEUE_ID` and give its queue identity
-consume access. Install the matching Queue contract first. Replace the
-example ID in both the queue name and the `server_id` field rule.
-No player reset requires the account-deletion queue or another world.
-
-In a private DM use `/reset-fixture`, choose **Reset Fixture World** in
-`/account`, or ask Natara to start over on Fixture World. The conversation
-skill can open a 90-second confirmation only. Close the game on all devices
-before confirming. Natara checks the linked player twice and sends only
-the PVID, fixed world ID and operation type. No player IDs or world names
-can be supplied as command arguments. A successful worker acknowledgement
-means it is safe to reopen the game. If the receipt is uncertain, allow
-five minutes for the job to expire before checking the save.
+Use the **Save reset** switch in a world’s details only after its worker and PV queue grants are ready.
+Players can ask Natara, choose Reset world save in /account, or use /reset-world in a DM.
+PV lists eligible visited worlds. Natara asks for confirmation for one named world within 90 seconds.
+Close the game everywhere first and wait five minutes after submission. Submission does not guarantee completion.
+Only PV publishes reset jobs. Chat needs no direct reset grant or world ID.
 
 ### Discord server subscriptions
 

@@ -1,97 +1,70 @@
-"""Private, confirmed save resets for the one configured Fixture World."""
-import asyncio
-import os
-import re
+"""Let a player confirm one eligible save reset. Only PV submits the job."""
 import secrets
 
-import aiohttp
 import discord
 
-from chat_erasure import QueueError
-from pv_commands import PVUnavailable, data_of
-from queue_notifications import NotificationQueue, TOKEN
-from world_names import WorldNames
+from pv_commands import PVUnavailable, data_of, encode
 
 
-def configured_world():
-    value = os.getenv("NATARA_FIXTURE_WORLD_ID", "")
-    if not value:
-        return None
-    if not re.fullmatch("[1-9][0-9]{0,9}", value) or int(value) >= 2**31:
-        raise ValueError("Invalid NATARA_FIXTURE_WORLD_ID")
-    return int(value)
-
-
-async def linked_player(pv, actor):
-    response = await pv.call("GET", "/players/me", actor=actor)
-    if response["status"] == 404:
-        return None
-    profile = data_of(response)
-    if response["status"] != 200 or not isinstance(profile, dict):
-        raise PVUnavailable()
-    pvid = profile.get("pvid")
-    if (profile.get("discord_user_id") != actor or type(pvid) is not int or not 0 < pvid < 2**32):
-        raise PVUnavailable()
-    return pvid
-
-
-async def enqueue(world, pvid):
-    """Never interpolate user-supplied targets into the queue name or payload."""
-    queue = NotificationQueue(f"fixture-reset-world-{world}")
-    request = {"payload": {"type": "fixture.reset.v1", "server_id": str(world),
-                           "pvid": str(pvid)}, "ttl_seconds": 300}
-    key = secrets.token_urlsafe(32)
-    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=6),
-                                     cookie_jar=aiohttp.DummyCookieJar()) as session:
-        # A timeout can mean that submission already committed. Reuse this
-        # confirmation's opaque key and the exact same request on retry.
-        for attempt in range(2):
-            try:
-                receipt = await queue.post("submit", request, key=key, session=session)
-                break
-            except QueueError as exc:
-                if attempt or exc.state != "unavailable":
-                    raise
-        job = receipt.get("id") if isinstance(receipt, dict) else None
-        if not isinstance(job, str) or not TOKEN.fullmatch(job):
-            raise QueueError("protocol_error")
-
-        # Only the worker acknowledgement means it is safe to start again.
-        # Leave a slow job on the broker, never issue another reset to poll it.
-        try:
-            async with asyncio.timeout(10):
-                for _ in range(6):
-                    await asyncio.sleep(1)
-                    async with session.get(queue.base + "receipts/" + job, ssl=queue.tls,
-                                           allow_redirects=False) as response:
-                        if response.status != 200:
-                            break
-                        status = await response.json()
-                    if not isinstance(status, dict) or status.get("id") != job:
-                        break
-                    if status.get("state") == "done":
-                        return True
-                    if status.get("state") not in ("waiting", "leased"):
-                        break
-        except (aiohttp.ClientError, TimeoutError, OSError, ValueError):
-            pass
-    return False
+def owns(click, actor, view):
+    return (str(click.user.id) == actor and click.guild_id is None
+            and click.channel.type == discord.ChannelType.private and not view.is_finished())
 
 
 async def reset_prompt(interaction, pv, send):
     actor = str(interaction.user.id)
-    world = configured_world()
-    if world is None:
-        return await send(interaction, "Fixture World resets are disabled.")
-    pvid = await linked_player(pv, actor)
-    if pvid is None:
-        return await send(interaction, "Link your account to Discord in My Info before resetting your save.")
-    title = await WorldNames(pv).lookup(world, getattr(interaction, "locale", "en"))
-    if not title:
-        return await send(interaction, "I couldn’t verify the test world. No reset was requested.")
+    response = await pv.call("GET", "/players/me/reset-worlds", actor=actor)
+    if response["status"] == 404:
+        return await send(interaction, "Link your account in My Info before resetting your save.")
+    data = data_of(response)
+    if response["status"] != 200 or not isinstance(data, dict) or type(data.get("pvid")) is not int:
+        raise PVUnavailable()
+    pvid = data["pvid"]
+    worlds = data.get("worlds")
+    if not isinstance(worlds, list):
+        raise PVUnavailable()
+    if not worlds:
+        return await send(interaction, "None of your available worlds currently offer a save reset.")
+    if len(worlds) == 1:
+        return await confirm(interaction, pv, send, actor, pvid, worlds[0])
 
+    # Discord limits each select to 25 options. Page through the private list.
+    async def page(offset):
+        view = discord.ui.View(timeout=90)
+        choices = worlds[offset:offset + 25]
+        menu = discord.ui.Select(options=[
+            discord.SelectOption(label=w["name"][:90], description=f"World {w['server_id']}", value=str(i))
+            for i, w in enumerate(choices)])
+
+        async def choose(click):
+            if not owns(click, actor, view):
+                return
+            view.stop()
+            await click.response.edit_message(content="World selected. Review the confirmation below.", view=None)
+            await confirm(click, pv, send, actor, pvid, choices[int(menu.values[0])])
+
+        menu.callback = choose
+        view.add_item(menu)
+        if len(worlds) > 25:
+            more = discord.ui.Button(label="More worlds")
+
+            async def advance(click):
+                if owns(click, actor, view):
+                    view.stop()
+                    await click.response.edit_message(view=await page(offset+25 if offset+25 < len(worlds) else 0))
+
+            more.callback = advance
+            view.add_item(more)
+        return view
+
+    await send(interaction, "Which world would you like to start over on?", view=await page(0))
+
+
+async def confirm(interaction, pv, send, actor, pvid, option):
+    world = option["server_id"]
+    title = discord.utils.escape_markdown(discord.utils.escape_mentions(option["name"]))
     view = discord.ui.View(timeout=90)
-    reset = discord.ui.Button(label="Erase my Fixture World save", style=discord.ButtonStyle.danger)
+    reset = discord.ui.Button(label="Erase my save", style=discord.ButtonStyle.danger)
     cancel = discord.ui.Button(label="Cancel", style=discord.ButtonStyle.secondary)
 
     async def finish(click, *, approved):
@@ -104,26 +77,25 @@ async def reset_prompt(interaction, pv, send):
             return await click.response.edit_message(content="Reset cancelled. Your save is unchanged.", view=None)
         await click.response.defer(thinking=True)
         try:
-            if configured_world() != world or await linked_player(pv, actor) != pvid:
-                return await send(click, "Your linked account or world changed. No reset was requested.")
-        except (PVUnavailable, ValueError):
-            return await send(click, "I couldn’t recheck your account. No reset was requested.")
-        try:
-            done = await enqueue(world, pvid)
-        except (QueueError, OSError, ValueError, KeyError):
-            return await send(click, "I couldn’t confirm submission. Keep the game closed for five minutes, "
-                                     "then check your save before trying again.")
-        if done:
-            return await send(click, f"**{title}** confirmed your reset. Reopen Blustone to start over.")
-        await send(click, f"Your reset for **{title}** was queued. Completion is unconfirmed. "
-                          "Keep the game closed for five minutes, then check your save. Unclaimed requests expire.")
+            response = await pv.call("POST", "/players/me/world-reset", actor=actor,
+                                     body=encode({"server_id": world, "confirm_pvid": pvid}),
+                                     key=secrets.token_urlsafe(32))
+            if response["status"] in (404, 409, 422):
+                return await send(click, "Your account or world is no longer eligible. No reset was requested.")
+            if response["status"] == 200:
+                return await send(click, f"Your reset for **{title}** was submitted. Keep the game closed "
+                                  "for five minutes, then check your save. Unclaimed requests expire.")
+        except PVUnavailable:
+            pass
+        await send(click, "I couldn’t confirm submission. Keep the game closed for five minutes, "
+                          "then check your save before trying again.")
 
     reset.callback = lambda click: finish(click, approved=True)
     cancel.callback = lambda click: finish(click, approved=False)
     view.add_item(reset)
     view.add_item(cancel)
-    await send(interaction, f"**Start over on {title} (Fixture World)?**\n"
+    await send(interaction, f"**Start over on {title} (world {world})?**\n"
                "Close the game on every device first. This permanently deletes your hunters, inventory, "
-               "battle progress and other save data on this test world. You’ll restart the tutorial. "
-               "Your Blustone account, Discord link and other worlds stay intact.",
+               "battle progress and other save data on this world. You’ll restart the tutorial. "
+               "Your lifetime statistics, Blustone account, Discord link and other worlds stay intact.",
                view=view, suppress_embeds=True)

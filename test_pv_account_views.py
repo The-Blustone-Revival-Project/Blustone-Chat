@@ -207,7 +207,7 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         updated = interaction.edit_original_response.call_args.kwargs["view"]
         self.assertIn("Maintenance · On", [item.label for item in updated.children])
         self.assertIn("Clear it manually", interaction.edit_original_response.call_args.kwargs["content"])
-        for label, field in (("Account export", "supports_export"), ("Account deletion", "supports_deletion")):
+        for label, field in (("Save reset", "supports_reset"), ("Account export", "supports_export"), ("Account deletion", "supports_deletion")):
             control = next(item for item in updated.children if item.label == label + " · Off")
             self.assertFalse(control.disabled)
             await control.callback(interaction)

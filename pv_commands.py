@@ -75,7 +75,7 @@ class Operation:
 
 ACCOUNT = {
     "summary": Operation("GET", "/players/me"),
-    "reset-fixture": Operation("GET", "/players/me"),
+    "reset-world": Operation("GET", "/players/me/reset-worlds"),
     "revoke": Operation("POST", "/players/me/revoke"),
     "request-export": Operation("POST", "/players/me/requests"),
     "request-deletion": Operation("POST", "/players/me/requests"),
@@ -117,7 +117,7 @@ PV_CHAT_TOOL = {
         "Run a Blustone account, world, or administration action explicitly requested in this DM. "
         "Natara sends the result or confirmation directly in Discord. Use summary for My profile. "
         "Use country for profile flags or time-zone for fuel times with empty target and value. Only the player can confirm a change. "
-        "Use reset-fixture only for an explicit request to erase the player's own Fixture World save. "
+        "Use reset-world only for an explicit request to erase the player's own save on one eligible world. "
         "Leave target and value empty. It opens a private confirmation. Never substitute request-deletion. "
         "Use preferred-world with empty target and value to show or change automatic login worlds. "
         "The player must select a button in the DM. "
@@ -137,7 +137,7 @@ PV_CHAT_TOOL = {
             "new: enabled boolean and optional expiration_mode (default, at, none) and expires_at timestamp; "
             "owner: discord_user_id; principal-set: role (none, server_owner, pv_owner); freeze: frozen boolean and optional resume_at timestamp. "
             "Use RFC 3339 timestamps. register/edit: languages, localizations, public_url, resource_version as a string, "
-            "resource_download_url, health_check_url, supports_export and supports_deletion booleans. settings-set requires the full settings object. Otherwise empty."
+            "resource_download_url, health_check_url, supports_reset, supports_export and supports_deletion booleans. settings-set requires the full settings object. Otherwise empty."
         )},
     }, "required": ["action", "target", "value"], "additionalProperties": False},
 }
@@ -147,7 +147,7 @@ MENU_ROWS = {
         (("summary", "My profile"), ("link", "Create or link account"), ("photo", "Sync Photo")),
         (("nickname-set", "Change nickname"), ("notifications", "Notifications"), ("preferred-world", "Preferred world")),
         (("country", "Profile country"), ("time-zone", "Supply time"), ("request-export", "Request export")),
-        (("revoke", "Sign out all devices"), ("reset-fixture", "Reset Fixture World"), ("request-deletion", "Delete account")),
+        (("revoke", "Sign out all devices"), ("reset-world", "Reset world save"), ("request-deletion", "Delete account")),
         tuple(POLICY_TITLES.items()),
     ),
     "servers": (
@@ -193,7 +193,7 @@ def server_title(server):
     return (translations.get("en") or next(iter(translations.values()), {})).get("name") or "Unnamed world"
 
 
-WORLD_CAPABILITIES = {"supports_export": "Account export", "supports_deletion": "Account deletion"}
+WORLD_CAPABILITIES = {"supports_reset": "Save reset", "supports_export": "Account export", "supports_deletion": "Account deletion"}
 
 
 def world_flags(world):
@@ -422,9 +422,9 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
     """Register DM menus and optionally expose their action handlers to Natara chat."""
     if pv is None:
         return
-    from fixture_reset import configured_world, reset_prompt
+    from fixture_reset import reset_prompt
     from world_names import display_name
-    fixture_world = configured_world()
+
     preference_locks = WeakValueDictionary()
 
     async def send(interaction, text, **kwargs):
@@ -642,13 +642,16 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
         names = {row["srv_id"]: row["name"] for row in catalog.get("app_srv_name_list", [])}
         worlds = [row["srv_id"] for row in catalog.get("app_srv_list", [])
                   if row.get("state") in (1, 2, 3, 4)]
+        resettable = {row["srv_id"] for row in catalog.get("app_srv_list", [])
+                      if row.get("supports_reset") is True}
         lock = asyncio.Lock()
         view = discord.ui.View(timeout=300)
 
         def label(world):
             if world is None:
                 return "Automatic"
-            return f"#{world} · {names.get(world) or 'World'}"[:80]
+            suffix = " · Resets available" if world in resettable else ""
+            return f"#{world} · {names.get(world) or 'World'}"[:80-len(suffix)] + suffix
 
         def owned(click):
             return (str(click.user.id) == actor and click.guild_id is None and
@@ -1052,7 +1055,7 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
                 if op.method == "GET":
                     if value:
                         raise ValueError("This action does not take a value.")
-                    if action == "reset-fixture":
+                    if action == "reset-world":
                         return await reset_prompt(interaction, pv, send)
                     if name == "servers" and action == "show":
                         return await show_world_details(interaction, target)
@@ -1402,17 +1405,16 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
             view = discord.ui.View(timeout=300)
             for row, actions in enumerate(MENU_ROWS[name]):
                 for action, title in actions:
-                    if action != "reset-fixture" or fixture_world:
-                        view.add_item(action_button(action, title, row, actor))
+                    view.add_item(action_button(action, title, row, actor))
             heading = {"account": "Your Blustone account", "servers": "Blustone game worlds",
                        "platform": "Platform-V administration"}[name]
             await send(interaction, f"**{heading}**\nChoose what you'd like to do.", view=view)
 
-        if name == "account" and fixture_world:
-            @tree.command(name="reset-fixture", description="Start over on Fixture World only. Requires confirmation.")
+        if name == "account":
+            @tree.command(name="reset-world", description="Start over on a world that allows resets. Requires confirmation.")
             @discord.app_commands.allowed_contexts(guilds=False, dms=True, private_channels=False)
             async def reset_fixture(interaction: discord.Interaction):
-                await run_action(interaction, "reset-fixture")
+                await run_action(interaction, "reset-world")
 
         if name == "platform" and broadcasts is not None:
             from guild_broadcasts import register_platform

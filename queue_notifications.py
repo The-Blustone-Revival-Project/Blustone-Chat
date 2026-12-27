@@ -23,8 +23,7 @@ class NotificationQueue:
     """Use the Chat consumer identity only on the configured queue origin."""
 
     def __init__(self, queue="notification"):
-        if (queue not in ("notification", "broadcast", "account-delete-chat", "export-chat")
-                and not re.fullmatch(r"fixture-reset-world-[1-9][0-9]{0,9}", queue)):
+        if queue not in ("notification", "broadcast", "account-delete-chat", "export-chat"):
             raise ValueError("Unsupported queue")
         origin = os.environ.get("NATARA_QUEUE_ORIGIN", "")
         url = urlsplit(origin)
