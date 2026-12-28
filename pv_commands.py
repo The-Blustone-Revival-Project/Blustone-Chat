@@ -1085,6 +1085,9 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
                 if (not server.get("erased") and str(server.get("owner_discord_id")) == actor
                         and world.get("operator_agreement_accepted") is not True):
                     view.add_item(action_button("operator-agreement", "Review operator agreement", 2, actor, target))
+                if editable and str(server.get("owner_discord_id")) == actor and not server.get("disabled"):
+                    from world_supplies import add_supplies
+                    add_supplies(view, actor, server["id"], server_title(server), pv, send)
                 if flags["supports_reset"] and not server.get("erased"):
                     add_save_reset(view, actor, server["id"])
                 text = format_read("show", world)

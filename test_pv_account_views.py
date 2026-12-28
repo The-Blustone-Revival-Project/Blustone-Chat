@@ -200,6 +200,7 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         controls = {item.label: item for item in details.children}
         self.assertNotIn("Reset my save", controls)
         self.assertIn("Edit world", controls)
+        self.assertIn("Send supplies", controls)
         self.assertTrue(controls["Crowded · Off"].disabled)
         self.assertTrue(controls["New · On"].disabled)
         self.assertNotIn("Change owner", controls)
@@ -225,7 +226,37 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         change_owner = next(item for item in owner_view.children if item.label == "Change owner")
         await change_owner.callback(interaction)
         self.assertIn("Discord user ID", interaction.response.send_modal.call_args.args[0].children[0].label)
+        world["server"]["owner_discord_id"] = "456"
+        await section.accessory.callback(interaction)
+        other = interaction.response.send_message.call_args.kwargs["view"]
+        self.assertNotIn("Send supplies", [item.label for item in other.children])
         await client.close()
+
+    async def test_supply_confirmation(self):
+        from world_supplies import SupplyForm
+        pv = NS(call=AsyncMock(side_effect=[
+            {"status": 200, "body": {"data": {"confirm": "proof"}}},
+            {"status": 200, "body": {"data": {"job_id": "abc", "state": "submitted"}}}]))
+        send = AsyncMock()
+        event = NS(user=NS(id=123), guild_id=None, channel=NS(type=discord.ChannelType.private),
+                   response=NS(defer=AsyncMock(), edit_message=AsyncMock()))
+        form = SupplyForm("123", 4, "Test", "player", pv, send)
+        form.nickname._value = "Player One"
+        form.manda._value = "20"
+        form.fuel._value = "0"
+        await form.on_submit(event)
+        self.assertEqual(pv.call.await_count, 1)
+        view = send.call_args.kwargs["view"]
+        event.user.id = 456
+        await view.children[0].callback(event)
+        self.assertEqual(pv.call.await_count, 1)
+        event.user.id = 123
+        await view.children[0].callback(event)
+        await view.children[0].callback(event)
+        self.assertEqual(pv.call.await_count, 2)
+        self.assertEqual(json.loads(pv.call.call_args.kwargs["body"]), {
+            "server_id": 4, "nickname": "Player One", "audience": "player",
+            "confirm": "proof", "free_manda": 20, "fuel": 0})
 
     async def test_export_is_delivered_after_confirmation_and_notification_defaults_load(self):
         client = discord.Client(intents=discord.Intents.none())
