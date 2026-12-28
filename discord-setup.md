@@ -257,8 +257,10 @@ choose another world. Natara uses the existing PV bridge, catalog access and
 ### Profile country and local fuel times
 
 Guests and linked players manage profile flags in the game under
-**My Info → Account Information**. Natara can explain the steps. The flag
-can suggest cities without setting a time zone.
+**My Info → Account Information**. The first selection from the neutral flag
+does not count as a change. Players can then change country once per account across all worlds.
+Selecting the same country does not use the change. Natara can explain the
+steps. The flag can suggest cities without setting a time zone.
 
 For fuel times open **/account → Supply time** in a one-to-one DM.
 Guests get automatic scheduling at native sign-in without a Discord

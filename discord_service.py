@@ -196,6 +196,13 @@ def natara_reply(text, status, *, direct_message, operating_characters, key, his
                     "feedback_review": feedback_instructions,
                     "self_identity": {"name": "Natara", "avatar_gender": "female", "pronouns": "she/her"},
                     "service_roles": SERVICE_ROLES,
+                    "profile_country": (
+                        "Guests and linked players can choose their first country from the neutral flag, "
+                        "then change it once per account across all worlds. Selecting the same country "
+                        "does not use the change. Go to My Info → Account Information in the game. "
+                        "Natara cannot change the flag or check how many changes you have left. "
+                        "The flag does not set your supply time."
+                    ),
                     "player_name_rules": {
                         "format": "New names and renames require 2 to 12 characters (Unicode code points). "
                                   "No whitespace anywhere, including leading or trailing spaces. "

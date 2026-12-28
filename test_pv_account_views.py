@@ -418,6 +418,16 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
             response = {"status": 422, "body": {"error": {"code": code}}}
             self.assertIn("2 to 12 characters and no spaces", error_message(response))
 
+    def test_country_limit_in_guilds_and_direct_messages(self):
+        with patch("discord_service.respond", return_value=("Reply", {})) as model:
+            for private in (True, False):
+                natara_reply("How often can I change my flag?", "Unknown", direct_message=private,
+                             operating_characters=[], key="test")
+                rules = model.call_args.args[0]["input"][0]["content"][0]["text"]["profile_country"]
+                self.assertIn("first country from the neutral flag", rules)
+                self.assertIn("once per account across all worlds", rules)
+                self.assertIn("My Info → Account Information", rules)
+
     def test_nickname_knowledge_in_guilds_and_direct_messages(self):
         with patch("discord_service.respond", return_value=("Reply", {})) as model:
             for private in (True, False):
