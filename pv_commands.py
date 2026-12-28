@@ -372,6 +372,12 @@ def error_message(response):
         return "The registry changed. Read the current settings and submit a new edit."
     if status == 403:
         return "Your account doesn’t have permission for that action."
+    if code in ("nickname_space", "nickname_length"):
+        return "Choose a nickname with 2 to 12 characters and no spaces."
+    if code in ("nickname_taken", "nickname_reserved"):
+        return "That nickname is unavailable. Please choose another."
+    if code in ("nickname_blocked", "invalid_nickname"):
+        return "That nickname contains a prohibited word or character. Please choose another."
     if code == "export_signature_unavailable":
         return "A verifiable export is unavailable for this request. Try requesting a new export."
     return f"Could not complete that request (HTTP {status}){label}."
@@ -1379,11 +1385,12 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
                 elif input_kind:
                     value_field = discord.ui.TextInput(
                         label=("Date, time and time-zone offset" if scheduled else
-                               {"json": "Platform-V fields (JSON)", "nickname": "Nickname",
+                               {"json": "Platform-V fields (JSON)", "nickname": "Nickname (2 to 12 characters, no spaces)",
                                 "owner": "New owner's Discord user ID"}[input_kind]),
                         placeholder="Example: 2027-01-15T18:30:00+09:00 (or Z for UTC)" if scheduled else None,
                         style=discord.TextStyle.paragraph if input_kind == "json" and not scheduled else discord.TextStyle.short,
-                        max_length=40 if scheduled else 1400 if input_kind == "json" else 128,
+                        min_length=2 if input_kind == "nickname" else None,
+                        max_length=40 if scheduled else 1400 if input_kind == "json" else 12 if input_kind == "nickname" else 128,
                     )
                     form.add_item(value_field)
 

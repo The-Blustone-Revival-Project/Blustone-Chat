@@ -142,6 +142,7 @@ def natara_reply(text, status, *, direct_message, operating_characters, key, his
         "Slash commands are also available when pv_commands_enabled is true. "
         "In a one-to-one DM, if a player clearly asks to change their own "
         "nickname and supplies the proposed name, use check_requested_nickname if available. "
+        "New nicknames require 2 to 12 characters and no spaces. Existing nicknames can stay as they are. "
         "If the nickname tool requests confirmation, direct the player to the confirmation button. "
         "Never request credentials or disclose player data. Do not claim to have performed actions. "
         "When discussing the original shutdown or old accounts, use the supplied service history. "
@@ -715,8 +716,9 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
                 if requested_action:
                     return yaml_prompt({"outcome": "one_account_action_per_message"})
                 value = arguments.get("nickname", "")
-                value = value.strip() if isinstance(value, str) else ""
-                if not value or len(value) > 64 or value.casefold() not in user_text.casefold():
+                if not isinstance(value, str) or not 2 <= len(value) <= 12 or any(c.isspace() for c in value):
+                    return yaml_prompt({"outcome": "choose_2_to_12_characters_without_spaces"})
+                if value.casefold() not in user_text.casefold():
                     return yaml_prompt({"outcome": "ask_player_for_the_exact_nickname"})
                 requested_action = True
                 try:

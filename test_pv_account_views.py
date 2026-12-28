@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, Mock, patch
 import discord
 
 from discord_service import natara_commands, natara_reply
-from pv_commands import PV_CHAT_TOOL, schedule_fields
+from pv_commands import PV_CHAT_TOOL, error_message, schedule_fields
 from service_health import ServiceHealth
 
 
@@ -400,6 +400,11 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([option.value for option in role.component.options], ["none", "server_owner", "pv_owner"])
         self.assertIn("Player removes", role.description)
         await client.close()
+
+    def test_nickname_rules_are_explained(self):
+        for code in ("nickname_space", "nickname_length"):
+            response = {"status": 422, "body": {"error": {"code": code}}}
+            self.assertIn("2 to 12 characters and no spaces", error_message(response))
 
     def test_nickname_tool_only_available_in_direct_messages(self):
         with patch("discord_service.respond", return_value=("Reply", {})) as model:
