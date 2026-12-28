@@ -332,11 +332,20 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("worlds you own", click.followup.send.call_args.args[0])
         worlds.append({"server": {"owner_discord_id": "123"}})
         await menu["Delete account"].callback(click)
-        self.assertIn("Any worlds you own will be disabled and anonymized.", click.followup.send.call_args.args[0])
+        self.assertIn("Your worlds will be unavailable during the wait and anonymized on deletion.", click.followup.send.call_args.args[0])
         confirm_delete = click.followup.send.call_args.kwargs["view"].children[0]
         pv.submit.return_value = {"status": 200, "body": {"data": {"pv_status": "pending"}}}
         await confirm_delete.callback(click)
         self.assertEqual(click.followup.send.call_args.args[0], "Your account deletion is pending.")
+        await menu["Delete account"].callback(click)
+        pv.submit.return_value = {"status": 200, "body": {"data": {"pv_status": "scheduled", "delete_at": "2030-01-01T00:00:00Z"}}}
+        await click.followup.send.call_args.kwargs["view"].children[0].callback(click)
+        self.assertIn("Cancel deletion before <t:", click.followup.send.call_args.args[0])
+        await menu["Cancel deletion"].callback(click)
+        pv.submit.return_value = {"status": 200, "body": {"data": {"cancelled": True}}}
+        await click.followup.send.call_args.kwargs["view"].children[0].callback(click)
+        self.assertEqual(pv.submit.call_args.args[3], "/players/me/cancel-deletion")
+        self.assertIn("Deletion cancelled", click.followup.send.call_args.args[0])
         await menu["Sign out all devices"].callback(click)
         confirm_signout = click.followup.send.call_args.kwargs["view"].children[0]
         await confirm_signout.callback(click)

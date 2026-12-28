@@ -25,6 +25,10 @@ GAME_NOTICES = {
 
 def notice_text(row):
     kind = row.get("kind")
+    if kind == "account_deletion_scheduled":
+        deadline = epoch_ns(row["delete_at"]) // 10**9
+        return (f"Your Blustone account is frozen for deletion. To keep it, use "
+                f"/account → Cancel deletion before <t:{deadline}:F>. Never share account credentials.")
     if kind == "account_suspended":
         text = "Your Blustone account has been suspended."
         if row.get("resume_at"):

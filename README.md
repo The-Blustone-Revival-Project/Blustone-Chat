@@ -97,3 +97,7 @@ For the experimental English voices, run `py build_speech_directions.py --full-d
 For characters with no attributed story dialogue, `profile-seeds.json` records the small amount of knowledge supported directly by battle and victory lines.
 
 The comedy build drafts English guidance for characters outside the live trio using linked dialogue exchanges. It keeps alternate branches visible, checks citations against the character's own sampled exchanges, and flags thin evidence. Drafts and the confidence report are written to `profile-build/comedy` for review before enabling them in Discord.
+
+### Account deletion and recovery
+
+Use **Delete account** in a private `/account` menu. PV freezes access immediately and returns the absolute deadline. **Cancel deletion** requires a separate confirmation by the linked Discord user. PV owns the grace period and checks it again when processing cancellation. The safety DM respects global mute and uses the queue’s existing `resume_at` field as the deadline. Guests use their private My Info cancellation code on the support page. Never ask for a code in Discord.

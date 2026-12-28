@@ -17,6 +17,17 @@ class FakeHTTPError(Exception):
 
 
 class Notifications(unittest.IsolatedAsyncioTestCase):
+    def test_deletion_notice(self):
+        from queue_notifications import template
+        from player_notifications import notice_text
+        payload = {**self.payload, "kind": "account_deletion_scheduled", "resume_at": "2030-01-01T00:00:00Z"}
+        _, row, end = template(payload)
+        self.assertIn("Cancel deletion", notice_text(row))
+        self.assertGreater(end, 0)
+        del payload["resume_at"]
+        with self.assertRaises(ValueError):
+            template(payload)
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)

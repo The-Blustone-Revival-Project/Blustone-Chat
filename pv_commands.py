@@ -80,6 +80,7 @@ ACCOUNT = {
     "reset-world": Operation("GET", "/players/me/reset-worlds"),
     "revoke": Operation("POST", "/players/me/revoke"),
     "request-export": Operation("POST", "/players/me/requests"),
+    "cancel-deletion": Operation("POST", "/players/me/cancel-deletion"),
     "request-deletion": Operation("POST", "/players/me/requests"),
     "photo": Operation("PUT", "/players/me/photo"),
     "nickname-set": Operation("PUT", "/players/me/nickname", "nickname"),
@@ -148,7 +149,7 @@ MENU_ROWS = {
         (("summary", "My profile"), ("link", "How to link Discord"), ("photo", "Sync Photo")),
         (("nickname-set", "Change nickname"), ("notifications", "Notifications"), ("preferred-world", "Preferred world")),
         (("time-zone", "Supply time"), ("request-export", "Request export")),
-        (("revoke", "Sign out all devices"), ("reset-world", "Reset world save"), ("request-deletion", "Delete account")),
+        (("revoke", "Sign out all devices"), ("reset-world", "Reset world save"), ("request-deletion", "Delete account"), ("cancel-deletion", "Cancel deletion")),
         tuple(POLICY_TITLES.items()),
     ),
     "servers": (
@@ -1240,7 +1241,7 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
                         else:
                             await send(interaction, f"{title} is marked New until {timestamp(body[schedule])}.")
                     return
-                deletion_warning = "Delete your Blustone account? This is irreversible."
+                deletion_warning = "Schedule account deletion? Access stops immediately. Use /account → Cancel deletion before the deadline to recover access. After the deadline deletion is permanent."
                 if action == "request-deletion":
                     try:
                         worlds = await pv.call("GET", "/servers", actor=actor)
@@ -1250,11 +1251,12 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
                         str(row.get("server", row).get("owner_discord_id")) == actor
                         for row in data_of(worlds)
                     ):
-                        deletion_warning += " Any worlds you own will be disabled and anonymized."
-                    deletion_warning += " Game progress is hosted separately."
+                        deletion_warning += " Your worlds will be unavailable during the wait and anonymized on deletion."
+                    deletion_warning += " Participating services will receive deletion requests after the deadline."
                 details = {
                     "revoke": "Sign out on all devices? You’ll need to sign in again.",
                     "request-deletion": deletion_warning,
+                    "cancel-deletion": "Cancel the pending deletion of your Blustone account?",
                     "request-export": "Prepare a copy of your Blustone account data? I’ll send a private ZIP or a retrieval code when it’s ready.",
                 }
                 if action == "principal-set":
@@ -1312,6 +1314,9 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
                             elif action == "revoke":
                                 await send(click, "You’ve been signed out on all devices."
                                            if 200 <= response["status"] < 300 else "I couldn’t sign you out.")
+                            elif action == "cancel-deletion":
+                                await send(click, "Deletion cancelled. Sign in again to continue."
+                                           if 200 <= response["status"] < 300 else "I couldn’t cancel deletion. Check whether the deadline has passed.")
                             elif action == "request-deletion":
                                 if not 200 <= response["status"] < 300:
                                     answer = "I couldn’t delete your account."
@@ -1320,6 +1325,9 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
                                     answer = {"completed": "Your Blustone account was deleted.",
                                               "pending": "Your account deletion is pending."}.get(
                                         state, "I couldn’t verify whether your account was deleted.")
+                                    if state == "scheduled":
+                                        deadline = timestamp(data_of(response)["delete_at"])
+                                        answer = f"Your account is frozen. To keep it, use /account → Cancel deletion before {deadline}."
                                 await send(click, answer)
                             else:
                                 await show(click, response)
