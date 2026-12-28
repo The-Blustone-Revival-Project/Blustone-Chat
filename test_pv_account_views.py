@@ -406,6 +406,19 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
             response = {"status": 422, "body": {"error": {"code": code}}}
             self.assertIn("2 to 12 characters and no spaces", error_message(response))
 
+    def test_nickname_knowledge_in_guilds_and_direct_messages(self):
+        with patch("discord_service.respond", return_value=("Reply", {})) as model:
+            for private in (True, False):
+                natara_reply("What are the player name rules?", "Unknown", direct_message=private,
+                             operating_characters=[], key="test")
+                prompt = model.call_args.args[0]["input"][0]["content"][0]["text"]
+                rules = prompt["player_name_rules"]
+                self.assertIn("2 to 12", rules["format"])
+                self.assertIn("No whitespace", rules["format"])
+                self.assertIn("all worlds", rules["uniqueness"])
+                self.assertIn("can stay", rules["existing_names"])
+                self.assertIn("Reserved names", rules["moderation"])
+
     def test_nickname_tool_only_available_in_direct_messages(self):
         with patch("discord_service.respond", return_value=("Reply", {})) as model:
             for private in (True, False):

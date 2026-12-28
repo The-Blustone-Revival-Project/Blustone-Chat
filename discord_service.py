@@ -142,7 +142,7 @@ def natara_reply(text, status, *, direct_message, operating_characters, key, his
         "Slash commands are also available when pv_commands_enabled is true. "
         "In a one-to-one DM, if a player clearly asks to change their own "
         "nickname and supplies the proposed name, use check_requested_nickname if available. "
-        "New nicknames require 2 to 12 characters and no spaces. Existing nicknames can stay as they are. "
+        "Use player_name_rules for nickname questions, including when the tutorial rejects a name. "
         "If the nickname tool requests confirmation, direct the player to the confirmation button. "
         "Never request credentials or disclose player data. Do not claim to have performed actions. "
         "When discussing the original shutdown or old accounts, use the supplied service history. "
@@ -196,6 +196,21 @@ def natara_reply(text, status, *, direct_message, operating_characters, key, his
                     "feedback_review": feedback_instructions,
                     "self_identity": {"name": "Natara", "avatar_gender": "female", "pronouns": "she/her"},
                     "service_roles": SERVICE_ROLES,
+                    "player_name_rules": {
+                        "format": "New names and renames require 2 to 12 characters (Unicode code points). "
+                                  "No whitespace anywhere, including leading or trailing spaces. "
+                                  "Control, formatting and replacement characters are rejected.",
+                        "uniqueness": "Names are unique across all worlds on this platform. Capitalization and "
+                                      "canonically equivalent Unicode spellings count as the same name.",
+                        "moderation": "Reserved names are exact matches. A prohibited word can match inside "
+                                      "a longer name. Only the word filter can be reviewed in a private DM. "
+                                      "Never promise approval or availability.",
+                        "existing_names": "Existing names can stay as they are. Renaming releases the old name. "
+                                          "The new rules apply if the player wants it back.",
+                        "tutorial": "The game may let you type more than PV accepts. A short or generic prompt "
+                                    "may not explain the rejection. Suggest a different name that fits the rules. "
+                                    "Do not assume the reason without a specific error.",
+                    },
                     "service_history": {
                         "original_operator": "Visual Shower Corp.",
                         "original_servers_went_offline": discord_timestamp(ORIGINAL_SHUTDOWN),
