@@ -201,6 +201,7 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("Reset my save", controls)
         self.assertIn("Edit world", controls)
         self.assertIn("Send supplies", controls)
+        self.assertIn("Send game mail", controls)
         self.assertTrue(controls["Crowded · Off"].disabled)
         self.assertTrue(controls["New · On"].disabled)
         self.assertNotIn("Change owner", controls)
@@ -230,6 +231,7 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         await section.accessory.callback(interaction)
         other = interaction.response.send_message.call_args.kwargs["view"]
         self.assertNotIn("Send supplies", [item.label for item in other.children])
+        self.assertNotIn("Send game mail", [item.label for item in other.children])
         await client.close()
 
     async def test_login_supply_preview(self):
@@ -253,6 +255,32 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(request["message"], "Thank you!")
         self.assertEqual(request["ends_at"] - request["starts_at"], 3600)
         self.assertIn("2 days of first qualifying login", send.call_args.args[1])
+
+    async def test_mail_confirmation(self):
+        from world_supplies import MailForm
+        pv = NS(call=AsyncMock(side_effect=[
+            {"status": 200, "body": {"data": {"confirm": "proof", "sender": "Windy", "content": "Hello!"}}},
+            {"status": 200, "body": {"data": {"job_id": "abc", "state": "submitted"}}}]))
+        send = AsyncMock()
+        event = NS(user=NS(id=123), guild_id=None, channel=NS(type=discord.ChannelType.private),
+                   response=NS(defer=AsyncMock(), edit_message=AsyncMock()))
+        form = MailForm("123", 4, "Test", "player", pv, send)
+        form.nickname._value = "MoonRider"
+        form.message._value = "Hello!"
+        await form.on_submit(event)
+        self.assertEqual(pv.call.await_count, 1)
+        self.assertEqual(pv.call.call_args.args[1], "/players/me/world-mail")
+        self.assertIn("Windy", send.call_args.kwargs["embed"].title)
+        view = send.call_args.kwargs["view"]
+        event.user.id = 456
+        await view.children[0].callback(event)
+        self.assertEqual(pv.call.await_count, 1)
+        event.user.id = 123
+        await view.children[0].callback(event)
+        await view.children[0].callback(event)
+        self.assertEqual(pv.call.await_count, 2)
+        self.assertEqual(json.loads(pv.call.call_args.kwargs["body"]), dict(
+            server_id=4, audience="player", nickname="MoonRider", content="Hello!", confirm="proof"))
 
     async def test_supply_confirmation(self):
         from world_supplies import SupplyForm

@@ -23,7 +23,12 @@ def safe(text):
 
 
 def add_supplies(view, actor, world, title, pv, send):
-    entry = discord.ui.Button(label="Send supplies", row=2)
+    add_distribution(view, actor, world, title, pv, send, SupplyForm, "supplies")
+    add_distribution(view, actor, world, title, pv, send, MailForm, "game mail")
+
+
+def add_distribution(view, actor, world, title, pv, send, form, kind):
+    entry = discord.ui.Button(label="Send " + kind, row=2)
 
     async def choose(click):
         if not owns(click, actor, view):
@@ -36,7 +41,7 @@ def add_supplies(view, actor, world, title, pv, send):
             async def open_form(event):
                 if owns(event, actor, options):
                     options.stop()
-                    await event.response.send_modal(SupplyForm(actor, world, title, audience, pv, send))
+                    await event.response.send_modal(form(actor, world, title, audience, pv, send))
 
             button.callback = open_form
             options.add_item(button)
@@ -44,7 +49,7 @@ def add_supplies(view, actor, world, title, pv, send):
         add("All players", "all")
         add("One player", "player")
         add("Login event", "login")
-        await send(click, f"Who should receive supplies on **{safe(title)}**?", view=options)
+        await send(click, f"Who should receive {kind} on **{safe(title)}**?", view=options)
 
     entry.callback = choose
     view.add_item(entry)
@@ -81,79 +86,123 @@ class SupplyForm(discord.ui.Modal, title="Send world supplies"):
             return await self.send(event, "Enter whole amounts from 0 to 100,000 with at least one positive amount.")
         fuel, manda = map(int, amounts)
         request = dict(server_id=self.world, audience=self.audience, fuel=fuel, free_manda=manda)
-        recipients = "ALL existing player saves"
-        if self.audience == "player":
-            request["nickname"] = self.nickname.value
-            recipients = "one player, " + safe(self.nickname.value)
         note = self.note.value.strip()
         if note:
             if not note.isprintable() or any(ch in note for ch in "<>%"):
                 return await self.send(event, "Use a single plain line without angle brackets or percent signs.")
             request["message"] = note
-        start = self.start.value.strip()
-        timing = "Starts as soon as processed."
-        try:
-            if start:
-                request["starts_at"] = future_second(start)
-                timing = f"Starts <t:{request['starts_at']}:F>."
-            if self.audience == "login":
-                recipients = "players entering the world during this event"
-                request["ends_at"] = future_second(self.end.value.strip())
-                if request["ends_at"] <= request.get("starts_at", 0):
-                    raise ValueError("End must follow start.")
-                timing += f" Log in before <t:{request['ends_at']}:F>."
-        except (ValueError, OverflowError, OSError):
-            return await self.send(event, "Enter future times with an offset, e.g. 2027-12-25T08:00:00+09:00. "
-                                   "The login deadline must be after the start.")
-        await event.response.defer(thinking=True)
-        try:
-            preview = await self.pv.call("POST", PATH, actor=self.actor, key=secrets.token_urlsafe(32),
-                                         body=encode(request))
-        except PVUnavailable:
-            return await self.send(event, "I couldn’t verify this request. Nothing was submitted.")
-        if preview["status"] == 404:
-            return await self.send(event, "I couldn’t find that player with a save on this world.")
-        data = data_of(preview)
-        if preview["status"] != 200 or not isinstance(data, dict) or not data.get("confirm"):
-            return await self.send(event, "Check world ownership, the operator agreement and supply availability.")
+        await preview(self, event, request)
+
+
+class MailForm(discord.ui.Modal, title="Send game mail"):
+    def __init__(self, actor, world, name, audience, pv, send):
+        super().__init__(timeout=300)
+        self.actor, self.world, self.name = actor, world, name
+        self.audience, self.pv, self.send = audience, pv, send
+        if audience == "player":
+            self.nickname = discord.ui.TextInput(label="Exact player nickname", max_length=64)
+            self.add_item(self.nickname)
+        self.message = discord.ui.TextInput(label="Message from the world owner", max_length=1950,
+                                            style=discord.TextStyle.paragraph)
+        self.add_item(self.message)
+        self.start = discord.ui.TextInput(label="Start (blank for immediate)", required=False,
+                                          placeholder="2027-12-25T08:00:00+09:00", max_length=25)
+        self.add_item(self.start)
+        if audience == "login":
+            self.end = discord.ui.TextInput(label="Login deadline (exclusive)", max_length=25)
+            self.add_item(self.end)
+
+    async def on_submit(self, event):
+        if not owns(event, self.actor, self):
+            return
+        content = self.message.value.replace("\r\n", "\n").strip()
+        if (not content or len(content.encode("utf-16-le")) > 3900
+                or any(c in "<>" or (c != "\n" and not c.isprintable()) for c in content)):
+            return await self.send(event, "Use plain text without angle brackets, up to 1,950 characters. Emoji may count twice.")
+        await preview(self, event, dict(server_id=self.world, audience=self.audience, content=content))
+
+
+async def preview(self, event, request):
+    mail = isinstance(self, MailForm)
+    path = "/players/me/world-mail" if mail else PATH
+    recipients = "ALL existing player saves"
+    if mail:
+        recipients = "ALL players who visited this world by the start"
+    if self.audience == "player":
+        request["nickname"] = self.nickname.value
+        recipients = "one player, " + safe(self.nickname.value)
+    start = self.start.value.strip()
+    timing = "Starts as soon as processed."
+    try:
+        if start:
+            request["starts_at"] = future_second(start)
+            timing = f"Starts <t:{request['starts_at']}:F>."
+        if self.audience == "login":
+            recipients = "players entering the world during this event"
+            request["ends_at"] = future_second(self.end.value.strip())
+            if request["ends_at"] <= request.get("starts_at", 0):
+                raise ValueError("End must follow start.")
+            timing += f" Log in before <t:{request['ends_at']}:F>."
+    except (ValueError, OverflowError, OSError):
+        return await self.send(event, "Enter future times with an offset, e.g. 2027-12-25T08:00:00+09:00. "
+                               "The login deadline must be after the start.")
+    await event.response.defer(thinking=True)
+    try:
+        response = await self.pv.call("POST", path, actor=self.actor, key=secrets.token_urlsafe(32),
+                                     body=encode(request))
+    except PVUnavailable:
+        return await self.send(event, "I couldn’t verify this request. Nothing was submitted.")
+    if response["status"] == 404:
+        return await self.send(event, "I couldn’t find that player on this world.")
+    if mail and response["status"] == 403:
+        return await self.send(event, "You must own this world and have an active, linked player account with a confirmed nickname.")
+    data = data_of(response)
+    if response["status"] != 200 or not isinstance(data, dict) or not data.get("confirm"):
+        return await self.send(event, "Check world ownership, the operator agreement and request details.")
+    kwargs = {}
+    if mail:
+        if not isinstance(data.get("content"), str) or not data.get("sender"):
+            return await self.send(event, "Mail preview unavailable. Nothing was submitted.")
+        kwargs["embed"] = discord.Embed(title="From " + safe(data["sender"]), description=safe(data["content"]))
+        detail = f"{timing} Text only. You cannot recall this letter."
+    else:
         seconds = data.get("claim_seconds")
         if type(seconds) is not int or seconds < 60:
             return await self.send(event, "I couldn’t verify the collection period. Nothing was submitted.")
         lifetime = str(timedelta(seconds=seconds)).removesuffix(", 0:00:00")
         anchor = "first qualifying login" if self.audience == "login" else "distribution start"
-        request["confirm"] = data["confirm"]
-        view = discord.ui.View(timeout=90)
-        confirm = discord.ui.Button(label="Confirm distribution", style=discord.ButtonStyle.danger)
-        cancel = discord.ui.Button(label="Cancel")
-        key = secrets.token_urlsafe(32)
+        detail = (f"Inbox title · {safe(request.get('message', 'World supplies'))}\n"
+                  f"Each receives **{request['fuel']:,} Fuel** and **{request['free_manda']:,} Free Manda**. "
+                  f"{timing} Claim in the Supply Inbox within {lifetime} of {anchor}. "
+                  "You cannot recall a distribution.")
+    request["confirm"] = data["confirm"]
+    view = discord.ui.View(timeout=90)
+    confirm = discord.ui.Button(label="Confirm mail" if mail else "Confirm distribution", style=discord.ButtonStyle.danger)
+    cancel = discord.ui.Button(label="Cancel")
+    key = secrets.token_urlsafe(32)
 
-        async def finish(click):
-            if not owns(click, self.actor, view):
-                return
+    async def finish(click):
+        if not owns(click, self.actor, view):
+            return
+        view.stop()
+        await click.response.edit_message(content="Submitting…", embed=None, view=None)
+        result = "Submission unconfirmed. Check with an administrator before retrying to avoid duplicates."
+        try:
+            reply = await self.pv.call("POST", path, actor=self.actor, key=key, body=encode(request))
+            if reply["status"] == 200 and data_of(reply).get("state") == "submitted":
+                result = f"Queued for **{safe(self.name)}**. Distribution reference `{data_of(reply)['job_id']}`."
+            elif reply["status"] in (403, 404, 409, 422):
+                result = "Request rejected. Review the world and recipient again."
+        except PVUnavailable:
+            pass
+        await self.send(click, result)
+
+    async def stop(click):
+        if owns(click, self.actor, view):
             view.stop()
-            await click.response.edit_message(content="Submitting supplies…", view=None)
-            result = "Submission unconfirmed. Check with an administrator before retrying to avoid duplicates."
-            try:
-                reply = await self.pv.call("POST", PATH, actor=self.actor, key=key, body=encode(request))
-                if reply["status"] == 200 and data_of(reply).get("state") == "submitted":
-                    result = f"Queued for **{safe(self.name)}**. Distribution reference `{data_of(reply)['job_id']}`."
-                elif reply["status"] in (403, 404, 409, 422):
-                    result = "Request rejected. Review the world and recipient again."
-            except PVUnavailable:
-                pass
-            await self.send(click, result)
+            await click.response.edit_message(content="Distribution canceled.", embed=None, view=None)
 
-        async def stop(click):
-            if owns(click, self.actor, view):
-                view.stop()
-                await click.response.edit_message(content="Distribution canceled.", view=None)
-
-        confirm.callback, cancel.callback = finish, stop
-        view.add_item(confirm)
-        view.add_item(cancel)
-        await self.send(event, f"**{safe(self.name)}** (#{self.world}) · {recipients}\n"
-                        f"Inbox title · {safe(note or 'World supplies')}\n"
-                        f"Each receives **{fuel:,} Fuel** and **{manda:,} Free Manda**. "
-                        f"{timing} Claim in the Supply Inbox within {lifetime} of {anchor}. "
-                        "You cannot recall a distribution.",
-                        view=view)
+    confirm.callback, cancel.callback = finish, stop
+    view.add_item(confirm)
+    view.add_item(cancel)
+    await self.send(event, f"**{safe(self.name)}** (#{self.world}) · {recipients}\n{detail}", view=view, **kwargs)
