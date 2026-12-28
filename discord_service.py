@@ -209,7 +209,7 @@ def natara_reply(text, status, *, direct_message, operating_characters, key, his
                                   "Control, formatting and replacement characters are rejected.",
                         "uniqueness": "Names are unique across all worlds on this platform. Capitalization and "
                                       "canonically equivalent Unicode spellings count as the same name.",
-                        "moderation": "Reserved names are exact matches. Staff prefixes [DEV], [ADMIN] and [MOD] "
+                        "moderation": "Reserved names are exact matches. Staff prefixes [DEV], [ADMIN], [MOD] and [GM] "
                                       "are reserved at the start of a name in any letter case, even with approval. "
                                       "A prohibited word can match inside "
                                       "a longer name. Only the word filter can be reviewed in a private DM. "
