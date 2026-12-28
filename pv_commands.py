@@ -1,6 +1,8 @@
 """Discord-only interface to the private Platform-V API."""
 
 import asyncio
+import base64
+import binascii
 from contextlib import closing, nullcontext
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -535,34 +537,54 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
                 await send(interaction, remaining[:split])
                 remaining = remaining[split + 1:]
             return await send(interaction, remaining, suppress_embeds=True)
+        if export:
+            # Only PV creates the signed ZIP. Never unpack or reserialize its contents.
+            try:
+                if not isinstance(data, dict) or data.get("format") != "blustone-zip-v2":
+                    raise ValueError
+                archive = await asyncio.to_thread(base64.b64decode, data["archive_base64"], validate=True)
+                if not archive.startswith(b"PK\x03\x04") or len(archive) > 32 << 20:
+                    raise ValueError
+            except (ValueError, KeyError, TypeError, binascii.Error):
+                return await send(interaction, "I couldn't retrieve a signed ZIP. Please request a new export.")
+            expires_at = int(time.time()) + pv.export_hours * 3600
+            duration = f"{pv.export_hours} {'hour' if pv.export_hours == 1 else 'hours'}"
+            warning = "Some services could not contribute. See README.txt. " if data.get("complete") is False else ""
+            fallback = (f"{warning}This ZIP is too large for Discord. Within 24 hours of requesting it, "
+                        "open My Info in the game on the same account. Choose **Retrieve Discord export** "
+                        f"and enter this private request code:\n`{export}`")
+            options = {"wait": True, "allowed_mentions": discord.AllowedMentions.none()}
+            message = None
+            if len(archive) <= interaction.filesize_limit:
+                try:
+                    message = await interaction.followup.send(
+                        f"{warning}Your export is available here for {duration}. This message will expire "
+                        f"<t:{expires_at}:R>. Extract the ZIP and open Index.html offline. Keep it private.",
+                        file=discord.File(BytesIO(archive), "Blustone-Export.zip"), **options)
+                except discord.HTTPException as exc:
+                    if exc.status != 413 and exc.code != 40005:
+                        raise
+            if message is None:
+                message = await interaction.followup.send(fallback, **options)
+            try:
+                pv.schedule_export_message(interaction.channel_id, message.id, expires_at,
+                                           actor=export_owner, requested_ns=requested_ns)
+            except sqlite3.Error:
+                try:
+                    await message.delete()
+                except discord.NotFound:
+                    pass
+                except discord.HTTPException:
+                    log.error("Could not schedule or remove an export message.")
+                    return await send(interaction, "I couldn't schedule this export message for deletion.")
+                return await send(interaction, "I removed the export because I couldn't schedule its deletion. Please try again.")
+            return message
         encoded = encode(data)
         readable = json.dumps(data, ensure_ascii=False, indent=2).replace(chr(96), "\\u0060")
-        if export or len(readable) > 1900:
+        if len(readable) > 1900:
             if len(encoded) > interaction.filesize_limit:
-                return await send(interaction, "That result is too large for Discord. Use the authenticated account website for exports.")
-            # Avoid Discord's inline JSON preview without changing the signed bytes.
-            filename = "blustone-export" if export else "pv-result.json"
-            if export:
-                expires_at = int(time.time()) + pv.export_hours * 3600
-                duration = f"{pv.export_hours} {'hour' if pv.export_hours == 1 else 'hours'}"
-                message = await interaction.followup.send(
-                    ("Some services could not contribute. See the signed status list. " if isinstance(data, dict) and isinstance(data.get("payload"), dict) and data["payload"].get("complete") is False else "") + f"Your export is available here for {duration}. This message will expire <t:{expires_at}:R>.",
-                    file=discord.File(BytesIO(encoded), filename), wait=True,
-                    allowed_mentions=discord.AllowedMentions.none(),
-                )
-                try:
-                    pv.schedule_export_message(interaction.channel_id, message.id, expires_at,
-                                               actor=export_owner, requested_ns=requested_ns)
-                except sqlite3.Error:
-                    try:
-                        await message.delete()
-                    except discord.NotFound:
-                        pass
-                    except discord.HTTPException:
-                        log.error("Could not schedule or remove an export message.")
-                        return await send(interaction, "I couldn't schedule this export message for deletion.")
-                    return await send(interaction, "I removed the export because I couldn't schedule its deletion. Please try again.")
-                return message
+                return await send(interaction, "That result is too large for Discord.")
+            filename = "pv-result.json"
             return await send(interaction, "Here’s your Platform-V result.", file=discord.File(BytesIO(encoded), filename))
         return await send(interaction, "Platform-V result\n" + chr(96) * 3 + "json\n" + readable + "\n" + chr(96) * 3)
 
@@ -625,7 +647,7 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
                 download = await pv.call("GET", export_path + "/export", actor=actor)
             except PVUnavailable:
                 return await send(interaction, "Your export was created, but I couldn't retrieve it. Please try again later.")
-            return await show(interaction, download, export=True, export_owner=actor, requested_ns=requested_ns)
+            return await show(interaction, download, export=request_id, export_owner=actor, requested_ns=requested_ns)
 
     async def preferred_world(interaction, actor, response):
         if response["status"] != 200:
@@ -1228,7 +1250,7 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
                 details = {
                     "revoke": "Sign out on all devices? You’ll need to sign in again.",
                     "request-deletion": deletion_warning,
-                    "request-export": "Prepare a copy of your Blustone account data? I’ll attach it here when it’s ready.",
+                    "request-export": "Prepare a copy of your Blustone account data? I’ll send a private ZIP or a retrieval code when it’s ready.",
                 }
                 if action == "principal-set":
                     details[action] = f"Change the role for Discord user `{target}` to **{ROLE_NAMES[body['role']]}**?"

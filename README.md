@@ -68,7 +68,9 @@ In a one-to-one DM, players can also ask Natara to perform one account, world or
 
 `/servers`, `/platform` and their chat equivalents require a Server Owner or PV Owner role. Server Owners can register worlds and manage the worlds they own. Listing administrators, changing roles, managing platform settings, freezing players, transferring worlds and changing the Crowded or New flags require a PV Owner. Natara rechecks administrative permissions before submitting chat changes.
 
-Natara deletes Discord messages containing Blustone account exports after 24 hours by default. Set `export_message_retention_hours` to a positive whole number in the private Discord config and restart the service to change the duration for new attachments. Each message keeps the expiration shown when it was sent. The deletion schedule survives restarts.
+PV signs and packages exports. Natara decodes the bridge's base64 envelope once and sends the unchanged ZIP in a DM. The current interaction's file limit determines whether it fits. For larger files or Discord upload size rejections, use the private request code in My Info on the matching linked account within 24 hours of requesting the export. Deploy the updated PV bridge with the bot. The contribution worker continues sending JSON.
+
+Natara deletes Discord messages containing Blustone account exports or retrieval codes after 24 hours by default. Set `export_message_retention_hours` to a positive whole number in the private Discord config and restart the service to change the duration for new attachments. Each message keeps the expiration shown when it was sent. The deletion schedule survives restarts.
 
 Set `NATARA_PV_BRIDGE`, `NATARA_PV_ORIGIN`, `NATARA_PV_CA`, `NATARA_PV_CERT` and `NATARA_PV_KEY` in the service environment. These are the Go bridge executable, the private HTTPS origin, and the CA, certificate and key file paths. The workstation deployment uses the loopback SSH tunnel with an origin of `https://localhost:28091`. Discord and Platform-V connectivity both gate readiness when this integration is configured.
 

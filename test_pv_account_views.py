@@ -237,7 +237,7 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
             data = {
                 "/players/me/notifications": prefs,
                 "/players/me/game-notifications": game,
-                "/players/me/requests/request-a/export": {"payload": "signed-content"},
+                "/players/me/requests/request-a/export": {"format":"blustone-zip-v2", "archive_base64":"UEsDBHRlc3Q=", "complete":False},
                 "/players/me": {"pvid": 123, "display_name": "Player",
                                 "profile_url": "https://example.invalid/profile.png"},
                 "/servers": worlds,
@@ -270,10 +270,33 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         await confirmation.children[0].callback(click)
         delivered = click.followup.send.call_args
         self.assertIn("available here for 12 hours. This message will expire", delivered.args[0])
-        self.assertEqual(delivered.kwargs["file"].filename, "blustone-export")
-        self.assertEqual(delivered.kwargs["file"].fp.read(), b'{"payload":"signed-content"}')
+        self.assertEqual(delivered.kwargs["file"].filename, "Blustone-Export.zip")
+        self.assertEqual(delivered.kwargs["file"].fp.read(), bytes.fromhex("504b030474657374"))
         pv.call.assert_awaited_with("GET", "/players/me/requests/request-a/export", actor="123")
         pv.schedule_export_message.assert_called_once()
+        self.assertIn("Some services", delivered.args[0])
+        click.filesize_limit = 7
+        await menu["Request export"].callback(click)
+        again = click.followup.send.call_args.kwargs["view"]
+        await again.children[0].callback(click)
+        fallback = click.followup.send.call_args
+        self.assertNotIn("file", fallback.kwargs)
+        self.assertIn("request-a", fallback.args[0])
+        self.assertIn("My Info", fallback.args[0])
+        self.assertEqual(pv.schedule_export_message.call_count, 2)
+        click.filesize_limit = 1024
+        await menu["Request export"].callback(click)
+        confirmation = click.followup.send.call_args.kwargs["view"]
+        async def reject_upload(*args, **kwargs):
+            if "file" in kwargs:
+                raise discord.HTTPException(NS(status=413, reason="Too large"), {"code": 40005})
+            return NS(id=334)
+
+        click.followup.send.side_effect = reject_upload
+        await confirmation.children[0].callback(click)
+        click.followup.send.side_effect = None
+        self.assertIn("My Info", click.followup.send.call_args.args[0])
+        self.assertEqual(pv.schedule_export_message.call_count, 3)
         await menu["Notifications"].callback(click)
         view = click.followup.send.call_args.kwargs["view"]
         self.assertIn("Account notices · On", [getattr(child, "label", "") for child in view.children])
