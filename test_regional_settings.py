@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, Mock
 import discord
 
 from discord_service import natara_commands
-from regional_settings import format_offset, labels, matches, parse_offset, schedule
+from regional_settings import format_offset, matches, parse_offset, schedule
 from service_health import ServiceHealth
 
 
@@ -24,11 +24,9 @@ def button(view, label):
 
 class RegionalSettingsTests(unittest.IsolatedAsyncioTestCase):
     def test_search(self):
-        self.assertEqual(matches("jp", ["CA", "JP"], labels("ja")), ["JP"])
-        self.assertEqual(matches("日本", ["CA", "JP"], labels("ja")), ["JP"])
-        self.assertEqual(matches("Tokyo", None, {}), ["Asia/Tokyo"])
-        self.assertEqual(matches("New York", None, {}), ["America/New_York"])
-        self.assertEqual(matches("UTC", None, {}), ["UTC"])
+        self.assertEqual(matches("Tokyo"), ["Asia/Tokyo"])
+        self.assertEqual(matches("New York"), ["America/New_York"])
+        self.assertEqual(matches("UTC"), ["UTC"])
 
     def test_signed_minutes(self):
         for minutes in (-720, -210, -30, 0, 345, 525, 765, 840):
@@ -54,6 +52,7 @@ class RegionalSettingsTests(unittest.IsolatedAsyncioTestCase):
         pv = NS(call=AsyncMock(return_value=response), prepare=Mock(), submit=AsyncMock(return_value=response))
         actions = {}
         natara_commands(discord, client, ServiceHealth(), pv, actions)
+        self.assertNotIn("country", actions)
         await actions[action](click(guild=45), action, chat=True)
         pv.call.assert_not_awaited()
         message = click()
@@ -67,22 +66,6 @@ class RegionalSettingsTests(unittest.IsolatedAsyncioTestCase):
         modal = message.response.send_modal.await_args.args[0]
         modal.query._value = value
         await modal.on_submit(click())
-
-    async def test_country_needs_owner_confirmation(self):
-        pv, view = await self.menu("country", {"country_code": "JP", "changes_remaining": 1,
-                                              "supported_country_codes": ["JP", "CA"]})
-        await self.search(view, "Choose country", "Canada")
-        confirm = button(view, "Use my one change")
-        await confirm.callback(click(actor=555))
-        await confirm.callback(click(guild=1))
-        pv.prepare.assert_not_called()
-        await confirm.callback(click())
-        await confirm.callback(click())
-        pv.submit.assert_awaited_once()
-        args = pv.submit.await_args.args
-        self.assertEqual(args[1:4], ("123", "PUT", "/players/me/country"))
-        self.assertEqual(json.loads(args[4]), {"confirm_pvid": 17, "expected_country_code": "JP",
-                                              "country_code": "CA"})
 
     async def test_schedule(self):
         for query, minutes in ((None, None), ("Tokyo", 540), ("UTC+05:45", 345), ("+00:00", 0), ("-03:30", -210)):

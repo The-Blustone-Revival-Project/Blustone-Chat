@@ -256,12 +256,11 @@ choose another world. Natara uses the existing PV bridge, catalog access and
 
 ### Profile country and local fuel times
 
-In a one-to-one DM, open **/account** and select **Profile country** or
-**Supply time**. The country is visible on profiles in every world. An
-unset flag can be chosen for free. Changing an existing flag uses the
-only lifetime change. The picker searches localized names and two-letter
-codes from PV. The flag can suggest city names without setting a zone.
+Guests and linked players manage profile flags in the game under
+**My Info → Account Information**. Natara can explain the steps. The flag
+can suggest cities without setting a time zone.
 
+For fuel times open **/account → Supply time** in a one-to-one DM.
 Guests get automatic scheduling at native sign-in without a Discord
 link. After linking, players can enter a fixed UTC offset (for example,
 `UTC+05:45` or `-03:30`) or search for a city. The picker converts a city to
@@ -274,7 +273,7 @@ new schedule starts after the current supply day ends. The menu previews
 delivery times independently of eligibility and past claims.
 
 The existing mTLS bridge needs `manage` access to GET and PUT
-`/players/me/country` and `/players/me/time-zone`. Deploy PV first.
+`/players/me/time-zone`. Deploy PV first.
 Conversation can open the same private menu. Only a click from the
 requesting player within the active view can save a change.
 

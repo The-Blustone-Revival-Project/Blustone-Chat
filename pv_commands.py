@@ -83,7 +83,6 @@ ACCOUNT = {
     "request-deletion": Operation("POST", "/players/me/requests"),
     "photo": Operation("PUT", "/players/me/photo"),
     "nickname-set": Operation("PUT", "/players/me/nickname", "nickname"),
-    "country": Operation("GET", "/players/me/country"),
     "time-zone": Operation("GET", "/players/me/time-zone"),
     "preferred-world": Operation("GET", "/players/me/preferred-world"),
     "notifications": Operation("GET", "/players/me/notifications"),
@@ -118,7 +117,7 @@ PV_CHAT_TOOL = {
     "description": (
         "Run a Blustone account, world, or administration action explicitly requested in this DM. "
         "Natara sends the result or confirmation directly in Discord. Use summary for My profile. "
-        "Use country for profile flags or time-zone for fuel times with empty target and value. Only the player can confirm a change. "
+        "For profile flags direct guests and linked players to My Info > Account Information in the game. Use time-zone for fuel times with empty target and value. Only the player can confirm a change. "
         "Use reset-world only for an explicit request to erase the player's own save on one eligible world. "
         "Leave target and value empty. It opens a private confirmation. Never substitute request-deletion. "
         "Use preferred-world with empty target and value to show or change automatic login worlds. "
@@ -148,7 +147,7 @@ MENU_ROWS = {
     "account": (
         (("summary", "My profile"), ("link", "How to link Discord"), ("photo", "Sync Photo")),
         (("nickname-set", "Change nickname"), ("notifications", "Notifications"), ("preferred-world", "Preferred world")),
-        (("country", "Profile country"), ("time-zone", "Supply time"), ("request-export", "Request export")),
+        (("time-zone", "Supply time"), ("request-export", "Request export")),
         (("revoke", "Sign out all devices"), ("reset-world", "Reset world save"), ("request-deletion", "Delete account")),
         tuple(POLICY_TITLES.items()),
     ),
@@ -1090,7 +1089,7 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
                     if name == "servers" and action == "show":
                         return await show_world_details(interaction, target)
                     response = await pv.call("GET", path, actor=None if action == "catalog" else actor)
-                    if action in ("country", "time-zone"):
+                    if action == "time-zone":
                         from regional_settings import regional_menu
 
                         if response["status"] != 200:
@@ -1105,7 +1104,7 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
                             except (PVUnavailable, sqlite3.Error):
                                 return None
 
-                        await regional_menu(interaction, actor, action, data_of(response), send, save_setting)
+                        await regional_menu(interaction, actor, data_of(response), send, save_setting)
                     elif action == "preferred-world":
                         await preferred_world(interaction, actor, response)
                     elif action == "notifications":

@@ -1,27 +1,12 @@
-"""Private, player-confirmed profile flag and fuel schedule settings."""
+"""Private, player-confirmed fuel schedule settings."""
 
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 import re
 from zoneinfo import ZoneInfo, available_timezones
 
-from babel import Locale, UnknownLocaleError
 from babel.core import get_global
 import discord
-
-
-def labels(locale):
-    try:
-        return Locale.parse(str(locale).replace("_", "-"), sep="-").territories
-    except (UnknownLocaleError, ValueError):
-        return Locale("en").territories
-
-
-def country_label(code, names):
-    if not code:
-        return "Unset"
-    flag = "".join(chr(0x1F1E6 + ord(c) - ord("A")) for c in code)
-    return f"{flag} {names.get(code, code)} ({code})"
 
 
 @lru_cache(maxsize=1)
@@ -30,18 +15,11 @@ def zones():
                   ("/" in z and not z.startswith(("posix/", "right/"))))
 
 
-def matches(query, countries, names):
-    """An exact two-letter code or IANA zone always wins over a partial match."""
+def matches(query):
+    """An exact IANA zone always wins over a partial match."""
     query = query.strip().casefold().replace("_", " ")
     if not query:
         return []
-    if countries is not None:
-        if query.upper() in countries:
-            return [query.upper()]
-        english = labels("en")
-        return sorted((code for code in countries if
-                       any(query in catalog.get(code, "").casefold() for catalog in (names, english))),
-                      key=lambda code: names.get(code, code))
     choices = [zone for zone in zones() if query in zone.casefold().replace("_", " ")]
     for zone in choices:
         if query == zone.casefold().replace("_", " "):
@@ -95,12 +73,9 @@ def schedule(data):
     return text
 
 
-async def regional_menu(interaction, actor, action, data, send, save):
+async def regional_menu(interaction, actor, data, send, save):
     """Search locally. Only a fresh confirmation click can submit a change to PV."""
-    names = labels(getattr(interaction, "locale", "en"))
-    country = action == "country"
-    choices = data["supported_country_codes"] if country else None
-    title = "Profile country" if country else "Supply time"
+    title = "Supply time"
     current = data.get("country_code")
     view = discord.ui.View(timeout=120)
 
@@ -122,28 +97,18 @@ async def regional_menu(interaction, actor, action, data, send, save):
         if not owned(click):
             return
         payload = {"confirm_pvid": data["pvid"]}
-        if country:
-            if target == current:
-                return await send(click, "That is already your profile country.")
-            payload.update(expected_country_code=current, country_code=target)
-            text = (f"**Change your profile country?**\n{country_label(current, names)} → "
-                    f"{country_label(target, names)}\nOther players can see this flag in every world. ")
-            text += ("This uses your only change. You cannot switch back." if current else
-                     "You will still have one change left.")
-            label = "Use my one change" if current else "Set country"
+        payload.update(revision=data["revision"], mode="manual" if target is not None else "automatic")
+        if target is not None:
+            minutes = target if isinstance(target, int) else city_offset(data, target)
+            payload["offset_minutes"] = minutes
+            text = (f"**Use {format_offset(minutes)} for fuel deliveries?**\n{local_preview(data, minutes)} "
+                    "This offset stays fixed year-round. Adjust it yourself when clocks change.")
         else:
-            payload.update(revision=data["revision"], mode="manual" if target is not None else "automatic")
-            if target is not None:
-                minutes = target if isinstance(target, int) else city_offset(data, target)
-                payload["offset_minutes"] = minutes
-                text = (f"**Use {format_offset(minutes)} for fuel deliveries?**\n{local_preview(data, minutes)} "
-                        "This offset stays fixed year-round. Adjust it yourself when clocks change.")
-            else:
-                text = ("**Use Automatic for fuel deliveries?**\nThis cancels any pending manual change. "
-                        "PV will estimate your UTC offset from your network address at sign-in. "
-                        "Your current schedule stays in place until a new estimate takes effect.")
-            text += "\nFor active players, schedule changes start at the next midnight in the current zone."
-            label = "Confirm supply time"
+            text = ("**Use Automatic for fuel deliveries?**\nThis cancels any pending manual change. "
+                    "PV will estimate your UTC offset from your network address at sign-in. "
+                    "Your current schedule stays in place until a new estimate takes effect.")
+        text += "\nFor active players, schedule changes start at the next midnight in the current zone."
+        label = "Confirm supply time"
 
         async def confirm(press):
             if not owned(press):
@@ -159,11 +124,7 @@ async def regional_menu(interaction, actor, action, data, send, save):
                 message = "I couldn't apply that selection. Reopen `/account` and try again."
             else:
                 saved = result["body"]["data"]
-                if country:
-                    left = "One change left" if saved["changes_remaining"] else "No changes left"
-                    message = f"{country_label(saved['country_code'], names)} · {left}. Sign in again to refresh the flag."
-                else:
-                    message = f"**Supply time saved**\n{schedule(saved)}"
+                message = f"**Supply time saved**\n{schedule(saved)}"
             await press.edit_original_response(content=message, view=None)
 
         view.clear_items()
@@ -172,28 +133,23 @@ async def regional_menu(interaction, actor, action, data, send, save):
         await click.response.edit_message(content=text, view=view)
 
     def describe(value):
-        if country:
-            return country_label(value, names)
         return f"{value} ({format_offset(city_offset(data, value))})"
 
     class Search(discord.ui.Modal, title="Find a setting"):
-        query = discord.ui.TextInput(label="Country name or code" if country else "UTC offset or city",
-                                     placeholder="Japan or JP" if country else "UTC+05:45, -04:00 or Tokyo", max_length=80)
+        query = discord.ui.TextInput(label="UTC offset or city",
+                                     placeholder="UTC+05:45, -04:00 or Tokyo", max_length=80)
 
         async def on_submit(self, click):
             if not owned(click):
                 return
-            if not country:
-                minutes = parse_offset(self.query.value)
-                if minutes is not None:
-                    return await preview(click, minutes)
-            results = matches(self.query.value, choices, names)
+            minutes = parse_offset(self.query.value)
+            if minutes is not None:
+                return await preview(click, minutes)
+            results = matches(self.query.value)
             if len(results) == 1:
                 return await preview(click, results[0])
-            if not country and (not results or len(results) > 25):
-                return await send(click, "Enter a city or a UTC offset from -12:00 to +14:00, such as UTC+05:45.")
             if not results or len(results) > 25:
-                return await send(click, "Try the search button again with a more specific name or exact code.")
+                return await send(click, "Enter a city or a UTC offset from -12:00 to +14:00, such as UTC+05:45.")
             select = discord.ui.Select(placeholder="Choose to preview", options=[
                 discord.SelectOption(label=describe(value)[:100], value=value) for value in results])
 
@@ -212,21 +168,13 @@ async def regional_menu(interaction, actor, action, data, send, save):
         if owned(click):
             await click.response.send_modal(Search(timeout=120))
 
-    if country:
-        text = f"**{title}**\n{describe(current)}\nOther players see your flag. Your supply times stay the same."
-        if data["changes_remaining"]:
-            text += "\nOne change left." if current else "\nYour first selection is free."
-            button("Choose country" if current else "Choose your first country", search)
-        else:
-            text += "\nNo changes left."
-    else:
-        text = (f"**{title}**\n{schedule(data)}\nFuel windows start at 08:00, 12:00, 16:00 and 20:00. "
-                "Automatic uses your network at sign-in. Enter a fixed offset or search for a city to use its current offset.")
-        examples = [z for z in get_global("territory_zones").get(current, []) if z in zones()]
-        if examples:
-            text += "\nSuggestions for your profile flag: " + ", ".join(examples[:4]) + "."
-        button("Choose UTC offset", search)
-        if data["mode"] == "manual":
-            button("Use automatic", lambda click: preview(click, None))
+    text = (f"**{title}**\n{schedule(data)}\nFuel windows start at 08:00, 12:00, 16:00 and 20:00. "
+            "Automatic uses your network at sign-in. Enter a fixed offset or search for a city to use its current offset.")
+    examples = [z for z in get_global("territory_zones").get(current, []) if z in zones()]
+    if examples:
+        text += "\nSuggestions for your profile flag: " + ", ".join(examples[:4]) + "."
+    button("Choose UTC offset", search)
+    if data["mode"] == "manual":
+        button("Use automatic", lambda click: preview(click, None))
     button("Close", cancel)
     await send(interaction, text, view=view)
