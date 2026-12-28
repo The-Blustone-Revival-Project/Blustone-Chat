@@ -101,3 +101,7 @@ The comedy build drafts English guidance for characters outside the live trio us
 ### Account deletion and recovery
 
 Use **Delete account** in a private `/account` menu. PV freezes access immediately and returns the absolute deadline. **Cancel deletion** requires a separate confirmation by the linked Discord user. PV owns the grace period and checks it again when processing cancellation. The safety DM respects global mute and uses the queue’s existing `resume_at` field as the deadline. Guests use their private My Info cancellation code on the support page. Never ask for a code in Discord.
+
+## PV support
+
+PV assigns the independent `pv_support` duty with `PV_SUPPORT_DISCORD_IDS`. Natara delivers a private reference-only DM after PV authorization. The alert confirms queueing only. Chat has no access to the submitted email address or message.

@@ -17,6 +17,16 @@ class FakeHTTPError(Exception):
 
 
 class Notifications(unittest.IsolatedAsyncioTestCase):
+    def test_support_notice_only_allows_reference(self):
+        from queue_notifications import template
+        from player_notifications import notice_text
+        payload = {**self.payload, "kind": "pv_support_received", "reference": "1234567890ABCDEF"}
+        _, row, _ = template(payload)
+        self.assertIn(payload["reference"], notice_text(row))
+        for extra in ({"reference": "@everyone"}, {"message": "private"}, {"reply_to": "test@example.org"}):
+            with self.assertRaises(ValueError):
+                template({**payload, **extra})
+
     def test_deletion_notice(self):
         from queue_notifications import template
         from player_notifications import notice_text

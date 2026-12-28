@@ -25,6 +25,8 @@ GAME_NOTICES = {
 
 def notice_text(row):
     kind = row.get("kind")
+    if kind == "pv_support_received":
+        return f"New Blustone support request · `{row['reference']}`. Queued for email delivery."
     if kind == "account_deletion_scheduled":
         deadline = epoch_ns(row["delete_at"]) // 10**9
         return (f"Your Blustone account is frozen for deletion. To keep it, use "

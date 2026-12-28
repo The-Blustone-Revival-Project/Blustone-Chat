@@ -16,7 +16,7 @@ from service_metrics import emit
 from world_names import WorldNames
 
 TOKEN = re.compile(r"[a-zA-Z0-9_-]{1,128}")
-KINDS = set(GAME_NOTICES) | {"account_deletion_scheduled", "account_suspended", "maintenance_entry_denied", "maintenance_reminder"}
+KINDS = set(GAME_NOTICES) | {"pv_support_received", "account_deletion_scheduled", "account_suspended", "maintenance_entry_denied", "maintenance_reminder"}
 
 
 class NotificationQueue:
@@ -68,7 +68,13 @@ def template(payload):
     fields = {"notice_id", "type", "recipient_discord_id", "kind"}
     row = {"kind": kind}
     end = None
-    if kind == "account_deletion_scheduled":
+    if kind == "pv_support_received":
+        fields.add("reference")
+        reference = payload.get("reference")
+        if not isinstance(reference, str) or not re.fullmatch("[A-F0-9]{16}", reference):
+            raise ValueError
+        row["reference"] = reference
+    elif kind == "account_deletion_scheduled":
         fields.add("resume_at")
         end = epoch_ns(payload.get("resume_at"))
         row["delete_at"] = payload["resume_at"]
