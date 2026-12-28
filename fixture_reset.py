@@ -11,7 +11,7 @@ def owns(click, actor, view):
             and click.channel.type == discord.ChannelType.private and not view.is_finished())
 
 
-async def reset_prompt(interaction, pv, send):
+async def reset_prompt(interaction, pv, send, *, server_id=None):
     actor = str(interaction.user.id)
     response = await pv.call("GET", "/players/me/reset-worlds", actor=actor)
     if response["status"] == 404:
@@ -23,6 +23,12 @@ async def reset_prompt(interaction, pv, send):
     worlds = data.get("worlds")
     if not isinstance(worlds, list):
         raise PVUnavailable()
+    if server_id is not None:
+        # A stale details card must never fall back to another eligible save.
+        for world in worlds:
+            if world["server_id"] == server_id:
+                return await confirm(interaction, pv, send, actor, pvid, world)
+        return await send(interaction, "You don’t have an eligible save to reset on this world.")
     if not worlds:
         return await send(interaction, "None of your available worlds currently offer a save reset.")
     if len(worlds) == 1:

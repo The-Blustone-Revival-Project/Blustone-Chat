@@ -167,7 +167,10 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
             return {"status": 200, "etag": '"7"', "body": {"data": data}}
 
         async def submit(*args):
-            world["manual_maintenance_active"] = True
+            if args[2] == "PATCH":
+                world["server"].update(json.loads(args[4]))
+            else:
+                world["manual_maintenance_active"] = True
             return {"status": 200}
 
         pv = NS(call=AsyncMock(side_effect=call), prepare=Mock(), submit=AsyncMock(side_effect=submit))
@@ -195,6 +198,7 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("Clear it manually", interaction.response.send_message.call_args.args[0])
         self.assertIn("**New expires** · <t:", interaction.response.send_message.call_args.args[0])
         controls = {item.label: item for item in details.children}
+        self.assertNotIn("Reset my save", controls)
         self.assertIn("Edit world", controls)
         self.assertTrue(controls["Crowded · Off"].disabled)
         self.assertTrue(controls["New · On"].disabled)
@@ -214,6 +218,7 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(pv.submit.call_args.args[2:], ("PATCH", "/servers/1",
                              ('{"' + field + '":true}').encode(), "7"))
             updated = interaction.edit_original_response.call_args.kwargs["view"]
+        self.assertIn("Reset my save", [item.label for item in updated.children])
         permissions["role"] = "pv_owner"
         await section.accessory.callback(interaction)
         owner_view = interaction.response.send_message.call_args.kwargs["view"]
@@ -384,12 +389,10 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         interaction = NS(guild_id=None, channel=NS(type=discord.ChannelType.private), user=NS(id=123),
                          response=NS(is_done=lambda: False, send_message=AsyncMock(), defer=AsyncMock(),
                                      send_modal=AsyncMock()), client=NS(fetch_user=fetch))
-        for name in ("servers", "platform"):
-            restricted = tree.get_command(name)
-            await restricted.callback(interaction)
-            self.assertIn("Only Blustone server owners and PV owners",
-                          interaction.response.send_message.call_args.args[0])
-            self.assertNotIn("view", interaction.response.send_message.call_args.kwargs)
+        await command.callback(interaction)
+        self.assertIn("Only Blustone server owners and PV owners",
+                      interaction.response.send_message.call_args.args[0])
+        self.assertNotIn("view", interaction.response.send_message.call_args.kwargs)
         permissions["role"] = "server_owner"
         await command.callback(interaction)
         buttons = {child.label: child for child in interaction.response.send_message.call_args.kwargs["view"].children}

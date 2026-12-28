@@ -280,7 +280,8 @@ requesting player within the active view can save a change.
 ### Optional world save resets
 
 Use the **Save reset** switch in a world’s details only after its worker and PV queue grants are ready.
-Players can ask Natara, choose Reset world save in /account, or use /reset-world in a DM.
+In a DM, open `/servers` → **Details** → **Reset my save**. Owners choose **List worlds** first.
+Players can also ask Natara or choose **Reset world save** in `/account`.
 PV lists eligible visited worlds. Natara asks for confirmation for one named world within 90 seconds.
 Close the game everywhere first and wait five minutes after submission. Submission does not guarantee completion.
 Only PV publishes reset jobs. Chat needs no direct reset grant or world ID.

@@ -430,8 +430,8 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
     """Register DM menus and optionally expose their action handlers to Natara chat."""
     if pv is None:
         return
-    from fixture_reset import reset_prompt
-    from world_names import display_name
+    from fixture_reset import owns, reset_prompt
+    from world_names import display_name, language_for
 
     preference_locks = WeakValueDictionary()
 
@@ -441,7 +441,7 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
             return await interaction.followup.send(text, **kwargs)
         return await interaction.response.send_message(text, **kwargs)
 
-    async def owner_role(interaction, actor, *, pv_only=False):
+    async def owner_role(interaction, actor, *, pv_only=False, allow_player=False):
         try:
             response = await pv.call("GET", "/me", actor=actor)
         except PVUnavailable:
@@ -457,6 +457,8 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
             return None
         if role == "pv_owner" or (role == "server_owner" and not pv_only):
             return role
+        if allow_player:
+            return "player"
         await send(interaction, "Only PV owners can use this action." if pv_only else
                    "Only Blustone server owners and PV owners can use this command.")
         return None
@@ -905,10 +907,48 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
         content, controls = panel(prefs)
         await send(interaction, content, view=controls)
 
-    async def show_world_list(interaction, actor, response, details):
-        if response["status"] != 200:
-            return await show(interaction, response)
-        worlds = data_of(response)
+    def add_save_reset(view, actor, server_id):
+        button = discord.ui.Button(label="Reset my save", style=discord.ButtonStyle.danger, row=4)
+
+        async def prompt(click):
+            if not owns(click, actor, view):
+                return
+            await click.response.defer(thinking=True)
+            try:
+                await reset_prompt(click, pv, send, server_id=server_id)
+            except PVUnavailable:
+                await send(click, "I couldn’t check your save. Please try again later.")
+
+        button.callback = prompt
+        view.add_item(button)
+
+    async def player_worlds(interaction, actor):
+        # Public catalog only. Never request administrative details for players.
+        language = language_for(getattr(interaction, "locale", None))
+        try:
+            response = await pv.call("GET", "/catalog?language=" + language)
+            if response["status"] != 200:
+                raise PVUnavailable()
+            catalog = data_of(response)
+            names = {r["srv_id"]: display_name(r["name"]) for r in catalog["app_srv_name_list"]}
+            worlds = {r["srv_id"]: r for r in catalog["app_srv_list"]}
+        except (PVUnavailable, KeyError, TypeError):
+            return await send(interaction, "I couldn’t load the game worlds. Please try again later.")
+
+        async def details(click, target):
+            server_id = int(target)
+            world = worlds[server_id]
+            title = names.get(server_id) or "Unnamed world"
+            text = f"**World details**\n**{plain(title, 70)}** (#{server_id})"
+            if world.get("supports_reset") is not True:
+                return await send(click, text + "\nSave resets are unavailable on this world.")
+            view = discord.ui.View(timeout=300)
+            add_save_reset(view, actor, server_id)
+            await send(click, text + "\nYou can reset your own save here after confirmation.", view=view)
+
+        await show_world_list(interaction, actor, [(str(i), names.get(i) or "Unnamed world") for i in worlds], details)
+
+    async def show_world_list(interaction, actor, worlds, details):
         if not worlds:
             return await send(interaction, "No Blustone worlds are visible to your account.")
         page_size = 8
@@ -917,18 +957,16 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
             view = discord.ui.LayoutView(timeout=300)
             view.add_item(discord.ui.TextDisplay("**Blustone game worlds**"))
             first = number * page_size
-            for world in worlds[first:first + page_size]:
-                server = world.get("server", world)
-                server_id = str(server["id"])
+            for server_id, title in worlds[first:first + page_size]:
                 button = discord.ui.Button(label="Details", style=discord.ButtonStyle.secondary)
 
                 async def open_details(click, target=server_id):
-                    if str(click.user.id) == actor and click.guild_id is None:
+                    if owns(click, actor, view):
                         await details(click, target)
 
                 button.callback = open_details
                 view.add_item(discord.ui.Section(
-                    f"**{plain(server_title(server), 70)}** (#{server_id})",
+                    f"**{plain(title, 70)}** (#{server_id})",
                     accessory=button,
                 ))
             navigation = discord.ui.ActionRow()
@@ -1047,6 +1085,8 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
                 if (not server.get("erased") and str(server.get("owner_discord_id")) == actor
                         and world.get("operator_agreement_accepted") is not True):
                     view.add_item(action_button("operator-agreement", "Review operator agreement", 2, actor, target))
+                if flags["supports_reset"] and not server.get("erased"):
+                    add_save_reset(view, actor, server["id"])
                 text = format_read("show", world)
                 if editable:
                     text += "\nDeclare support only after your world worker is configured. Changes apply to future requests."
@@ -1111,7 +1151,11 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
                     elif action == "notifications":
                         await show_notifications(interaction, actor, response)
                     elif name == "servers" and action == "list":
-                        await show_world_list(interaction, actor, response, show_world_details)
+                        if response["status"] != 200:
+                            return await show(interaction, response)
+                        servers = [w.get("server", w) for w in data_of(response)]
+                        worlds = [(str(s["id"]), server_title(s)) for s in servers]
+                        await show_world_list(interaction, actor, worlds, show_world_details)
                     elif action == "principals":
                         await show_administrators(interaction, response)
                     else:
@@ -1438,8 +1482,11 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
             actor = str(interaction.user.id)
             if requires_owner:
                 await interaction.response.defer(thinking=True)
-                if await owner_role(interaction, actor) is None:
+                role = await owner_role(interaction, actor, allow_player=name == "servers")
+                if role is None:
                     return
+                if role == "player":
+                    return await player_worlds(interaction, actor)
             view = discord.ui.View(timeout=300)
             for row, actions in enumerate(MENU_ROWS[name]):
                 for action, title in actions:
@@ -1447,12 +1494,6 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
             heading = {"account": "Your Blustone account", "servers": "Blustone game worlds",
                        "platform": "Platform-V administration"}[name]
             await send(interaction, f"**{heading}**\nChoose what you'd like to do.", view=view)
-
-        if name == "account":
-            @tree.command(name="reset-world", description="Start over on a world that allows resets. Requires confirmation.")
-            @discord.app_commands.allowed_contexts(guilds=False, dms=True, private_channels=False)
-            async def reset_fixture(interaction: discord.Interaction):
-                await run_action(interaction, "reset-world")
 
         if name == "platform" and broadcasts is not None:
             from guild_broadcasts import register_platform

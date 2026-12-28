@@ -30,13 +30,59 @@ class ResetTests(unittest.IsolatedAsyncioTestCase):
         self.actions = {}
         self.tree = natara_commands(discord, self.client, ServiceHealth(), self.pv, self.actions)
 
+    async def player_details(self, eligible, index=0):
+        self.assertIsNone(self.tree.get_command("reset-world"))
+        catalog = {"app_srv_name_list": [{"srv_id": 4, "name": "Snowfield Test"}],
+                   "app_srv_list": [{"srv_id": 4, "supports_reset": True},
+                                    {"srv_id": 7, "supports_reset": False}]}
+        self.pv.call.side_effect = [{"status": 200, "body": {"role": "none"}},
+                                    {"status": 200, "body": catalog}, eligible, {"status": 200}]
+        msg = interaction()
+        await self.tree.get_command("servers").callback(msg)
+        self.pv.call.assert_awaited_with("GET", "/catalog?language=en")
+        view = msg.followup.send.await_args.kwargs["view"]
+        sections = [item for item in view.children if isinstance(item, discord.ui.Section)]
+        click = interaction()
+        await sections[index].accessory.callback(click)
+        return click.followup.send.await_args
+
+    async def test_details_reset_only_targets_selected_world(self):
+        data = linked()
+        data["body"]["data"]["worlds"].insert(0, {"name": "Other", "server_id": 7})
+        card = await self.player_details(data)
+        button, = card.kwargs["view"].children
+        self.assertEqual(button.label, "Reset my save")
+        await button.callback(interaction(actor=999))
+        await button.callback(interaction(guild=9))
+        self.assertEqual(self.pv.call.await_count, 2)
+        msg = interaction()
+        await button.callback(msg)
+        self.pv.call.assert_awaited_with("GET", "/players/me/reset-worlds", actor="123")
+        prompt = msg.followup.send.await_args
+        self.assertIn("Snowfield Test", prompt.args[0])
+        await prompt.kwargs["view"].children[0].callback(interaction())
+        self.assertEqual(self.pv.call.await_args.kwargs["body"], b'{"server_id":4,"confirm_pvid":5}')
+
+    async def test_stale_card_never_prompts_for_another_save(self):
+        data = linked()
+        data["body"]["data"]["worlds"][0]["server_id"] = 7
+        card = await self.player_details(data)
+        msg = interaction()
+        await card.kwargs["view"].children[0].callback(msg)
+        self.assertNotIn("view", msg.followup.send.await_args.kwargs)
+        self.assertIn("eligible", msg.followup.send.await_args.args[0])
+
+    async def test_world_without_reset_has_no_button(self):
+        card = await self.player_details(linked(), index=1)
+        self.assertNotIn("view", card.kwargs)
+
     async def prompt(self):
         msg = interaction()
-        await self.tree.get_command("reset-world").callback(msg)
+        await self.actions["reset-world"](msg, "reset-world", chat=True)
         self.assertIn("Snowfield Test", msg.followup.send.await_args.args[0])
         return msg.followup.send.await_args.kwargs["view"]
 
-    async def test_slash_confirm_rechecks_actor_and_only_queues_once(self):
+    async def test_confirm_rechecks_actor_and_only_queues_once(self):
         view = await self.prompt()
         approve = view.children[0].callback
         await approve(interaction(actor=999))
@@ -57,7 +103,7 @@ class ResetTests(unittest.IsolatedAsyncioTestCase):
         data["body"]["data"]["worlds"].append({"name":"Other", "server_id":7})
         self.pv.call.side_effect = [data, {"status":409}]
         msg = interaction()
-        await self.tree.get_command("reset-world").callback(msg)
+        await self.actions["reset-world"](msg, "reset-world", chat=True)
         menu = msg.followup.send.await_args.kwargs["view"].children[0]
         menu._values = ["1"]
         click = interaction()
