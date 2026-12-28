@@ -205,6 +205,8 @@ def natara_reply(text, status, *, direct_message, operating_characters, key, his
                         "moderation": "Reserved names are exact matches. A prohibited word can match inside "
                                       "a longer name. Only the word filter can be reviewed in a private DM. "
                                       "Never promise approval or availability.",
+                        "wording": 'Use the phrase "existing names" in English and a gender-neutral equivalent '
+                                   'in other languages when explaining the nickname exception.',
                         "existing_names": "Existing names can stay as they are. Renaming releases the old name. "
                                           "The new rules apply if the player wants it back.",
                         "tutorial": "The game may let you type more than PV accepts. A short or generic prompt "

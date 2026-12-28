@@ -416,6 +416,7 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("2 to 12", rules["format"])
                 self.assertIn("No whitespace", rules["format"])
                 self.assertIn("all worlds", rules["uniqueness"])
+                self.assertIn('"existing names"', rules["wording"])
                 self.assertIn("can stay", rules["existing_names"])
                 self.assertIn("Reserved names", rules["moderation"])
 
