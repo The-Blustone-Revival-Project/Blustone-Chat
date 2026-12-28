@@ -441,6 +441,8 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn('"existing names"', rules["wording"])
                 self.assertIn("can stay", rules["existing_names"])
                 self.assertIn("Reserved names", rules["moderation"])
+                for tag in ("[DEV]", "[ADMIN]", "[MOD]"):
+                    self.assertIn(tag, rules["moderation"])
 
     def test_nickname_tool_only_available_in_direct_messages(self):
         with patch("discord_service.respond", return_value=("Reply", {})) as model:
