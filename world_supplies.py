@@ -4,9 +4,18 @@ import secrets
 import discord
 
 from fixture_reset import owns
-from pv_commands import PVUnavailable, data_of, encode
+from pv_commands import PVUnavailable, data_of, encode, schedule_fields
+from datetime import datetime, timedelta, timezone
 
 PATH = "/players/me/world-supplies"
+
+
+def future_second(value):
+    schedule_fields("maintenance", value)
+    instant = datetime.fromisoformat(value)
+    if instant.microsecond or instant <= datetime.now(timezone.utc):
+        raise ValueError("Use a future time in whole seconds.")
+    return int(instant.timestamp())
 
 
 def safe(text):
@@ -34,6 +43,7 @@ def add_supplies(view, actor, world, title, pv, send):
 
         add("All players", "all")
         add("One player", "player")
+        add("Login event", "login")
         await send(click, f"Who should receive supplies on **{safe(title)}**?", view=options)
 
     entry.callback = choose
@@ -52,6 +62,16 @@ class SupplyForm(discord.ui.Modal, title="Send world supplies"):
         self.manda = discord.ui.TextInput(label="Free Manda per player (0–100000)", default="0", max_length=6)
         self.add_item(self.fuel)
         self.add_item(self.manda)
+        self.note = discord.ui.TextInput(label="Inbox title (optional)", max_length=48, required=False,
+                                         placeholder="Thank you for testing!")
+        self.add_item(self.note)
+        example = "2027-12-25T08:00:00+09:00"
+        self.start = discord.ui.TextInput(label="Start (blank for immediate)", placeholder=example,
+                                          required=False, max_length=25)
+        self.add_item(self.start)
+        if audience == "login":
+            self.end = discord.ui.TextInput(label="Login deadline (exclusive)", placeholder=example, max_length=25)
+            self.add_item(self.end)
 
     async def on_submit(self, event):
         if not owns(event, self.actor, self):
@@ -65,6 +85,26 @@ class SupplyForm(discord.ui.Modal, title="Send world supplies"):
         if self.audience == "player":
             request["nickname"] = self.nickname.value
             recipients = "one player, " + safe(self.nickname.value)
+        note = self.note.value.strip()
+        if note:
+            if not note.isprintable() or any(ch in note for ch in "<>%"):
+                return await self.send(event, "Use a single plain line without angle brackets or percent signs.")
+            request["message"] = note
+        start = self.start.value.strip()
+        timing = "Starts as soon as processed."
+        try:
+            if start:
+                request["starts_at"] = future_second(start)
+                timing = f"Starts <t:{request['starts_at']}:F>."
+            if self.audience == "login":
+                recipients = "players entering the world during this event"
+                request["ends_at"] = future_second(self.end.value.strip())
+                if request["ends_at"] <= request.get("starts_at", 0):
+                    raise ValueError("End must follow start.")
+                timing += f" Log in before <t:{request['ends_at']}:F>."
+        except (ValueError, OverflowError, OSError):
+            return await self.send(event, "Enter future times with an offset, e.g. 2027-12-25T08:00:00+09:00. "
+                                   "The login deadline must be after the start.")
         await event.response.defer(thinking=True)
         try:
             preview = await self.pv.call("POST", PATH, actor=self.actor, key=secrets.token_urlsafe(32),
@@ -76,6 +116,11 @@ class SupplyForm(discord.ui.Modal, title="Send world supplies"):
         data = data_of(preview)
         if preview["status"] != 200 or not isinstance(data, dict) or not data.get("confirm"):
             return await self.send(event, "Check world ownership, the operator agreement and supply availability.")
+        seconds = data.get("claim_seconds")
+        if type(seconds) is not int or seconds < 60:
+            return await self.send(event, "I couldn’t verify the collection period. Nothing was submitted.")
+        lifetime = str(timedelta(seconds=seconds)).removesuffix(", 0:00:00")
+        anchor = "first qualifying login" if self.audience == "login" else "distribution start"
         request["confirm"] = data["confirm"]
         view = discord.ui.View(timeout=90)
         confirm = discord.ui.Button(label="Confirm distribution", style=discord.ButtonStyle.danger)
@@ -107,6 +152,8 @@ class SupplyForm(discord.ui.Modal, title="Send world supplies"):
         view.add_item(confirm)
         view.add_item(cancel)
         await self.send(event, f"**{safe(self.name)}** (#{self.world}) · {recipients}\n"
+                        f"Inbox title · {safe(note or 'World supplies')}\n"
                         f"Each receives **{fuel:,} Fuel** and **{manda:,} Free Manda**. "
-                        "Claim in the Supply Inbox within seven days. You cannot recall a distribution.",
+                        f"{timing} Claim in the Supply Inbox within {lifetime} of {anchor}. "
+                        "You cannot recall a distribution.",
                         view=view)

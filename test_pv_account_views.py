@@ -232,10 +232,32 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("Send supplies", [item.label for item in other.children])
         await client.close()
 
+    async def test_login_supply_preview(self):
+        from world_supplies import SupplyForm
+        pv = NS(call=AsyncMock(return_value={"status": 200, "body": {
+            "data": {"confirm": "ok", "claim_seconds": 172800}}}))
+        send = AsyncMock()
+        event = NS(user=NS(id=123), guild_id=None, channel=NS(type=discord.ChannelType.private),
+                   response=NS(defer=AsyncMock()))
+        form = SupplyForm("123", 4, "Test", "login", pv, send)
+        form.fuel._value = "45"
+        form.manda._value = "0"
+        form.note._value = "Thank you!"
+        form.start._value = "2035-01-01T10:00:00+09:00"
+        form.end._value = "2035-01-01T00:00:00Z"
+        await form.on_submit(event)
+        pv.call.assert_not_awaited()
+        form.end._value = "2035-01-01T02:00:00Z"
+        await form.on_submit(event)
+        request = json.loads(pv.call.call_args.kwargs["body"])
+        self.assertEqual(request["message"], "Thank you!")
+        self.assertEqual(request["ends_at"] - request["starts_at"], 3600)
+        self.assertIn("2 days of first qualifying login", send.call_args.args[1])
+
     async def test_supply_confirmation(self):
         from world_supplies import SupplyForm
         pv = NS(call=AsyncMock(side_effect=[
-            {"status": 200, "body": {"data": {"confirm": "proof"}}},
+            {"status": 200, "body": {"data": {"confirm": "proof", "claim_seconds": 604800}}},
             {"status": 200, "body": {"data": {"job_id": "abc", "state": "submitted"}}}]))
         send = AsyncMock()
         event = NS(user=NS(id=123), guild_id=None, channel=NS(type=discord.ChannelType.private),
