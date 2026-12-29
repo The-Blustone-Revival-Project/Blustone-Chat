@@ -338,6 +338,13 @@ class GatewayTests(unittest.TestCase):
             config = read_config(file)
             self.assertEqual(set(config.tokens), {"C001", "C003", "C009", "C026", CUSTOMER_SERVICE})
             self.assertNotIn("llm-secret", repr(config))
+            self.assertEqual(config.supply_reasoning_effort, "low")
+            file.write_text(json.dumps(dict(raw, supply_reasoning_effort="medium")), encoding="utf-8")
+            self.assertEqual(read_config(file).supply_reasoning_effort, "medium")
+            file.write_text(json.dumps(dict(raw, supply_reasoning_effort="huge")), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "supply_reasoning_effort"):
+                read_config(file)
+            file.write_text(json.dumps(raw), encoding="utf-8")
             self.assertEqual(config.scene_timeout_minutes, 10)
             raw["scene_timeout_minutes"] = 15
             file.write_text(json.dumps(raw), encoding="utf-8")

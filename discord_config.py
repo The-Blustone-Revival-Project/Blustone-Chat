@@ -89,6 +89,7 @@ class Config:
     export_message_retention_hours: int = 24
     scene_ttl_minutes: int = DEFAULT_SCENE_TTL_MINUTES
     status_page_url: str = STATUS_PAGE
+    supply_reasoning_effort: str = "low"
 
 
 def read_config(path, *, worker_only=False):
@@ -101,7 +102,7 @@ def read_config(path, *, worker_only=False):
                 "fan_art_max_records", "fan_art_max_viewed_records", "scene_log_retention_days",
                 "max_hunter_bots", "character_knowledge_limits", "max_prior_scene_segments", "scene_timeout_minutes",
                 "development_discord_invite_url", "developer_discord_ids", "developers",
-                "export_message_retention_hours", "scene_ttl_minutes", "status_page_url"}
+                "export_message_retention_hours", "scene_ttl_minutes", "status_page_url", "supply_reasoning_effort"}
     if worker_only:
         optional.add("openai_api_key")
     if not isinstance(raw, dict) or not required <= set(raw) <= required | optional:
@@ -165,6 +166,9 @@ def read_config(path, *, worker_only=False):
     status_page_url = raw.get("status_page_url", STATUS_PAGE)
     if not valid_page_url(status_page_url):
         raise ValueError("status_page_url must be an HTTP or HTTPS page URL.")
+    effort = raw.get("supply_reasoning_effort", "low")
+    if effort not in ("low", "medium", "high"):
+        raise ValueError("supply_reasoning_effort must be low, medium or high.")
     return Config(key.strip(), tokens, names, frozenset(handle.casefold() for handle in administrators),
                   normalize_portrait_cdn(raw.get("portrait_cdn_base_url", "")),
                   normalize_portrait_cdn(raw.get("fan_art_cdn_base_url", ""), "fan_art_cdn_base_url"),
@@ -174,7 +178,7 @@ def read_config(path, *, worker_only=False):
                   scene_log_retention(raw.get("scene_log_retention_days", {})), max_hunter_bots,
                   knowledge_limits(raw.get("character_knowledge_limits", {})), max_prior_scene_segments,
                   scene_timeout_minutes, invite, tuple(dict.fromkeys((*developers, *legacy_developers))),
-                  developers, export_hours, scene_ttl_minutes, status_page_url)
+                  developers, export_hours, scene_ttl_minutes, status_page_url, effort)
 
 
 def load_actors(config, *, full_voice=False):

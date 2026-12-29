@@ -539,6 +539,13 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
             raise
         ai_observation = ("available", time.monotonic())
         return result
+    async def match_supply_items(labels, names):
+        from world_supplies import match_catalog
+        return await asyncio.wait_for(
+            observe_model(match_catalog, labels, names, config.llm_token, config.supply_reasoning_effort),
+            timeout=45,
+        )
+
     natara_history = OrderedDict()
     idle_seconds = config.scene_timeout_minutes * 60
     ttl_seconds = config.scene_ttl_minutes * 60
@@ -740,6 +747,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
             # Reuse slash-command rendering and confirmation callbacks in the authenticated player's DM.
             chat_context = SimpleNamespace(
                 guild_id=None, channel=destination, channel_id=destination.id, user=player, client=natara,
+                match_supply_items=match_supply_items,
                 id=message_id, filesize_limit=getattr(destination, "filesize_limit", 10 * 1024 * 1024),
                 response=SimpleNamespace(defer=defer, is_done=lambda: True),
                 followup=SimpleNamespace(send=send_chat),
@@ -905,7 +913,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
             if supply and pv is not None and conversation and conversation[0] and not direct_message:
                 from world_supplies import guild_supply_review
                 status, options["view"] = guild_supply_review(
-                    conversation[2], conversation[0], conversation[1], supply, pv)
+                    conversation[2], conversation[0], conversation[1], supply, pv, matcher=match_supply_items)
             elif broadcasts and proposed and guild_manager and conversation and not direct_message:
                 status, options["view"] = broadcasts.confirmation(
                     conversation[2], conversation[0], conversation[1], proposed)

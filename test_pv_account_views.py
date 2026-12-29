@@ -412,8 +412,10 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         names.update({"local_gerard_trace":"Gerard Traces", "local_library_trace_001":"Lantern Traces",
                       "local_library_trace_009":"Captain Traces", "local_library_trace_001_1":"Awakened Traces",
                       "local_rupee_coupon":"Rupee coupon", "STP1":"Trace Magnifier"})
+        matcher = AsyncMock(side_effect=[[""], ["RANDOM_TRACE", "local_rupee_coupon"]])
         async def ask(items):
-            await preview_chat_supply(event, "Test", json.dumps({"audience":"self", "items":items}), pv, send)
+            await preview_chat_supply(event, "Test", json.dumps({"audience":"self", "items":items}), pv, send,
+                                      matcher=matcher)
 
         await ask({"unknown ticket":1})
         self.assertNotIn("file", send.call_args.kwargs)
@@ -430,6 +432,61 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(posted[-1], dict(posted[-2], confirm="proof"))
             draw.assert_called_once()
             self.assertCountEqual(draw.call_args.args[0], ["local_gerard_trace", "local_library_trace_001"])
+
+            self.assertEqual(matcher.await_count, 2)
+            self.assertEqual(matcher.await_args.args[0], ["random hunter trace", "rupee ticket"])
+
+    async def test_supply_catalog_model(self):
+        from world_supplies import interpret_items, match_catalog
+        names = {"G1":"Golden Box", "B1":"Blue Box"}
+        async def match(labels, catalog):
+            return match_catalog(labels, catalog, "fake", "medium")
+
+        with patch("model_client._send_response") as api:
+            def reply(values):
+                api.return_value = {"output":[{"type":"message", "content":[
+                    {"type":"output_text", "text":json.dumps({"matches":values})}]}], "usage":{}}
+            reply(["G1", "B1"])
+            self.assertEqual(await interpret_items({"gold coloured box":4, "blue one":2}, names, match),
+                             {"G1":4, "B1":2})
+            request = api.call_args.args[0]
+            self.assertEqual(request["reasoning"]["effort"], "medium")
+            self.assertFalse(request["store"])
+            self.assertNotIn("tools", request)
+            self.assertIn("Golden Box", request["input"][1]["content"])
+            self.assertIn("gold coloured box", request["input"][1]["content"])
+            for invalid in ([], ["G1","B1"], [""], ["unknown"], ["FMD1"], [1]):
+                reply(invalid)
+                with self.assertRaises(ValueError):
+                    await interpret_items({"mystery":1}, names, match)
+            reply(["B1"])
+            self.assertEqual(await interpret_items({"Golden Box":1}, names, match), {"G1":1})
+            with self.assertRaises(ValueError):
+                await interpret_items({"Blue Box":1}, dict(names, B2="Blue Box"), match)
+            api.side_effect = TimeoutError()
+            with self.assertRaisesRegex(ValueError, "Nothing was sent"):
+                await interpret_items({"mystery":1}, names, match)
+
+    async def test_guild_catalog_match_after_private_review(self):
+        from world_supplies import guild_supply_review
+        def ok(data):
+            return {"status":200, "body":{"data":data}}
+        pv = NS(call=AsyncMock(side_effect=[
+            ok({"role":"server_owner"}),
+            ok([{"server":{"id":4,"owner_discord_id":"1"}}]),
+            ok({"items":{"B1":"Blue Box"}}),
+            ok({"confirm":"proof", "claim_seconds":604800}),
+        ]))
+        matcher = AsyncMock(return_value=["B1"])
+        proposal = {"world":"4", "value":json.dumps({"audience":"all", "items":{"blue crate":3}})}
+        _, view = guild_supply_review(1, 2, 3, proposal, pv, matcher=matcher)
+        matcher.assert_not_awaited()
+        event = NS(user=NS(id=1), guild_id=2, channel_id=3, response=NS(defer=AsyncMock()),
+                   followup=NS(send=AsyncMock()))
+        await view.children[0].callback(event)
+        matcher.assert_awaited_once_with(["blue crate"], {"B1":"Blue Box"})
+        self.assertTrue(event.followup.send.call_args.kwargs["ephemeral"])
+        self.assertEqual(json.loads(pv.call.await_args.kwargs["body"])["items"], {"B1":3})
 
     def test_supply_item_aliases(self):
         from world_supplies import resolve_items

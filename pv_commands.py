@@ -115,9 +115,9 @@ CHAT_ACCOUNT = {
 PV_OWNER_ACTIONS = {"owner", "crowded", "new", "principals", "principal-set", "settings", "settings-set", "freeze"}
 SUPPLY_ITEM_HINT = (
     "For 'send me' use audience self without nickname. "
-    "Preserve item terms like 'rupee ticket'. For a random hunter trace use the literal item key "
-    "'random hunter trace' with the requested quantity. One hunter is drawn at preview for the entire "
-    "drop. Never invent item IDs or expand a category into a list. "
+    "Extract each requested inventory phrase verbatim with its quantity, including descriptions like "
+    "'random hunter trace' or 'rupee ticket'. A separate catalog lookup will interpret those phrases. "
+    "Do not match items, guess IDs or expand categories. Ask if quantities are unclear. "
 )
 
 
@@ -147,7 +147,7 @@ PV_CHAT_TOOL = {
         "value": {"type": "string", "description": (
             "send-supplies JSON: audience all (existing saves at start), player (requires exact nickname), "
             "or login (players entering during an event, each gets a separate claim period). "
-            "Use fuel, free_manda (Manda) and/or items (map of exact inventory name or ID to quantity, up to 20 entries). Whole amounts up to 100000. Optional message is an inbox title up to 48 characters. "
+            "Use fuel, free_manda (Manda) and/or items (map of requested item phrase or ID to quantity, up to 20 entries). Whole amounts up to 100000. Optional message is an inbox title up to 48 characters. "
             f"{SUPPLY_ITEM_HINT}"
             "Optional starts_at (default now). For all, ends_at is a shared claim deadline (default server period). "
             "For login, ends_at is required and closes enrollment. For player omit end. Use RFC 3339 with offset, "
@@ -1133,7 +1133,8 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
             try:
                 if action == "send-supplies" and chat and name == "servers":
                     from world_supplies import preview_chat_supply
-                    return await preview_chat_supply(interaction, target, value, pv, send)
+                    return await preview_chat_supply(interaction, target, value, pv, send,
+                                                     matcher=getattr(interaction, "match_supply_items", None))
                 if action == "link":
                     return await send(interaction, (
                         "**Already playing as a guest?** Open the game on the device with your progress. "

@@ -132,6 +132,14 @@ amounts in the private preview. Up to 20 item references plus Fuel and
 Manda are allowed, with at most 100,000 of each. Manda goes to the world
 balance. The tool cannot grant paid currency.
 
+For conversational inventory requests, Natara extracts item phrases and
+amounts first. After checking ownership, she sends just the requested
+phrases and the world's item names and IDs to a separate model call.
+It has no tools and cannot set amounts or recipients. Configure
+`supply_reasoning_effort` in discord-config.json (default `low`, also
+`medium` or `high`). This affects only catalog matching. Fuel and Manda
+alone skip this call. The manual form works without AI.
+
 For example, “Give Scout on Test 1 random hunter trace and 1 rupee ticket”
 selects one available base hunter at preview. The same hunter applies to
 the entire quantity and all recipients, including on confirmation. Explicitly
