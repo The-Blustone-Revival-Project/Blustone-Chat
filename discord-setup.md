@@ -106,6 +106,15 @@ A hunter may speak more than once in an ensemble exchange. Each line posts in th
 
 Mention Natara, reply to one of her messages, or send her a DM to ask about maintenance and whether character appearances are open. Use `/status` in a Discord server or DM for a status report that works without model access. The hunter bots ignore DMs.
 
+World owners can ask Natara in a one-to-one DM to prepare a supply drop.
+For example, “Give everyone on Test 500 fuel for 48 hours” sets a shared
+claim deadline. “Give players who log in to Test during the next 48 hours
+500 fuel” sets an enrollment deadline. “Give Scout on Test 25 free Manda”
+uses the world's default collection period. Specify the time zone for
+scheduled drops. Immediate durations run from preview time. Review the
+world, audience, amounts and dates before pressing **Confirm distribution**.
+A reply in chat cannot confirm a distribution.
+
 With Platform-V configured, Natara can handle account and administration requests in one-to-one DMs. The `/account`, `/servers`, and `/platform` menus also work without model access. See [Natara’s commands and Platform-V setup](README.md#natara) for roles, confirmation behavior, and readiness settings.
 
 If OpenAI reports that API credits or quota have run out, the character bots appear offline and stop making model requests. Natara stays online and explains the closure in the affected channel. Automatic closure notices are limited to once a minute per channel. Restart the service after API access is restored.

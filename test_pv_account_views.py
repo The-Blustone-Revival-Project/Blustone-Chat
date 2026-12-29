@@ -234,6 +234,77 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("Send game mail", [item.label for item in other.children])
         await client.close()
 
+    async def test_natural_supply_preview(self):
+        client = discord.Client(intents=discord.Intents.none())
+        self.addAsyncCleanup(client.close)
+        server = {"id": 4, "owner_discord_id": "123", "localizations": {"en": {"name": "Test"}}}
+        worlds = [{"server": server}]
+        posted = []
+
+        async def call(method, path, **kwargs):
+            self.assertEqual(kwargs["actor"], "123")
+            if path == "/me":
+                data = {"role": "pv_owner"}
+            elif path == "/servers":
+                data = worlds
+            else:
+                self.assertEqual((method, path), ("POST", "/players/me/world-supplies"))
+                posted.append(json.loads(kwargs["body"]))
+                data = ({"state": "submitted", "job_id": "example"} if "confirm" in posted[-1]
+                        else {"confirm": "proof", "claim_seconds": 604800})
+            return {"status": 200, "body": {"data": data}}
+
+        def event(actor=123, guild=None):
+            return NS(user=NS(id=actor), guild_id=guild, channel=NS(type=discord.ChannelType.private),
+                      response=NS(is_done=lambda: True, defer=AsyncMock(), edit_message=AsyncMock()),
+                      followup=NS(send=AsyncMock()))
+
+        actions = {}
+        pv = NS(call=AsyncMock(side_effect=call))
+        natara_commands(discord, client, ServiceHealth(), pv, actions)
+        skill = actions["send-supplies"]
+
+        async def ask(msg, fields, target="Test"):
+            await skill(msg, "send-supplies", target, json.dumps(fields), chat=True)
+
+        fields = dict(audience="all", fuel=1000, duration_seconds=172800, message="Thanks!",
+                      starts_at="2035-01-01T09:00:00+09:00")
+        await ask(event(guild=5), fields)
+        pv.call.assert_not_awaited()
+        await ask(event(), dict(fields, confirm="forged"))
+        await ask(event(), dict(fields, audience="login", duration_seconds=0))
+        await ask(event(), dict(fields, fuel=True))
+        await ask(event(), dict(fields, nickname="Scout"))
+        await ask(event(), dict(fields, audience="player"))
+        await ask(event(), fields, "Te")
+        server["owner_discord_id"] = "456"
+        await ask(event(), fields)
+        server["owner_discord_id"] = "123"
+        worlds.append({"server": dict(server, id=5)})
+        await ask(event(), fields)
+        self.assertEqual(posted, [])
+        worlds.pop()
+        msg = event()
+        await ask(msg, fields, "test")
+        self.assertEqual(len(posted), 1)
+        self.assertNotIn("confirm", posted[0])
+        self.assertEqual(posted[0]["ends_at"] - posted[0]["starts_at"], 172800)
+        self.assertEqual(posted[0]["server_id"], 4)
+        self.assertEqual(posted[0]["free_manda"], 0)
+        prompt = msg.followup.send.await_args
+        self.assertIn("1,000 Fuel", prompt.args[0])
+        confirm = prompt.kwargs["view"].children[0]
+        await confirm.callback(event(456))
+        self.assertEqual(len(posted), 1)
+        await confirm.callback(event())
+        await confirm.callback(event())
+        self.assertEqual(posted, [posted[0], dict(posted[0], confirm="proof")])
+        await ask(event(), dict(audience="player", nickname="Scout", free_manda=25), "4")
+        self.assertEqual(posted[-1]["nickname"], "Scout")
+        await ask(event(), dict(audience="login", fuel=25, duration_seconds=3600))
+        self.assertIn("ends_at", posted[-1])
+        self.assertNotIn("starts_at", posted[-1])
+
     async def test_all_supplies_claim_deadline(self):
         from world_supplies import SupplyForm
         pv = NS(call=AsyncMock(return_value={"status": 200, "body": {

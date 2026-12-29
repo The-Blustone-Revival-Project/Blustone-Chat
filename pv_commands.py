@@ -123,6 +123,9 @@ PV_CHAT_TOOL = {
         "Leave target and value empty. It opens a private confirmation. Never substitute request-deletion. "
         "Use preferred-world with empty target and value to show or change automatic login worlds. "
         "The player must select a button in the DM. "
+        "Use send-supplies only when a world owner explicitly requests a supply drop. It previews only. "
+        "Ask for missing world, audience, amounts or unclear dates/time zones. Never assume all players. "
+        "Use the exact world name or numeric world ID as target. Only a Discord button can confirm. "
         "Use show for a world's details, catalog for the game catalog, and role for your permissions. "
         "Use request-export to request, check and deliver an export. Use the separate nickname tool for nicknames. "
         "Use operator-agreement with a world ID and empty value to show the current agreement and open the "
@@ -130,10 +133,16 @@ PV_CHAT_TOOL = {
     ),
     "parameters": {"type": "object", "properties": {
         "action": {"type": "string", "enum": sorted(
-            (ACCOUNT.keys() | CHAT_ACCOUNT.keys() | SERVERS.keys() | PLATFORM.keys()) - {"nickname-set"}
+            (ACCOUNT.keys() | CHAT_ACCOUNT.keys() | SERVERS.keys() | PLATFORM.keys() | {"send-supplies"}) - {"nickname-set"}
         )},
-        "target": {"type": "string", "description": "World ID, role target Discord ID, or player PVID, as applicable. Otherwise empty."},
+        "target": {"type": "string", "description": "World ID (send-supplies also accepts an exact world name), role target Discord ID, or player PVID, as applicable. Otherwise empty."},
         "value": {"type": "string", "description": (
+            "send-supplies JSON: audience all (existing saves at start), player (requires exact nickname), "
+            "or login (players entering during an event, each gets a separate claim period). "
+            "Include fuel and/or free_manda as whole amounts 0-100000. Optional message is an inbox title up to 48 characters. "
+            "Optional starts_at (default now). For all, ends_at is a shared claim deadline (default server period). "
+            "For login, ends_at is required and closes enrollment. For player omit end. Use RFC 3339 with offset, "
+            "or replace ends_at with duration_seconds for a relative window. Never include confirmation or IDs in value. "
             "JSON object for writes that need parameters. notifications-set: account_notices or entry_notices booleans. "
             "disabled: disabled boolean (false enables); crowded: enabled boolean; maintenance: enabled boolean or starts_at timestamp; "
             "new: enabled boolean and optional expiration_mode (default, at, none) and expires_at timestamp; "
@@ -1113,6 +1122,9 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
                 if role is None:
                     return
             try:
+                if action == "send-supplies" and chat and name == "servers":
+                    from world_supplies import preview_chat_supply
+                    return await preview_chat_supply(interaction, target, value, pv, send)
                 if action == "link":
                     return await send(interaction, (
                         "**Already playing as a guest?** Open the game on the device with your progress. "
@@ -1403,6 +1415,8 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
         if chat_actions is not None:
             for action in operations.keys() | (CHAT_ACCOUNT.keys() if name == "account" else set()):
                 chat_actions[action] = run_action
+            if name == "servers":
+                chat_actions["send-supplies"] = run_action
 
         def action_button(action, title, row, actor, fixed_target=""):
             operation = operations.get(action)

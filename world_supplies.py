@@ -1,10 +1,12 @@
 """Owner-only DM controls. PV checks ownership and resolves names again on confirmation."""
+import json
 import secrets
+from types import SimpleNamespace
 
 import discord
 
 from fixture_reset import owns
-from pv_commands import PVUnavailable, data_of, encode, schedule_fields
+from pv_commands import PVUnavailable, data_of, encode, schedule_fields, server_title
 from datetime import datetime, timedelta, timezone
 
 PATH = "/players/me/world-supplies"
@@ -126,23 +128,87 @@ class MailForm(discord.ui.Modal, title="Send game mail"):
         await preview(self, event, dict(server_id=self.world, audience=self.audience, content=content))
 
 
+async def preview_chat_supply(event, target, value, pv, send):
+    """Only prepare a preview. World identity and authorization come from PV."""
+    actor = str(event.user.id)
+    fields = json.loads(value)
+    allowed = {"audience", "nickname", "fuel", "free_manda", "message", "starts_at", "ends_at", "duration_seconds"}
+    if not isinstance(fields, dict) or fields.keys() - allowed or not target.strip():
+        raise ValueError("Specify a world, recipients and supplies.")
+    audience = fields.get("audience")
+    nickname = fields.get("nickname", "")
+    if (audience not in ("all", "player", "login") or not isinstance(nickname, str)
+            or (audience == "player") != bool(nickname.strip()) or len(nickname) > 64):
+        return await send(event, "Choose all players, one exact player name, or a login event.")
+    fuel, manda = fields.get("fuel", 0), fields.get("free_manda", 0)
+    if not all(type(n) is int and 0 <= n <= 100000 for n in (fuel, manda)) or not (fuel or manda):
+        return await send(event, "Specify whole amounts up to 100,000 Fuel or Free Manda per player.")
+    note = fields.get("message", "")
+    if not isinstance(note, str) or len(note) > 48 or not note.isprintable() or any(c in note for c in "<>%"):
+        return await send(event, "Use a plain inbox title of up to 48 characters without angle brackets or percent signs.")
+    start, end = fields.get("starts_at", ""), fields.get("ends_at", "")
+    if not isinstance(start, str) or not isinstance(end, str):
+        raise ValueError("Expected timestamps")
+    if "duration_seconds" in fields:
+        duration = fields["duration_seconds"]
+        if end or type(duration) is not int or not 0 < duration <= 2147483647:
+            return await send(event, "Give one deadline or a positive duration.")
+        try:
+            anchor = future_second(start) if start else int(datetime.now(timezone.utc).timestamp())
+            end = datetime.fromtimestamp(anchor + duration, timezone.utc).isoformat()
+        except (ValueError, OverflowError, OSError):
+            return await send(event, "Check the start time, time zone and duration.")
+    if audience == "player" and end:
+        return await send(event, "One-player supplies use the world's standard claim period.")
+    if audience == "login" and not end:
+        return await send(event, "When should the login event close? Include the time zone or give a duration.")
+
+    response = await pv.call("GET", "/servers", actor=actor)
+    worlds = data_of(response)
+    if response["status"] != 200 or not isinstance(worlds, list):
+        return await send(event, "I couldn’t check your worlds. Nothing was submitted.")
+    key = target.strip().casefold()
+    matches = []
+    for entry in worlds:
+        server = entry.get("server", entry)
+        if str(server.get("owner_discord_id")) != actor or server.get("disabled") or server.get("erased"):
+            continue
+        names = [v.get("name", "").casefold() for v in (server.get("localizations") or {}).values()]
+        if (str(server["id"]) == key if key.isdecimal() else key in names):
+            matches.append(server)
+    if len(matches) != 1:
+        return await send(event, "Specify the ID of one enabled world you own. Check /servers for the ID.")
+    world = matches[0]
+    draft = SimpleNamespace(actor=actor, world=world["id"], name=server_title(world),
+                            audience=audience, pv=pv, send=send)
+    request = dict(server_id=draft.world, audience=audience, fuel=fuel, free_manda=manda)
+    if note.strip():
+        request["message"] = note.strip()
+    await distribution_preview(draft, event, request, nickname, start, end)
+
+
 async def preview(self, event, request):
+    await distribution_preview(self, event, request,
+                               self.nickname.value if self.audience == "player" else "",
+                               self.start.value.strip(), self.end.value.strip() if hasattr(self, "end") else "")
+
+
+async def distribution_preview(self, event, request, nickname, start, end):
     mail = isinstance(self, MailForm)
     path = "/players/me/world-mail" if mail else PATH
     recipients = "ALL player saves existing at the start"
     if mail:
         recipients = "ALL players who visited this world by the start"
     if self.audience == "player":
-        request["nickname"] = self.nickname.value
-        recipients = "one player, " + safe(self.nickname.value)
-    start = self.start.value.strip()
+        request["nickname"] = nickname
+        recipients = "one player, " + safe(nickname)
     timing = "Starts as soon as processed."
     try:
         if start:
             request["starts_at"] = future_second(start)
             timing = f"Starts <t:{request['starts_at']}:F>."
-        if self.audience == "login" or (not mail and self.audience == "all" and self.end.value.strip()):
-            request["ends_at"] = future_second(self.end.value.strip())
+        if self.audience == "login" or (not mail and self.audience == "all" and end):
+            request["ends_at"] = future_second(end)
             if request["ends_at"] <= request.get("starts_at", 0):
                 raise ValueError("End must follow start.")
         if self.audience == "login":
