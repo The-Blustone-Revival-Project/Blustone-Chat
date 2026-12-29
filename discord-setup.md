@@ -132,6 +132,14 @@ amounts in the private preview. Up to 20 item references plus Fuel and
 Manda are allowed, with at most 100,000 of each. Manda goes to the world
 balance. The tool cannot grant paid currency.
 
+For example, “Give Scout on Test 1 random hunter trace and 1 rupee ticket”
+selects one available base hunter at preview. The same hunter applies to
+the entire quantity and all recipients, including on confirmation. Explicitly
+named traces are excluded from the draw. On Test the Rupee coupon sells
+for 100 rupees. Check the preview before confirming. Ticket and coupon
+aliases are accepted when unique. Unclear names prompt a short question.
+Use **Build an item list** for the full catalog.
+
 In an enabled Discord server channel, mention Natara or reply to her with
 the same request. **Review supply drop** opens a private preview for the
 requesting world owner in that channel. After confirmation and successful

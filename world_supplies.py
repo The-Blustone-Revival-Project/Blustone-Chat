@@ -1,5 +1,7 @@
 """World owner supply previews and private mail controls. PV checks ownership and resolves names again on confirmation."""
 import json
+import re
+from difflib import get_close_matches
 from io import BytesIO
 import secrets
 from types import SimpleNamespace
@@ -7,7 +9,7 @@ from types import SimpleNamespace
 import discord
 
 from fixture_reset import owns
-from pv_commands import PVUnavailable, data_of, encode, schedule_fields, server_title
+from pv_commands import SUPPLY_ITEM_HINT, PVUnavailable, data_of, encode, schedule_fields, server_title
 from datetime import datetime, timedelta, timezone
 
 PATH = "/players/me/world-supplies"
@@ -150,21 +152,56 @@ def catalog_file(names):
     return discord.File(BytesIO("\n".join(rows).encode()), filename="supply-items.txt")
 
 
+def item_alias(label):
+    label = " ".join(label.casefold().split())
+    label = re.sub(r" (tickets?|coupons?)$", " coupon", label)
+    label = re.sub(r" trace$", " traces", label)
+    return "letters coupon" if label in ("fight club coupon", "challenge invitation coupon") else label
+
+
+def resolve_item(key, catalog):
+    # Aliases never override an exact ID or name. Approximate matches are hints only.
+    matches = [ref for ref in catalog if ref.casefold() == key]
+    if not matches:
+        matches = [ref for ref, name in catalog.items() if name.casefold() == key]
+    if not matches:
+        alias = item_alias(key)
+        matches = [ref for ref, name in catalog.items() if item_alias(name) == alias]
+    if len(matches) == 1:
+        return matches[0]
+    choices = matches or get_close_matches(key[:80], [name.casefold() for name in catalog.values()], n=3)
+    if not matches:
+        choices = [ref for ref, name in catalog.items() if name.casefold() in choices]
+    hints = ", ".join(f"{safe(catalog[ref][:50])} (`{safe(ref[:60])}`)" for ref in choices[:3])
+    question = f"Did you mean {hints}?" if hints else "Which exact item name or ID should I use?"
+    raise ValueError(f"I couldn’t identify “{safe(key[:60])}”. {question} Nothing was submitted.")
+
+
+def hunter_trace(ref, name):
+    # Base roster only. Exclude Captain, awakened variants, trainers and trace tools.
+    if ref in ("local_gerard_trace", "local_sylvester_trace"):
+        return True
+    match = re.fullmatch(r"local_library_trace_([0-9]{3})", ref)
+    return bool(match and 1 <= int(match[1]) <= 98 and match[1] != "009"
+                and name.casefold().endswith(" traces"))
+
+
 def resolve_items(request, selections, names):
     if not isinstance(selections, dict) or not 1 <= len(selections) <= 22:
         raise ValueError("Enter up to 20 inventory items plus Fuel and Manda.")
     catalog = dict(names, AP1="Fuel", FMD1="Manda")
+    random_qty = 0
     items = {}
     for label, amount in selections.items():
         if not isinstance(label, str) or type(amount) is not int or not 1 <= amount <= 100000:
             raise ValueError("Use a whole quantity from 1 to 100,000 per item.")
         key = label.strip().casefold()
-        matches = [ref for ref in catalog if ref.casefold() == key]
-        if not matches:
-            matches = [ref for ref, name in catalog.items() if name.casefold() == key]
-        if len(matches) != 1:
-            raise ValueError(f"Use an exact item ID for {safe(label[:60])}. Check the attached catalog.")
-        ref = matches[0]
+        if key in ("random hunter trace", "random hunter traces"):
+            if random_qty:
+                raise ValueError("Combine random hunter traces into one quantity.")
+            random_qty = amount
+            continue
+        ref = resolve_item(key, catalog)
         wallet = {"AP1": "fuel", "FMD1": "free_manda"}.get(ref)
         if ref in items or (wallet and request[wallet]):
             raise ValueError("Combine repeated items into one line each.")
@@ -172,6 +209,11 @@ def resolve_items(request, selections, names):
             request[wallet] = amount
         else:
             items[ref] = amount
+    if random_qty:
+        pool = [ref for ref, name in names.items() if ref not in items and hunter_trace(ref, name)]
+        if not pool:
+            raise ValueError("No eligible random hunter traces remain on this world. Choose a specific item.")
+        items[secrets.choice(pool)] = random_qty
     if len(items) > 20:
         raise ValueError("Limit each drop to 20 inventory items plus Fuel and Manda.")
     if items:
@@ -204,7 +246,7 @@ class ItemForm(SupplyForm, title="Build a supply drop"):
         try:
             resolve_items(request, selections, self.names)
         except ValueError as error:
-            return await self.send(event, str(error), file=catalog_file(self.names))
+            return await self.send(event, str(error))
         if self.note.value.strip():
             request["message"] = self.note.value.strip()
         await preview(self, event, request)
@@ -250,6 +292,7 @@ GUILD_SUPPLY_TOOL = {
                        "value": {"type": "string", "description":
                                  "JSON object with audience all (existing saves), player (exact nickname required), "
                                  "or login (login event). Use fuel, free_manda (Manda) or items (JSON object of exact inventory name or ID to quantity). Whole amounts up to 100000. "
+                                 f"{SUPPLY_ITEM_HINT}"
                                  "Optional message (48 characters) and starts_at. For all, ends_at overrides the "
                                  "claim deadline. For login, ends_at is required for enrollment. Use RFC 3339 "
                                  "with offset or duration_seconds instead of ends_at. No deadline for player."}}},
@@ -293,7 +336,8 @@ async def preview_chat_supply(event, target, value, pv, send, *, origin=None):
         raise ValueError("Specify a world, recipients and supplies.")
     audience = fields.get("audience")
     nickname = fields.get("nickname", "")
-    if (audience not in ("all", "player", "login") or not isinstance(nickname, str)
+    to_self = audience == "self"
+    if (audience not in ("all", "player", "login", "self") or not isinstance(nickname, str)
             or (audience == "player") != bool(nickname.strip()) or len(nickname) > 64):
         return await send(event, "Choose all players, one exact player name, or a login event.")
     fuel, manda = fields.get("fuel", 0), fields.get("free_manda", 0)
@@ -314,7 +358,7 @@ async def preview_chat_supply(event, target, value, pv, send, *, origin=None):
             end = datetime.fromtimestamp(anchor + duration, timezone.utc).isoformat()
         except (ValueError, OverflowError, OSError):
             return await send(event, "Check the start time, time zone and duration.")
-    if audience == "player" and end:
+    if audience in ("player", "self") and end:
         return await send(event, "One-player supplies use the world's standard claim period.")
     if audience == "login" and not end:
         return await send(event, "When should the login event close? Include the time zone or give a duration.")
@@ -335,6 +379,13 @@ async def preview_chat_supply(event, target, value, pv, send, *, origin=None):
     if len(matches) != 1:
         return await send(event, "Specify the ID of one enabled world you own. Check /servers for the ID.")
     world = matches[0]
+    if to_self:
+        profile = await pv.call("GET", "/players/me", actor=actor)
+        account = data_of(profile) if profile["status"] == 200 else None
+        nickname = account.get("display_name") if isinstance(account, dict) else None
+        if not isinstance(nickname, str) or not nickname.strip():
+            return await send(event, "I couldn’t verify your linked player name. Nothing was submitted.")
+        audience = "player"
     draft = SimpleNamespace(actor=actor, world=world["id"], name=server_title(world),
                             audience=audience, pv=pv, send=send, origin=origin)
     request = dict(server_id=draft.world, audience=audience, fuel=fuel, free_manda=manda)
@@ -345,7 +396,7 @@ async def preview_chat_supply(event, target, value, pv, send, *, origin=None):
         try:
             resolve_items(request, fields["items"], draft.names)
         except ValueError as error:
-            return await send(event, str(error), file=catalog_file(draft.names))
+            return await send(event, str(error))
     if note.strip():
         request["message"] = note.strip()
     await distribution_preview(draft, event, request, nickname, start, end)
@@ -423,6 +474,8 @@ async def distribution_preview(self, event, request, nickname, start, end):
                   f"Each receives {contents}. "
                   f"{timing} Claim in the Supply Inbox {claim}. "
                   "You cannot recall a distribution.")
+        if "local_rupee_coupon" in request.get("items", {}):
+            detail += " The Rupee coupon sells for 100 rupees at the Tool Shop. It gives no random payout."
     if origin:
         detail += (" I’ll announce the gift here without naming the recipient or amounts." if self.audience == "player"
                    else " I’ll announce the world, amounts and timing in this channel.")

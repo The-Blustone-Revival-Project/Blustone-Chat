@@ -383,6 +383,9 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         async def call(method, path, **kwargs):
             if path == "/servers":
                 data = [{"server":{"id":4, "localizations":{"en":{"name":"Test"}}, "owner_discord_id":"123"}}]
+            elif path == "/players/me":
+                self.assertEqual(kwargs["actor"], "123")
+                data = {"display_name":"Scout"}
             else:
                 payload = json.loads(kwargs["body"])
                 if payload["audience"]=="catalog":
@@ -405,6 +408,43 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         await preview_chat_supply(event,"Test",json.dumps({"audience":"all","items":{"helium capsule":2}}),pv,send)
         self.assertEqual(posted[1]["items"], {"AIRSHIP_TICKET":2})
         self.assertNotIn("0 Fuel",send.call_args.args[1])
+
+        names.update({"local_gerard_trace":"Gerard Traces", "local_library_trace_001":"Lantern Traces",
+                      "local_library_trace_009":"Captain Traces", "local_library_trace_001_1":"Awakened Traces",
+                      "local_rupee_coupon":"Rupee coupon", "STP1":"Trace Magnifier"})
+        async def ask(items):
+            await preview_chat_supply(event, "Test", json.dumps({"audience":"self", "items":items}), pv, send)
+
+        await ask({"unknown ticket":1})
+        self.assertNotIn("file", send.call_args.kwargs)
+        self.assertEqual(len(posted), 2)
+        with patch("world_supplies.secrets.choice", return_value="local_gerard_trace") as draw:
+            await ask({"random hunter trace":1, "rupee ticket":1})
+            self.assertEqual(posted[-1]["nickname"], "Scout")
+            self.assertEqual(posted[-1]["audience"], "player")
+            self.assertEqual(posted[-1]["items"], {"local_gerard_trace":1, "local_rupee_coupon":1})
+            self.assertIn("100 rupees", send.call_args.args[1])
+            self.assertIn("Gerard Traces", send.call_args.args[1])
+            event.response.edit_message = AsyncMock()
+            await send.call_args.kwargs["view"].children[0].callback(event)
+            self.assertEqual(posted[-1], dict(posted[-2], confirm="proof"))
+            draw.assert_called_once()
+            self.assertCountEqual(draw.call_args.args[0], ["local_gerard_trace", "local_library_trace_001"])
+
+    def test_supply_item_aliases(self):
+        from world_supplies import resolve_items
+        names = {"local_gerard_trace":"Gerard Traces", "local_sylvester_trace":"Sylvester Traces",
+                 "a":"Fuel Coupon", "b":"Letters Coupon"}
+        request = {}
+        resolve_items(request, {"random hunter traces":3, "Gerard trace":1,
+                                "fuel tickets":2, "fight club ticket":1}, names)
+        self.assertEqual(request["items"], {"local_sylvester_trace":3, "local_gerard_trace":1, "a":2, "b":1})
+        with self.assertRaises(ValueError):
+            resolve_items({}, {"random hunter trace":1}, {"x":"Trace Magnifier"})
+        with self.assertRaises(ValueError):
+            resolve_items({}, {"fuel ticket":1}, dict(names, c="Fuel Coupon"))
+        with self.assertRaises(ValueError):
+            resolve_items({}, {"fuel ticket":1, "a":1}, names)
 
     async def test_all_supplies_claim_deadline(self):
         from world_supplies import SupplyForm
