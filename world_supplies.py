@@ -77,6 +77,10 @@ class SupplyForm(discord.ui.Modal, title="Send world supplies"):
         if audience == "login":
             self.end = discord.ui.TextInput(label="Login deadline (exclusive)", placeholder=example, max_length=25)
             self.add_item(self.end)
+        elif audience == "all":
+            self.end = discord.ui.TextInput(label="Claim deadline (blank for server default)",
+                                            placeholder=example, required=False, max_length=25)
+            self.add_item(self.end)
 
     async def on_submit(self, event):
         if not owns(event, self.actor, self):
@@ -125,7 +129,7 @@ class MailForm(discord.ui.Modal, title="Send game mail"):
 async def preview(self, event, request):
     mail = isinstance(self, MailForm)
     path = "/players/me/world-mail" if mail else PATH
-    recipients = "ALL existing player saves"
+    recipients = "ALL player saves existing at the start"
     if mail:
         recipients = "ALL players who visited this world by the start"
     if self.audience == "player":
@@ -137,15 +141,16 @@ async def preview(self, event, request):
         if start:
             request["starts_at"] = future_second(start)
             timing = f"Starts <t:{request['starts_at']}:F>."
-        if self.audience == "login":
-            recipients = "players entering the world during this event"
+        if self.audience == "login" or (not mail and self.audience == "all" and self.end.value.strip()):
             request["ends_at"] = future_second(self.end.value.strip())
             if request["ends_at"] <= request.get("starts_at", 0):
                 raise ValueError("End must follow start.")
+        if self.audience == "login":
+            recipients = "players entering the world during this event"
             timing += f" Log in before <t:{request['ends_at']}:F>."
     except (ValueError, OverflowError, OSError):
         return await self.send(event, "Enter future times with an offset, e.g. 2027-12-25T08:00:00+09:00. "
-                               "The login deadline must be after the start.")
+                               "The deadline must be after the start.")
     await event.response.defer(thinking=True)
     try:
         response = await self.pv.call("POST", path, actor=self.actor, key=secrets.token_urlsafe(32),
@@ -171,9 +176,12 @@ async def preview(self, event, request):
             return await self.send(event, "I couldn’t verify the collection period. Nothing was submitted.")
         lifetime = str(timedelta(seconds=seconds)).removesuffix(", 0:00:00")
         anchor = "first qualifying login" if self.audience == "login" else "distribution start"
+        claim = f"within {lifetime} of {anchor}"
+        if self.audience == "all" and "ends_at" in request:
+            claim = f"before <t:{request['ends_at']}:F>"
         detail = (f"Inbox title · {safe(request.get('message', 'World supplies'))}\n"
                   f"Each receives **{request['fuel']:,} Fuel** and **{request['free_manda']:,} Free Manda**. "
-                  f"{timing} Claim in the Supply Inbox within {lifetime} of {anchor}. "
+                  f"{timing} Claim in the Supply Inbox {claim}. "
                   "You cannot recall a distribution.")
     request["confirm"] = data["confirm"]
     view = discord.ui.View(timeout=90)

@@ -234,6 +234,35 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("Send game mail", [item.label for item in other.children])
         await client.close()
 
+    async def test_all_supplies_claim_deadline(self):
+        from world_supplies import SupplyForm
+        pv = NS(call=AsyncMock(return_value={"status": 200, "body": {
+            "data": {"confirm": "ok", "claim_seconds": 604800}}}))
+        send = AsyncMock()
+        event = NS(user=NS(id=123), guild_id=None, channel=NS(type=discord.ChannelType.private),
+                   response=NS(defer=AsyncMock()))
+        form = SupplyForm("123", 4, "Test", "all", pv, send)
+        self.assertEqual(len(form.children), 5)
+        self.assertFalse(form.end.required)
+        form.fuel._value, form.manda._value = "45", "0"
+        await form.on_submit(event)
+        self.assertNotIn("ends_at", json.loads(pv.call.call_args.kwargs["body"]))
+        self.assertIn("7 days of distribution start", send.call_args.args[1])
+        form.end._value = "2035-01-01T02:00:00Z"
+        await form.on_submit(event)
+        request = json.loads(pv.call.call_args.kwargs["body"])
+        self.assertNotIn("starts_at", request)
+        self.assertIn(f"before <t:{request['ends_at']}:F>", send.call_args.args[1])
+        self.assertNotIn("7 days", send.call_args.args[1])
+        form.start._value = "2035-01-01T12:00:00+09:00"
+        pv.call.reset_mock()
+        await form.on_submit(event)
+        pv.call.assert_not_awaited()
+        form.start._value = "2035-01-01T10:00:00+09:00"
+        await form.on_submit(event)
+        request = json.loads(pv.call.call_args.kwargs["body"])
+        self.assertEqual(request["ends_at"] - request["starts_at"], 3600)
+
     async def test_login_supply_preview(self):
         from world_supplies import SupplyForm
         pv = NS(call=AsyncMock(return_value={"status": 200, "body": {
