@@ -374,7 +374,9 @@ def error_message(response):
         return "Your account doesn’t have permission for that action."
     if code in ("nickname_space", "nickname_length"):
         return "Choose a nickname with 2 to 12 characters and no spaces."
-    if code in ("nickname_taken", "nickname_reserved"):
+    if code == "nickname_reserved":
+        return "That name or a character in it is reserved. Choose another name without square brackets, including Unicode variants."
+    if code == "nickname_taken":
         return "That nickname is unavailable. Please choose another."
     if code in ("nickname_blocked", "invalid_nickname"):
         return "That nickname contains a prohibited word or character. Please choose another."
@@ -1439,7 +1441,7 @@ def add_pv_commands(discord, tree, pv, chat_actions=None, broadcasts=None):
                 elif input_kind:
                     value_field = discord.ui.TextInput(
                         label=("Date, time and time-zone offset" if scheduled else
-                               {"json": "Platform-V fields (JSON)", "nickname": "Nickname (2 to 12 characters, no spaces)",
+                               {"json": "Platform-V fields (JSON)", "nickname": "Nickname (2–12, no spaces or square brackets)",
                                 "owner": "New owner's Discord user ID"}[input_kind]),
                         placeholder="Example: 2027-01-15T18:30:00+09:00 (or Z for UTC)" if scheduled else None,
                         style=discord.TextStyle.paragraph if input_kind == "json" and not scheduled else discord.TextStyle.short,

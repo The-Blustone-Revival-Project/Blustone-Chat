@@ -215,8 +215,9 @@ def natara_reply(text, status, *, direct_message, operating_characters, key, his
                                   "Control, formatting and replacement characters are rejected.",
                         "uniqueness": "Names are unique across all worlds on this platform. Capitalization and "
                                       "canonically equivalent Unicode spellings count as the same name.",
-                        "moderation": "Reserved names are exact matches. Staff prefixes [DEV], [ADMIN], [MOD] and [GM] "
-                                      "are reserved at the start of a name in any letter case, even with approval. "
+                        "moderation": "Reserved names are exact matches. Square brackets [ and ] and their Unicode "
+                                      "variants such as ［ and ］ are reserved anywhere, even one unmatched bracket. "
+                                      "This covers [DEV], [ADMIN], [MOD] and [GM]. Approval cannot override reserved characters. "
                                       "A prohibited word can match inside "
                                       "a longer name. Only the word filter can be reviewed in a private DM. "
                                       "Never promise approval or availability.",

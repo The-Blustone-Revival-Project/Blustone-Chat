@@ -495,6 +495,8 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         await client.close()
 
     def test_nickname_rules_are_explained(self):
+        reserved = {"status": 422, "body": {"error": {"code": "nickname_reserved"}}}
+        self.assertIn("square brackets", error_message(reserved))
         for code in ("nickname_space", "nickname_length"):
             response = {"status": 422, "body": {"error": {"code": code}}}
             self.assertIn("2 to 12 characters and no spaces", error_message(response))
@@ -522,6 +524,8 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn('"existing names"', rules["wording"])
                 self.assertIn("can stay", rules["existing_names"])
                 self.assertIn("Reserved names", rules["moderation"])
+                self.assertIn("Unicode", rules["moderation"])
+                self.assertIn("anywhere", rules["moderation"])
                 for tag in ("[DEV]", "[ADMIN]", "[MOD]", "[GM]"):
                     self.assertIn(tag, rules["moderation"])
 
