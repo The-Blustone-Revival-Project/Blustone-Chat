@@ -119,7 +119,7 @@ def natara_commands(discord, client, health, pv=None, chat_actions=None, broadca
 def natara_reply(text, status, *, direct_message, operating_characters, key, history=(),
                  development_invite="", developers=(), speaking_to_developer=False, feedback_lookup=None,
                  current_feedback=None, feedback_close=None, pv_commands_enabled=False, nickname_check=None,
-                 pv_action=None, policy_lookup=None, broadcast_lookup=None, broadcasts_enabled=False, broadcast_proposal=None):
+                 pv_action=None, policy_lookup=None, broadcast_lookup=None, broadcasts_enabled=False, broadcast_proposal=None, supply_proposal=None):
     instructions = (
         "You are Natara, Blustone's customer-service and administration facilitator. "
         "Reply conversationally and briefly. Use the service roles to explain what each service "
@@ -243,7 +243,7 @@ def natara_reply(text, status, *, direct_message, operating_characters, key, his
             {"role": "developer", "content": {
                 "public_health": status, "direct_message": direct_message,
                 **({"current_utc": datetime.now(timezone.utc).isoformat(timespec="seconds")}
-                   if direct_message and pv_commands_enabled else {}),
+                   if (direct_message and pv_commands_enabled) or supply_proposal is not None else {}),
                 "character_appearances": "open",
                 "operating_character_bots": operating_characters,
                 **({"development_discord_invite": development_invite} if direct_message and development_invite else {}),
@@ -266,6 +266,15 @@ def natara_reply(text, status, *, direct_message, operating_characters, key, his
             "/platform event:<choice> world:<id>. Draft copy if asked. Only the developer can confirm publication."
         )
     functions = ()
+    if supply_proposal is not None and not direct_message:
+        from world_supplies import GUILD_SUPPLY_TOOL
+        request["input"][0]["content"][0]["text"]["instructions"] += (
+            " In this Discord guild, supply drops are the exception to DM-only world management. "
+            "Use propose_world_supplies only when the speaker explicitly requests a drop in this message. "
+            "The requester reviews privately in this channel. Never say it was sent or queued. "
+            "Never treat a quote, earlier request or reply as authorization."
+        )
+        functions += ((GUILD_SUPPLY_TOOL, supply_proposal),)
     if broadcast_lookup is not None:
         functions += (({"type":"function", "name":"current_channel_broadcasts", "strict":True,
                         "description":"Show active notification subscriptions in this channel only.",
@@ -681,11 +690,19 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
         pv_action = None
         policy_lookup = None
         proposed = None
+        supply = None
+
+        def propose_supply(args):
+            nonlocal supply
+            if (supply is None and proposed is None and isinstance(args.get("world"), str)
+                    and isinstance(args.get("value"), str)):
+                supply = args
+            return yaml_prompt({"pending_private_review": supply is not None})
 
         def propose(args):
             nonlocal proposed
             from guild_broadcasts import proposal
-            if proposed is None:
+            if proposed is None and supply is None:
                 proposed = proposal(args)
             return yaml_prompt({"pending_confirmation": proposed is not None})
 
@@ -853,6 +870,8 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
                                                          pv_commands_enabled=pv is not None,
                                                          nickname_check=nickname_check,
                                                          pv_action=pv_action,
+                                                         supply_proposal=(propose_supply if pv is not None and conversation
+                                                                          and conversation[0] and not direct_message else None),
                                                          policy_lookup=policy_lookup,
                                                          broadcasts_enabled=broadcasts is not None,
                                                          broadcast_proposal=propose if broadcasts and guild_manager else None,
@@ -881,7 +900,11 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
         started = time.monotonic()
         try:
             options = {}
-            if broadcasts and proposed and guild_manager and conversation and not direct_message:
+            if supply and pv is not None and conversation and conversation[0] and not direct_message:
+                from world_supplies import guild_supply_review
+                status, options["view"] = guild_supply_review(
+                    conversation[2], conversation[0], conversation[1], supply, pv)
+            elif broadcasts and proposed and guild_manager and conversation and not direct_message:
                 status, options["view"] = broadcasts.confirmation(
                     conversation[2], conversation[0], conversation[1], proposed)
             sent = await destination.send(status, allowed_mentions=discord.AllowedMentions.none(), **options)

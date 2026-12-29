@@ -115,6 +115,14 @@ scheduled drops. Immediate durations run from preview time. Review the
 world, audience, amounts and dates before pressing **Confirm distribution**.
 A reply in chat cannot confirm a distribution.
 
+In an enabled Discord server channel, mention Natara or reply to her with
+the same request. **Review supply drop** opens a private preview for the
+requesting world owner in that channel. After confirmation and successful
+queue submission, Natara announces the drop there without pinging members.
+For individual gifts she omits the recipient and amounts. The original
+request is public, so use a DM for confidential requests. Discord server
+permissions alone do not grant authority over a game world.
+
 With Platform-V configured, Natara can handle account and administration requests in one-to-one DMs. The `/account`, `/servers`, and `/platform` menus also work without model access. See [Natara’s commands and Platform-V setup](README.md#natara) for roles, confirmation behavior, and readiness settings.
 
 If OpenAI reports that API credits or quota have run out, the character bots appear offline and stop making model requests. Natara stays online and explains the closure in the affected channel. Automatic closure notices are limited to once a minute per channel. Restart the service after API access is restored.

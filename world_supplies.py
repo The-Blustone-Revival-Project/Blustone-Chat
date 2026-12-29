@@ -1,4 +1,4 @@
-"""Owner-only DM controls. PV checks ownership and resolves names again on confirmation."""
+"""World owner supply previews and private mail controls. PV checks ownership and resolves names again on confirmation."""
 import json
 import secrets
 from types import SimpleNamespace
@@ -128,7 +128,53 @@ class MailForm(discord.ui.Modal, title="Send game mail"):
         await preview(self, event, dict(server_id=self.world, audience=self.audience, content=content))
 
 
-async def preview_chat_supply(event, target, value, pv, send):
+# The guild tool has no account operations, recipient IDs or confirmation token.
+GUILD_SUPPLY_TOOL = {
+    "name": "propose_world_supplies", "type": "function", "strict": True,
+    "description": "Only for an explicit supply drop request in the current message. "
+                   "Ask for missing world, amounts, audience or unclear time zone. Never assume all. "
+                   "The requester must review privately and confirm before anything is queued.",
+    "parameters": {"type": "object", "additionalProperties": False, "required": ["world", "value"],
+                   "properties": {
+                       "world": {"type": "string", "description": "Exact game world name or numeric world ID."},
+                       "value": {"type": "string", "description":
+                                 "JSON object with audience all (existing saves), player (exact nickname required), "
+                                 "or login (login event). Include fuel and/or free_manda as whole amounts up to 100000. "
+                                 "Optional message (48 characters) and starts_at. For all, ends_at overrides the "
+                                 "claim deadline. For login, ends_at is required for enrollment. Use RFC 3339 "
+                                 "with offset or duration_seconds instead of ends_at. No deadline for player."}}},
+}
+
+
+def guild_supply_review(actor, guild, channel, proposal, pv):
+    """Guild messages can only offer the author a private preview in the original channel."""
+    view = discord.ui.View(timeout=120)
+    button = discord.ui.Button(label="Review supply drop", style=discord.ButtonStyle.primary)
+
+    async def private(event, text, **kwargs):
+        await event.followup.send(text, ephemeral=True, allowed_mentions=discord.AllowedMentions.none(), **kwargs)
+
+    async def review(event):
+        if (event.user.id != actor or event.guild_id != guild or event.channel_id != channel
+                or view.is_finished()):
+            return await event.response.send_message("Only the original requester can review this drop.", ephemeral=True)
+        view.stop()
+        await event.response.defer(ephemeral=True, thinking=True)
+        try:
+            role = await pv.call("GET", "/me", actor=str(actor))
+            if role["status"] != 200 or data_of(role).get("role") not in ("server_owner", "pv_owner"):
+                return await private(event, "Only the registered game world owner can prepare this drop.")
+            await preview_chat_supply(event, proposal["world"], proposal["value"], pv, private,
+                                      origin=(guild, channel))
+        except (PVUnavailable, ValueError, TypeError, KeyError, AttributeError):
+            await private(event, "I couldn’t prepare this drop. Check the world, recipients and amounts. Nothing was sent.")
+
+    button.callback = review
+    view.add_item(button)
+    return "📦 Supply drop requested! Review the details privately before confirming. Nothing has been sent yet.", view
+
+
+async def preview_chat_supply(event, target, value, pv, send, *, origin=None):
     """Only prepare a preview. World identity and authorization come from PV."""
     actor = str(event.user.id)
     fields = json.loads(value)
@@ -180,7 +226,7 @@ async def preview_chat_supply(event, target, value, pv, send):
         return await send(event, "Specify the ID of one enabled world you own. Check /servers for the ID.")
     world = matches[0]
     draft = SimpleNamespace(actor=actor, world=world["id"], name=server_title(world),
-                            audience=audience, pv=pv, send=send)
+                            audience=audience, pv=pv, send=send, origin=origin)
     request = dict(server_id=draft.world, audience=audience, fuel=fuel, free_manda=manda)
     if note.strip():
         request["message"] = note.strip()
@@ -217,7 +263,9 @@ async def distribution_preview(self, event, request, nickname, start, end):
     except (ValueError, OverflowError, OSError):
         return await self.send(event, "Enter future times with an offset, e.g. 2027-12-25T08:00:00+09:00. "
                                "The deadline must be after the start.")
-    await event.response.defer(thinking=True)
+    origin = getattr(self, "origin", None)
+    if origin is None:
+        await event.response.defer(thinking=True)
     try:
         response = await self.pv.call("POST", path, actor=self.actor, key=secrets.token_urlsafe(32),
                                      body=encode(request))
@@ -249,30 +297,55 @@ async def distribution_preview(self, event, request, nickname, start, end):
                   f"Each receives **{request['fuel']:,} Fuel** and **{request['free_manda']:,} Free Manda**. "
                   f"{timing} Claim in the Supply Inbox {claim}. "
                   "You cannot recall a distribution.")
+    if origin:
+        detail += (" I’ll announce the gift here without naming the recipient or amounts." if self.audience == "player"
+                   else " I’ll announce the world, amounts and timing in this channel.")
     request["confirm"] = data["confirm"]
     view = discord.ui.View(timeout=90)
     confirm = discord.ui.Button(label="Confirm mail" if mail else "Confirm distribution", style=discord.ButtonStyle.danger)
     cancel = discord.ui.Button(label="Cancel")
     key = secrets.token_urlsafe(32)
 
+    def can_act(click):
+        if origin is None:
+            return owns(click, self.actor, view)
+        return (str(click.user.id) == self.actor and (click.guild_id, click.channel_id) == origin
+                and not view.is_finished())
+
     async def finish(click):
-        if not owns(click, self.actor, view):
+        if not can_act(click):
             return
         view.stop()
         await click.response.edit_message(content="Submitting…", embed=None, view=None)
+        reply_ok = False
         result = "Submission unconfirmed. Check with an administrator before retrying to avoid duplicates."
         try:
             reply = await self.pv.call("POST", path, actor=self.actor, key=key, body=encode(request))
             if reply["status"] == 200 and data_of(reply).get("state") == "submitted":
+                reply_ok = True
                 result = f"Queued for **{safe(self.name)}**. Distribution reference `{data_of(reply)['job_id']}`."
             elif reply["status"] in (403, 404, 409, 422):
                 result = "Request rejected. Review the world and recipient again."
         except PVUnavailable:
             pass
         await self.send(click, result)
+        if origin and reply_ok:
+            world = safe(self.name)
+            if self.audience == "player":
+                announcement = f"🎁 A surprise gift is queued for one player on **{world}**!"
+            else:
+                items = " and ".join(f"**{request[k]:,} {unit}**" for k, unit in
+                                     (("fuel", "Fuel"), ("free_manda", "Free Manda")) if request[k])
+                who = "all players with a save at opening" if self.audience == "all" else "players who log in during the event"
+                announcement = (f"🎉 **Supply drop queued for {world}!** 📦\n"
+                                f"{items} each for {who}. {timing} Claim in the Supply Inbox {claim}.")
+            try:
+                await click.channel.send(announcement, allowed_mentions=discord.AllowedMentions.none())
+            except discord.HTTPException:
+                await self.send(click, "The drop was queued, but I couldn't announce it here. Please don't resubmit.")
 
     async def stop(click):
-        if owns(click, self.actor, view):
+        if can_act(click):
             view.stop()
             await click.response.edit_message(content="Distribution canceled.", embed=None, view=None)
 

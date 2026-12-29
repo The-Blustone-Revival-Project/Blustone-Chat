@@ -234,6 +234,70 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("Send game mail", [item.label for item in other.children])
         await client.close()
 
+    async def test_guild_supply_tool_is_scoped(self):
+        with patch("discord_service.respond", return_value=("ok", {})) as model:
+            natara_reply("Drop fuel", "ok", direct_message=False, operating_characters=[],
+                         key="fake", supply_proposal=Mock(), pv_action=Mock())
+            names = [spec["name"] for spec, _ in model.call_args.kwargs["functions"]]
+            self.assertEqual(names, ["propose_world_supplies"])
+
+    async def test_guild_supply_review_and_fanfare(self):
+        from world_supplies import guild_supply_review
+
+        channel = NS(send=AsyncMock())
+        def click(user=1, guild=2, room=3):
+            return NS(user=NS(id=user), guild_id=guild, channel_id=room, channel=channel,
+                      response=NS(send_message=AsyncMock(), defer=AsyncMock(), edit_message=AsyncMock()),
+                      followup=NS(send=AsyncMock()))
+
+        for audience, success in [("all", True), ("player", True), ("login", False)]:
+            channel.send.reset_mock()
+            def ok(data):
+                return {"status": 200, "body": {"data": data}}
+            pv = NS(call=AsyncMock(side_effect=[
+                ok({"role":"server_owner"}),
+                ok([{"server":{"id":4, "localizations":{"en":{"name":"Test"}}, "owner_discord_id":"1"}}]),
+                ok({"confirm":"secret", "claim_seconds":604800}),
+                ok({"state":"submitted", "job_id":"internal-job"}) if success else {"status":403},
+            ]))
+            fields = dict(audience=audience, fuel=1000, message="Private title")
+            if audience == "player":
+                fields["nickname"] = "Scout"
+            else:
+                fields["duration_seconds"] = 86400
+            text, view = guild_supply_review(1, 2, 3, {"world":"Test", "value":json.dumps(fields)}, pv)
+            self.assertNotIn("Scout", text)
+            review = view.children[0].callback
+            for invalid in (click(user=9), click(guild=8), click(room=4)):
+                await review(invalid)
+                self.assertTrue(invalid.response.send_message.call_args.kwargs["ephemeral"])
+            pv.call.assert_not_awaited()
+            original = click()
+            await review(original)
+            original.response.defer.assert_awaited_once_with(ephemeral=True, thinking=True)
+            preview = original.followup.send.call_args
+            self.assertTrue(preview.kwargs["ephemeral"])
+            self.assertIn("1,000 Fuel", preview.args[0])
+            confirm = preview.kwargs["view"].children[0].callback
+            await confirm(click(user=9))
+            await confirm(click(room=4))
+            self.assertEqual(pv.call.await_count, 3)
+            channel.send.assert_not_awaited()
+            owner = click()
+            await confirm(owner)
+            await confirm(owner)
+            self.assertEqual(pv.call.await_count, 4)
+            self.assertTrue(owner.followup.send.call_args.kwargs["ephemeral"])
+            if not success:
+                channel.send.assert_not_awaited()
+                continue
+            channel.send.assert_awaited_once()
+            announcement = channel.send.call_args.args[0]
+            self.assertIn("Test", announcement)
+            for private in ("Scout", "internal-job", "secret", "Private title"):
+                self.assertNotIn(private, announcement)
+            self.assertEqual("1,000 Fuel" in announcement, audience == "all")
+
     async def test_natural_supply_preview(self):
         client = discord.Client(intents=discord.Intents.none())
         self.addAsyncCleanup(client.close)
