@@ -1,5 +1,6 @@
 """World owner supply previews and private mail controls. PV checks ownership and resolves names again on confirmation."""
 import json
+from io import BytesIO
 import secrets
 from types import SimpleNamespace
 
@@ -51,6 +52,32 @@ def add_distribution(view, actor, world, title, pv, send, form, kind):
         add("All players", "all")
         add("One player", "player")
         add("Login event", "login")
+        if form is SupplyForm:
+            catalog = discord.ui.Button(label="Build an item list", row=1)
+
+            async def list_items(event):
+                if not owns(event, actor, options):
+                    return
+                await event.response.defer(thinking=True)
+                names = await supply_catalog(pv, actor, world)
+                if not names:
+                    return await send(event, "I couldn’t load this world's supply items. Try again later.")
+                buttons = discord.ui.View(timeout=180)
+                for label, mode in (("All players", "all"), ("One player", "player"), ("Login event", "login")):
+                    pick = discord.ui.Button(label=label)
+
+                    async def open_items(interaction, audience=mode):
+                        if owns(interaction, actor, buttons):
+                            buttons.stop()
+                            await interaction.response.send_modal(ItemForm(actor, world, title, audience, pv, send, names))
+
+                    pick.callback = open_items
+                    buttons.add_item(pick)
+                await send(event, "Choose recipients, then enter one item and quantity per line. "
+                           "Use the attached list for exact IDs.", file=catalog_file(names), view=buttons)
+
+            catalog.callback = list_items
+            options.add_item(catalog)
         await send(click, f"Who should receive {kind} on **{safe(title)}**?", view=options)
 
     entry.callback = choose
@@ -66,7 +93,7 @@ class SupplyForm(discord.ui.Modal, title="Send world supplies"):
             self.nickname = discord.ui.TextInput(label="Exact player nickname", max_length=64)
             self.add_item(self.nickname)
         self.fuel = discord.ui.TextInput(label="Fuel per player (0–100000)", default="0", max_length=6)
-        self.manda = discord.ui.TextInput(label="Free Manda per player (0–100000)", default="0", max_length=6)
+        self.manda = discord.ui.TextInput(label="Manda per player (0–100000)", default="0", max_length=6)
         self.add_item(self.fuel)
         self.add_item(self.manda)
         self.note = discord.ui.TextInput(label="Inbox title (optional)", max_length=48, required=False,
@@ -97,6 +124,89 @@ class SupplyForm(discord.ui.Modal, title="Send world supplies"):
             if not note.isprintable() or any(ch in note for ch in "<>%"):
                 return await self.send(event, "Use a single plain line without angle brackets or percent signs.")
             request["message"] = note
+        await preview(self, event, request)
+
+
+async def supply_catalog(pv, actor, world):
+    try:
+        response = await pv.call("POST", PATH, actor=actor, key=secrets.token_urlsafe(32),
+                                 body=encode({"server_id": world, "audience": "catalog"}))
+        names = data_of(response).get("items") if response["status"] == 200 else None
+    except (PVUnavailable, AttributeError, KeyError):
+        return None
+    if not isinstance(names, dict) or not names or not all(
+            isinstance(name, str) and name.isprintable() and name for name in names.values()):
+        return None
+    # This client gives three different tickets the same inventory name.
+    tickets = {"GC2": "1-star recruitment ticket", "GC7": "2-star recruitment ticket",
+               "GC8": "3-star recruitment ticket"}
+    return {ref: tickets[ref] if ref in tickets and name == "Recruitment Request" else name
+            for ref, name in names.items()}
+
+
+def catalog_file(names):
+    rows = ["Item ID    Name", "AP1    Fuel", "FMD1    Manda"]
+    rows.extend(f"{key}    {names[key]}" for key in sorted(names, key=lambda k: names[k].casefold()))
+    return discord.File(BytesIO("\n".join(rows).encode()), filename="supply-items.txt")
+
+
+def resolve_items(request, selections, names):
+    if not isinstance(selections, dict) or not 1 <= len(selections) <= 22:
+        raise ValueError("Enter up to 20 inventory items plus Fuel and Manda.")
+    catalog = dict(names, AP1="Fuel", FMD1="Manda")
+    items = {}
+    for label, amount in selections.items():
+        if not isinstance(label, str) or type(amount) is not int or not 1 <= amount <= 100000:
+            raise ValueError("Use a whole quantity from 1 to 100,000 per item.")
+        key = label.strip().casefold()
+        matches = [ref for ref in catalog if ref.casefold() == key]
+        if not matches:
+            matches = [ref for ref, name in catalog.items() if name.casefold() == key]
+        if len(matches) != 1:
+            raise ValueError(f"Use an exact item ID for {safe(label[:60])}. Check the attached catalog.")
+        ref = matches[0]
+        wallet = {"AP1": "fuel", "FMD1": "free_manda"}.get(ref)
+        if ref in items or (wallet and request[wallet]):
+            raise ValueError("Combine repeated items into one line each.")
+        if wallet:
+            request[wallet] = amount
+        else:
+            items[ref] = amount
+    if len(items) > 20:
+        raise ValueError("Limit each drop to 20 inventory items plus Fuel and Manda.")
+    if items:
+        request["items"] = items
+
+
+class ItemForm(SupplyForm, title="Build a supply drop"):
+    def __init__(self, actor, world, name, audience, pv, send, names):
+        super().__init__(actor, world, name, audience, pv, send)
+        self.names = names
+        self.remove_item(self.fuel)
+        self.remove_item(self.manda)
+        self.lines = discord.ui.TextInput(label="Items and quantities, one per line",
+                                          style=discord.TextStyle.paragraph, max_length=1800,
+                                          placeholder="Fuel 500\nManda 25\nGC2 3\nHelium Capsule 10")
+        self.add_item(self.lines)
+
+    async def on_submit(self, event):
+        if not owns(event, self.actor, self):
+            return
+        selections = {}
+        for line in self.lines.value.splitlines():
+            if not line.strip():
+                continue
+            parts = line.rsplit(None, 1)
+            if len(parts) != 2 or not parts[1].isascii() or not parts[1].isdigit() or parts[0] in selections:
+                return await self.send(event, "Enter each item once, followed by its quantity. Example «GC2 3».")
+            selections[parts[0]] = int(parts[1])
+        request = dict(server_id=self.world, audience=self.audience, fuel=0, free_manda=0)
+        try:
+            resolve_items(request, selections, self.names)
+        except ValueError as error:
+            return await self.send(event, str(error), file=catalog_file(self.names))
+        if self.note.value.strip():
+            request["message"] = self.note.value.strip()
         await preview(self, event, request)
 
 
@@ -139,7 +249,7 @@ GUILD_SUPPLY_TOOL = {
                        "world": {"type": "string", "description": "Exact game world name or numeric world ID."},
                        "value": {"type": "string", "description":
                                  "JSON object with audience all (existing saves), player (exact nickname required), "
-                                 "or login (login event). Include fuel and/or free_manda as whole amounts up to 100000. "
+                                 "or login (login event). Use fuel, free_manda (Manda) or items (JSON object of exact inventory name or ID to quantity). Whole amounts up to 100000. "
                                  "Optional message (48 characters) and starts_at. For all, ends_at overrides the "
                                  "claim deadline. For login, ends_at is required for enrollment. Use RFC 3339 "
                                  "with offset or duration_seconds instead of ends_at. No deadline for player."}}},
@@ -178,7 +288,7 @@ async def preview_chat_supply(event, target, value, pv, send, *, origin=None):
     """Only prepare a preview. World identity and authorization come from PV."""
     actor = str(event.user.id)
     fields = json.loads(value)
-    allowed = {"audience", "nickname", "fuel", "free_manda", "message", "starts_at", "ends_at", "duration_seconds"}
+    allowed = {"audience", "nickname", "fuel", "free_manda", "message", "starts_at", "ends_at", "duration_seconds", "items"}
     if not isinstance(fields, dict) or fields.keys() - allowed or not target.strip():
         raise ValueError("Specify a world, recipients and supplies.")
     audience = fields.get("audience")
@@ -187,8 +297,8 @@ async def preview_chat_supply(event, target, value, pv, send, *, origin=None):
             or (audience == "player") != bool(nickname.strip()) or len(nickname) > 64):
         return await send(event, "Choose all players, one exact player name, or a login event.")
     fuel, manda = fields.get("fuel", 0), fields.get("free_manda", 0)
-    if not all(type(n) is int and 0 <= n <= 100000 for n in (fuel, manda)) or not (fuel or manda):
-        return await send(event, "Specify whole amounts up to 100,000 Fuel or Free Manda per player.")
+    if not all(type(n) is int and 0 <= n <= 100000 for n in (fuel, manda)) or not (fuel or manda or fields.get("items")):
+        return await send(event, "Specify whole amounts up to 100,000 Fuel or Manda per player.")
     note = fields.get("message", "")
     if not isinstance(note, str) or len(note) > 48 or not note.isprintable() or any(c in note for c in "<>%"):
         return await send(event, "Use a plain inbox title of up to 48 characters without angle brackets or percent signs.")
@@ -228,6 +338,14 @@ async def preview_chat_supply(event, target, value, pv, send, *, origin=None):
     draft = SimpleNamespace(actor=actor, world=world["id"], name=server_title(world),
                             audience=audience, pv=pv, send=send, origin=origin)
     request = dict(server_id=draft.world, audience=audience, fuel=fuel, free_manda=manda)
+    if "items" in fields:
+        draft.names = await supply_catalog(pv, actor, draft.world)
+        if not draft.names:
+            return await send(event, "I couldn’t load this world's inventory. Nothing was submitted.")
+        try:
+            resolve_items(request, fields["items"], draft.names)
+        except ValueError as error:
+            return await send(event, str(error), file=catalog_file(draft.names))
     if note.strip():
         request["message"] = note.strip()
     await distribution_preview(draft, event, request, nickname, start, end)
@@ -293,13 +411,23 @@ async def distribution_preview(self, event, request, nickname, start, end):
         claim = f"within {lifetime} of {anchor}"
         if self.audience == "all" and "ends_at" in request:
             claim = f"before <t:{request['ends_at']}:F>"
+        rewards = [f"**{request[k]:,} {unit}**" for k, unit in
+                   (("fuel", "Fuel"), ("free_manda", "Manda")) if request[k]]
+        public_rewards = rewards.copy()
+        for ref, qty in request.get("items", {}).items():
+            item = f"**{qty:,}** {safe(self.names[ref])}"
+            public_rewards.append(item)
+            rewards.append(f"{item} (`{ref}`)")
+        contents = ", ".join(rewards)
         detail = (f"Inbox title · {safe(request.get('message', 'World supplies'))}\n"
-                  f"Each receives **{request['fuel']:,} Fuel** and **{request['free_manda']:,} Free Manda**. "
+                  f"Each receives {contents}. "
                   f"{timing} Claim in the Supply Inbox {claim}. "
                   "You cannot recall a distribution.")
     if origin:
         detail += (" I’ll announce the gift here without naming the recipient or amounts." if self.audience == "player"
                    else " I’ll announce the world, amounts and timing in this channel.")
+    if len(detail) + len(safe(self.name)) + len(recipients) > 1850:
+        return await self.send(event, "This list is too long to show in full. Split it into smaller drops.")
     request["confirm"] = data["confirm"]
     view = discord.ui.View(timeout=90)
     confirm = discord.ui.Button(label="Confirm mail" if mail else "Confirm distribution", style=discord.ButtonStyle.danger)
@@ -334,8 +462,7 @@ async def distribution_preview(self, event, request, nickname, start, end):
             if self.audience == "player":
                 announcement = f"🎁 A surprise gift is queued for one player on **{world}**!"
             else:
-                items = " and ".join(f"**{request[k]:,} {unit}**" for k, unit in
-                                     (("fuel", "Fuel"), ("free_manda", "Free Manda")) if request[k])
+                items = ", ".join(public_rewards)
                 who = "all players with a save at opening" if self.audience == "all" else "players who log in during the event"
                 announcement = (f"🎉 **Supply drop queued for {world}!** 📦\n"
                                 f"{items} each for {who}. {timing} Claim in the Supply Inbox {claim}.")

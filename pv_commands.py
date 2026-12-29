@@ -139,7 +139,7 @@ PV_CHAT_TOOL = {
         "value": {"type": "string", "description": (
             "send-supplies JSON: audience all (existing saves at start), player (requires exact nickname), "
             "or login (players entering during an event, each gets a separate claim period). "
-            "Include fuel and/or free_manda as whole amounts 0-100000. Optional message is an inbox title up to 48 characters. "
+            "Use fuel, free_manda (Manda) and/or items (map of exact inventory name or ID to quantity, up to 20 entries). Whole amounts up to 100000. Optional message is an inbox title up to 48 characters. "
             "Optional starts_at (default now). For all, ends_at is a shared claim deadline (default server period). "
             "For login, ends_at is required and closes enrollment. For player omit end. Use RFC 3339 with offset, "
             "or replace ends_at with duration_seconds for a relative window. Never include confirmation or IDs in value. "

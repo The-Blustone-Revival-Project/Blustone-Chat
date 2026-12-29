@@ -369,6 +369,43 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("ends_at", posted[-1])
         self.assertNotIn("starts_at", posted[-1])
 
+    async def test_inventory_list_form_and_skill(self):
+        from world_supplies import ItemForm, preview_chat_supply, resolve_items
+        names = {"GC2":"Recruitment Request", "GC8":"Recruitment Request", "AIRSHIP_TICKET":"Helium Capsule"}
+        for invalid in ({"Recruitment Request":1}, {"unknown":1}, {"GC2":0}, {"GC2":True},
+                        {"GC2":1, "gc2":2}, {"Manda":100001}, {"AIRSHIP_TICKET":2, "Helium Capsule":3}):
+            with self.assertRaises(ValueError):
+                resolve_items({"fuel":0, "free_manda":0}, invalid, names)
+        event = NS(user=NS(id=123), guild_id=None, channel=NS(type=discord.ChannelType.private),
+                   response=NS(defer=AsyncMock()))
+        send = AsyncMock()
+        posted = []
+        async def call(method, path, **kwargs):
+            if path == "/servers":
+                data = [{"server":{"id":4, "localizations":{"en":{"name":"Test"}}, "owner_discord_id":"123"}}]
+            else:
+                payload = json.loads(kwargs["body"])
+                if payload["audience"]=="catalog":
+                    data = {"items":names}
+                else:
+                    posted.append(payload)
+                    data = {"confirm":"proof", "claim_seconds":604800}
+            return {"status":200, "body":{"data":data}}
+        pv = NS(call=AsyncMock(side_effect=call))
+        form = ItemForm("123",4,"Test","all",pv,send,names)
+        self.assertLessEqual(len(form.children),5)
+        form.lines._value = "Manda 15\nFuel 20\nGC2 2\nHelium Capsule 10"
+        await form.on_submit(event)
+        self.assertEqual(posted[0], {"server_id":4, "audience":"all", "fuel":20, "free_manda":15,
+                                     "items":{"GC2":2,"AIRSHIP_TICKET":10}})
+        text = send.call_args.args[1]
+        self.assertIn("15 Manda",text)
+        self.assertNotIn("Free Manda",text)
+        self.assertIn("GC2",text)
+        await preview_chat_supply(event,"Test",json.dumps({"audience":"all","items":{"helium capsule":2}}),pv,send)
+        self.assertEqual(posted[1]["items"], {"AIRSHIP_TICKET":2})
+        self.assertNotIn("0 Fuel",send.call_args.args[1])
+
     async def test_all_supplies_claim_deadline(self):
         from world_supplies import SupplyForm
         pv = NS(call=AsyncMock(return_value={"status": 200, "body": {

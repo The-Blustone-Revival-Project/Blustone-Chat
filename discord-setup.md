@@ -109,11 +109,28 @@ Mention Natara, reply to one of her messages, or send her a DM to ask about main
 World owners can ask Natara in a one-to-one DM to prepare a supply drop.
 For example, “Give everyone on Test 500 fuel for 48 hours” sets a shared
 claim deadline. “Give players who log in to Test during the next 48 hours
-500 fuel” sets an enrollment deadline. “Give Scout on Test 25 free Manda”
+500 fuel” sets an enrollment deadline. “Give Scout on Test 25 Manda”
 uses the world's default collection period. Specify the time zone for
 scheduled drops. Immediate durations run from preview time. Review the
 world, audience, amounts and dates before pressing **Confirm distribution**.
 A reply in chat cannot confirm a distribution.
+
+For a mixed drop, use **Send supplies → Build an item list** and download
+the world's current catalog. Select an audience, then enter one line per
+item using the exact name or ID followed by the quantity.
+
+~~~
+Fuel 500
+Manda 25
+GC2 3
+Helium Capsule 10
+~~~
+
+Alternatively ask Natara to give everyone on Test 500 Fuel, 25 Manda,
+3 GC2 tickets and 10 Helium Capsules. Verify the individual item IDs and
+amounts in the private preview. Up to 20 item references plus Fuel and
+Manda are allowed, with at most 100,000 of each. Manda goes to the world
+balance. The tool cannot grant paid currency.
 
 In an enabled Discord server channel, mention Natara or reply to her with
 the same request. **Review supply drop** opens a private preview for the
