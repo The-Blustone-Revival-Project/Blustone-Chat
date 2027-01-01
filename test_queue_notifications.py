@@ -27,6 +27,15 @@ class Notifications(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):
                 template({**payload, **extra})
 
+    def test_fulfillment_pause(self):
+        from queue_notifications import template
+        from player_notifications import notice_text
+        payload = {**self.payload, "kind": "fulfillment_paused", "server_id": "4"}
+        _, row, _ = template(payload)
+        self.assertIn("paused on world 4", notice_text(row))
+        with self.assertRaises(ValueError):
+            template({**payload, "message": "@everyone"})
+
     def test_deletion_notice(self):
         from queue_notifications import template
         from player_notifications import notice_text

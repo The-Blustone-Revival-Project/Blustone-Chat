@@ -16,7 +16,7 @@ from service_metrics import emit
 from world_names import WorldNames
 
 TOKEN = re.compile(r"[a-zA-Z0-9_-]{1,128}")
-KINDS = set(GAME_NOTICES) | {"pv_support_received", "account_deletion_scheduled", "account_suspended", "maintenance_entry_denied", "maintenance_reminder"}
+KINDS = set(GAME_NOTICES) | {"fulfillment_paused", "pv_support_received", "account_deletion_scheduled", "account_suspended", "maintenance_entry_denied", "maintenance_reminder"}
 
 
 class NotificationQueue:
