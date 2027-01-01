@@ -127,6 +127,17 @@ class BrokerNotificationWorker(NotificationWorker):
                 if now >= end:
                     return "expired"
                 deadline = min(end, deadline)
+            # Operational alarms have no player notice in PV. Only the operator
+            # explicitly configured on this bot can receive this fixed template.
+            if row["kind"] == "fulfillment_paused":
+                if (subject != os.getenv("FC_ALERT_OPERATOR") or
+                        str(row["server_id"]) != os.getenv("FC_ALERT_WORLD")):
+                    return "retry"
+                created = job.get("scheduled_ms")
+                if type(created) is not int or created <= 0:
+                    return "retry"
+                result = await self.send(row, subject, deadline, created * 1_000_000)
+                return "delivered" if result == "delivered" else "retry"
             # A broker lease grants delivery responsibility, never consent.
             decision = await self.authorize( {"id": job["payload"]["notice_id"]})
             if decision == {"allowed": False}:

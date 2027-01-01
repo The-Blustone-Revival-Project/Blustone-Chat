@@ -36,6 +36,20 @@ class Notifications(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             template({**payload, "message": "@everyone"})
 
+    async def test_operator_alarm_is_pinned(self):
+        self.job["payload"] = {**self.payload, "kind": "fulfillment_paused", "server_id": "4"}
+        self.job["scheduled_ms"] = self.now // 10**6
+        with patch.dict(os.environ, FC_ALERT_WORLD="4", FC_ALERT_OPERATOR="124"):
+            await self.worker.once()
+            self.settled("retry")
+            self.channel.send.assert_not_awaited()
+        self.post.side_effect = [self.job, None]
+        with patch.dict(os.environ, FC_ALERT_WORLD="4", FC_ALERT_OPERATOR="123"):
+            await self.worker.once()
+            self.settled("ack")
+            self.channel.send.assert_awaited_once()
+        self.pv.call.assert_not_awaited()
+
     def test_deletion_notice(self):
         from queue_notifications import template
         from player_notifications import notice_text

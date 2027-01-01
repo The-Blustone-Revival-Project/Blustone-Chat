@@ -3,6 +3,9 @@ services:
     build: .
     image: blustone-chat:local
     init: true
+    environment:
+      FC_ALERT_WORLD: "${FC_ALERT_WORLD:-}"
+      FC_ALERT_OPERATOR: "${FC_ALERT_OPERATOR:-}"
     restart: unless-stopped
     stop_grace_period: 30s
     volumes:
