@@ -62,21 +62,23 @@ DELIVERY = dict(world=TEXT, audience=choices("all", "player", "login", "self"), 
                 starts_at=TEXT, ends_at=TEXT)
 SUPPLIES = obj(dict(**DELIVERY, fuel=INT, free_manda=INT, items=mapping(INT), message=TEXT,
                     duration_seconds=INT, mode=choices("new", "revise", "cancel")), "mode")
+MAIL = obj(dict(**DELIVERY, content=TEXT, duration_seconds=INT, mode=choices("new", "revise", "cancel")), "mode")
 SUPPLY_DESCRIPTION = ("Save a partial supply draft even if details are missing. Use new for a separate request, "
                       "revise for a follow-up (only changed fields), cancel to discard. Preview when complete. "
                       "player needs nickname, login needs ends_at or duration_seconds. RFC3339 times. Omit "
                       "optional fields. items replaces the item map. " + SUPPLY_ITEM_HINT)
 
 
-class SupplyDraft:
+class DeliveryDraft:
     """One live draft per speaker and channel. A revision invalidates older confirmation buttons."""
 
-    def __init__(self):
+    def __init__(self, schema):
+        self.schema = schema
         self.fields = None
 
     def update(self, args):
-        if not valid(args, SUPPLIES):
-            return {"outcome": "invalid_supply_fields"}
+        if not valid(args, self.schema):
+            return {"outcome": "invalid_delivery_fields"}
         changes = dict(args)
         mode = changes.pop("mode")
         if mode == "cancel":
@@ -99,7 +101,10 @@ class SupplyDraft:
             missing.append("exact nickname")
         if fields.get("audience") == "login" and not (fields.get("ends_at") or fields.get("duration_seconds")):
             missing.append("login deadline or duration")
-        if not any(fields.get(k) for k in ("fuel", "free_manda", "items")):
+        if self.schema is MAIL:
+            if not fields.get("content", "").strip():
+                missing.append("message text")
+        elif not any(fields.get(k) for k in ("fuel", "free_manda", "items")):
             missing.append("reward and quantity")
         if missing:
             return {"outcome": "draft_saved_ask_only_for_missing", "missing": missing}
@@ -166,8 +171,10 @@ bind("write_administrator", "principal-set", "Preview a platform role.",
      dict(role=choices("none","server_owner","pv_owner")), ("role",), "discord_id")
 bind("set_player_freeze", "freeze", "Preview a player freeze or unfreeze.",
      dict(frozen=BOOL,resume_at=TEXT), ("frozen",), "pvid")
-bind("send_game_mail", "send-mail", "Preview owner mail. player requires nickname, login requires deadline.",
-     dict(DELIVERY, content=TEXT), ("audience","content"), "world")
+bind("send_game_mail", "send-mail", "Save even partial owner mail. Use new for a separate letter, revise with "
+     "only changed fields, or cancel. content is the full plain text, up to 1950 characters. Default immediate. "
+     "Use starts_at with RFC3339 offset or empty string to restore immediate. Only login needs ends_at or "
+     "duration_seconds. player needs nickname. Preview when complete.", MAIL["properties"], ("mode",))
 bind("send_supplies", "send-supplies", SUPPLY_DESCRIPTION, SUPPLIES["properties"], ("mode",))
 
 

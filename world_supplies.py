@@ -376,12 +376,12 @@ async def preview_chat_supply(event, target, value, pv, send, *, origin=None, ma
     fields = value if isinstance(value, dict) else json.loads(value)
     allowed = {"audience", "nickname", "fuel", "free_manda", "message", "starts_at", "ends_at", "duration_seconds", "items"}
     if mail:
-        allowed = {"audience", "nickname", "starts_at", "ends_at", "content"}
+        allowed = {"audience", "nickname", "starts_at", "ends_at", "duration_seconds", "content"}
         content = fields["content"].strip()
         if (not content or len(content.encode("utf-16-le")) > 3900
                 or any(c in "<>" or (c != "\n" and not c.isprintable()) for c in content)
-                or fields.get("ends_at") and fields.get("audience") != "login"):
-            raise ValueError("Invalid mail")
+                or (fields.get("ends_at") or "duration_seconds" in fields) and fields.get("audience") != "login"):
+            return await send(event, "Use plain text up to 1,950 characters without angle brackets. Only login mail takes a deadline.")
     if not isinstance(fields, dict) or fields.keys() - allowed or not target.strip():
         raise ValueError("Specify a world, recipients and supplies.")
     audience = fields.get("audience")
@@ -438,7 +438,7 @@ async def preview_chat_supply(event, target, value, pv, send, *, origin=None, ma
         audience = "player"
     draft = SimpleNamespace(actor=actor, world=world["id"], name=server_title(world),
                             audience=audience, pv=pv, send=send, origin=origin,
-                            version=version or getattr(event, "supply_version", None))
+                            version=version or getattr(event, "delivery_version", None))
     if mail:
         request = dict(server_id=draft.world, audience=audience, content=content)
         return await distribution_preview(draft, event, request, nickname, start, end)
@@ -597,7 +597,7 @@ async def distribution_preview(self, event, request, nickname, start, end):
 
     async def stop(click):
         if await claim_preview(click):
-            await click.response.edit_message(content="Distribution canceled.", embed=None, view=None)
+            await click.response.edit_message(content="Mail canceled." if mail else "Distribution canceled.", embed=None, view=None)
 
     confirm.callback, cancel.callback = finish, stop
     view.add_item(confirm)

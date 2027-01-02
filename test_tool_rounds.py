@@ -35,8 +35,8 @@ class ToolRounds(unittest.TestCase):
         execute.assert_called_once_with("edit", "2", {"localizations": patch["localizations"]})
 
     def test_supply_followups_preserve_scope_and_clear_old_recipient(self):
-        from resource_tools import SupplyDraft
-        draft = SupplyDraft()
+        from resource_tools import DeliveryDraft, SUPPLIES
+        draft = DeliveryDraft(SUPPLIES)
         self.assertEqual(draft.update(dict(mode="new", world="Test", fuel=200))["missing"], ["audience"])
         self.assertIsNone(draft.update(dict(mode="revise", audience="self")))
         old = draft.fields
@@ -54,6 +54,34 @@ class ToolRounds(unittest.TestCase):
         self.assertEqual(draft.fields, dict(free_manda=50))
         draft.update(dict(mode="cancel"))
         self.assertIsNone(draft.fields)
+
+    def test_mail_revisions_are_separate_from_supplies(self):
+        from resource_tools import DeliveryDraft, MAIL, SUPPLIES
+        letter, drop = DeliveryDraft(MAIL), DeliveryDraft(SUPPLIES)
+        drop.update(dict(mode="new", world="Test", audience="all", fuel=200))
+        self.assertEqual(letter.update(dict(mode="new", world="Test", audience="all"))["missing"],
+                         ["message text"])
+        self.assertIsNone(letter.update(dict(mode="revise", content="Maintenance is over.")))
+        self.assertNotIn("starts_at", letter.fields)
+        old = letter.fields
+        letter.update(dict(mode="revise", content="Sorry for the interruption."))
+        letter.update(dict(mode="revise", starts_at="2035-01-01T09:00:00+09:00"))
+        self.assertFalse(letter.consume(old))
+        self.assertEqual(letter.fields, dict(world="Test", audience="all", content="Sorry for the interruption.",
+                                             starts_at="2035-01-01T09:00:00+09:00"))
+        self.assertEqual(letter.update(dict(mode="revise", audience="login"))["missing"],
+                         ["login deadline or duration"])
+        self.assertIsNone(letter.update(dict(mode="revise", duration_seconds=3600)))
+        letter.update(dict(mode="cancel"))
+        self.assertIsNone(letter.fields)
+        self.assertEqual(drop.fields, dict(world="Test", audience="all", fuel=200))
+
+    def test_mail_draft_stays_in_dms(self):
+        with patch("discord_service.respond", return_value=("OK", {})) as model:
+            for dm in (False, True):
+                natara_reply("Hi", "OK", direct_message=dm, operating_characters=[], key="fake",
+                             mail_draft={"content": "private letter"})
+                self.assertEqual("private letter" in str(model.call_args.args[0]), dm)
 
     def test_failure_turn_has_no_tools(self):
         from discord_service import failure_advice

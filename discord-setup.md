@@ -134,7 +134,9 @@ Discovery lasts one message. PV authorizes actual requests again. Chat merges sp
 
 On listener startup Natara synchronizes an empty global command list. Test DMs, rejection after a stale preview, and guild manager confirmation on DEV before rollout. Chat requests require model availability to open new panels.
 
-### Supply drafts
+### Supply and game mail drafts
+
+In a DM, “Mail everyone on Test that maintenance ends at noon”, “Make it more apologetic” and “Schedule it for 09:00 JST tomorrow” revise the same letter. Game mail and supplies have separate drafts. Each uses its own confirmation. Omitting a start time on a new letter defaults to immediate delivery. Login mail needs a deadline or duration. A revised letter retains its schedule unless explicitly changed.
 
 Within the same conversation, “Send 200 Fuel on Test”, “To me” and “Make that 500” can build one preview. The draft belongs to one Discord author in one channel, follows the configured conversation timeouts and disappears on restart. Keep conversation history enabled for follow-ups. Use a new request for a separate drop. Revised drafts invalidate older buttons. Cancel or submit clears the draft even if delivery is uncertain. Only the latest preview button can authorize delivery.
 

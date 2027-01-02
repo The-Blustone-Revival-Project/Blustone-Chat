@@ -371,11 +371,11 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("starts_at", posted[-1])
 
         # Editing after a preview makes the older button inert.
-        from resource_tools import SupplyDraft
-        draft = SupplyDraft()
+        from resource_tools import DeliveryDraft, SUPPLIES
+        draft = DeliveryDraft(SUPPLIES)
         draft.update(dict(mode="new", world="Test", **fields))
         msg = event()
-        msg.supply_version = (draft, draft.fields)
+        msg.delivery_version = (draft, draft.fields)
         await ask(msg, fields)
         old = msg.followup.send.await_args.kwargs["view"].children[0]
         count = len(posted)
@@ -583,6 +583,49 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(pv.call.await_args.args, ("POST", "/players/me/world-mail"))
         self.assertNotIn("confirm", json.loads(pv.call.await_args.kwargs["body"]))
         self.assertIn("view", event.followup.send.await_args.kwargs)
+
+    async def test_revised_mail_invalidates_old_confirmation(self):
+        from resource_tools import DeliveryDraft, MAIL
+        from world_supplies import preview_chat_supply
+        letter = DeliveryDraft(MAIL)
+        letter.update(dict(mode="new", audience="login", world="Test", content="Old",
+                           starts_at="2035-01-01T09:00:00+09:00", duration_seconds=3600))
+        posted = []
+
+        async def call(method, path, **kwargs):
+            if path == "/servers":
+                data = [{"server": {"id": 4, "owner_discord_id": "123", "localizations": {"en":{"name":"Test"}}}}]
+            else:
+                self.assertEqual((method, path), ("POST", "/players/me/world-mail"))
+                body = json.loads(kwargs["body"])
+                posted.append(body)
+                data = ({"state":"submitted", "job_id":"job"} if "confirm" in body else
+                        {"confirm":"proof", "sender":"Owner", "content":body["content"]})
+            return {"status":200, "body":{"data":data}}
+
+        event = NS(user=NS(id=123), guild_id=None, channel=NS(type=discord.ChannelType.private),
+                   response=NS(defer=AsyncMock(), edit_message=AsyncMock()))
+        send = AsyncMock()
+
+        async def preview():
+            event.delivery_version = (letter, letter.fields)
+            fields = dict(letter.fields)
+            await preview_chat_supply(event, fields.pop("world"), fields, NS(call=call), send, mail=True)
+            return send.await_args.kwargs["view"].children[0]
+
+        old = await preview()
+        letter.update(dict(mode="revise", content="Updated"))
+        current = await preview()
+        await old.callback(event)
+        self.assertEqual(len(posted), 2)
+        self.assertEqual(letter.fields["content"], "Updated")
+        await current.callback(event)
+        await current.callback(event)
+        self.assertEqual(len(posted), 3)
+        self.assertEqual(posted[-1], dict(posted[1], confirm="proof"))
+        self.assertEqual(posted[-1]["content"], "Updated")
+        self.assertEqual(posted[-1]["ends_at"] - posted[-1]["starts_at"], 3600)
+        self.assertIsNone(letter.fields)
 
     async def test_mail_confirmation(self):
         from world_supplies import MailForm
