@@ -20,7 +20,7 @@ The five-minute panels distinguish a player turn from a provider request. A tool
 
 - `ai_turn` covers generation and retries, excluding Discord playback. The ensemble timer includes context preparation and model slot waits. Natara starts after acquiring a slot. Only verified developer DMs use the developer profile. Background calls outside a turn show as `other` in request panels.
 - `model_request` carries phase, configured effort and output budget where available. Reasoning is part of output. Non-reasoning tokens include structured messages and tool calls. Cache share is summed cached input divided by summed input for requests with valid cache counts. A missing counter stays unknown, including in a turn with one unreported round.
-- `ensemble_playback` distinguishes a valid generation from successful playback. An interruption can be a player speaking again. The ensemble turn also records cast size and whether earlier context was included. These signals measure behavior, not joke quality.
+- `ensemble_playback` distinguishes a valid generation from successful playback. An interruption can be a player speaking again. The ensemble turn also records cast size and whether earlier context was included. Timing counts cover delivered lines. Reactions record the target category and whether the API accepted the reaction. Endings are shown for completed exchanges only. Compare average delivered lines and interruptions alongside the timing cues when reviewing pacing.
 - Explore `{job="blustone-chat"} | json | event="ai_turn"` for individual summaries. No message text, tool arguments, outputs, exception details or conversation IDs are needed.
 
 ## Enable collection on the Chat host

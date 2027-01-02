@@ -22,7 +22,7 @@ from discord_config import (
     roster_names,
 )
 from ai_profiles import AIProfiles
-from ensemble import ensemble_payload, parse_ensemble
+from ensemble import TIMING_SECONDS, ensemble_payload, parse_ensemble
 from erasure_stores import ErasureStores, ExportReviewRequired, explicit_id
 from fan_art import FanArtRotation, load_fan_art
 from hunter_variants import identity_cards
@@ -298,8 +298,8 @@ async def show_typing(destination, http_error):
             yield True
 
 
-def typing_delay(line):
-    return min(7.0, 2.5 + len(line) / 35)
+def typing_delay(cue):
+    return TIMING_SECONDS[cue]
 
 
 @asynccontextmanager
@@ -308,24 +308,31 @@ async def ensemble_typing(destination_for, http_error, lines, interrupted, elaps
     posted = [asyncio.Event() for _ in lines]
     interruption = asyncio.create_task(interrupted.wait())
 
-    async def type_line(index, cid, line, previous):
+    posted_at = {}
+
+    async def type_line(index, cid, cue, previous):
         if index:
             await asyncio.sleep(index * stagger)
         if previous is not None:
             await previous
         if interrupted.is_set():
             return
-        async with show_typing(destination_for(cid), http_error) as visible:
-            if visible:
-                delay = typing_delay(line) - (elapsed if index == 0 else 0)
-                await asyncio.sleep(max(stagger, delay))
+        async with show_typing(destination_for(cid), http_error):
+            # Typing can overlap, but a punchline's pause starts when the
+            # preceding message actually posts, even without typing permission.
+            if index:
+                await posted[index - 1].wait()
+                spent = time.monotonic() - posted_at[index - 1]
+            else:
+                spent = elapsed
+            await asyncio.sleep(max(0, typing_delay(cue) - spent))
             ready[index].set()
             await posted[index].wait()
 
     tasks = []
     last_task = {}
-    for index, (cid, line) in enumerate(lines):
-        task = asyncio.create_task(type_line(index, cid, line, last_task.get(cid)))
+    for index, (cid, cue) in enumerate(lines):
+        task = asyncio.create_task(type_line(index, cid, cue, last_task.get(cid)))
         tasks.append(task)
         last_task[cid] = task
 
@@ -341,6 +348,7 @@ async def ensemble_typing(destination_for, http_error, lines, interrupted, elaps
             await asyncio.gather(signal, return_exceptions=True)
 
     async def finish_turn(index):
+        posted_at[index] = time.monotonic()
         posted[index].set()
         await tasks[index]
 
@@ -1023,9 +1031,10 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
                 try:
                     message = destination_for(channel, cid).get_partial_message(message_id)
                     await message.add_reaction(emoji)
-                    log.info("Added hunter reaction (hunter=%s).", cid)
+                    return True
                 except discord.HTTPException as error:
                     log.warning("Discord rejected a hunter reaction (hunter=%s status=%s).", cid, error.status)
+            return False
 
         service = SceneService(guild_id, None, generate_ensemble, send,
                                cast=characters,

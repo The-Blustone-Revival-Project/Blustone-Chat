@@ -121,7 +121,17 @@ class FanArtRotation:
             row["text"] = re.sub(re.escape(marker), "", row["text"], flags=re.IGNORECASE).strip()
         text = chosen["text"][:1650].rstrip()
         chosen["text"] = marker if text.rstrip(".").upper() == "PASS" else f"{text}\n{marker}".strip()
-        reply["lines"] = [row for row in rows if row["text"]]
+        kept = [n for n, row in enumerate(rows, 1) if row["text"]]
+        reply["lines"] = [rows[n - 1] for n in kept]
+        if len(kept) != len(rows) and reply.get("reactions"):
+            # A duplicate marker can be the entirety of a line. Preserve the
+            # original target rather than reacting to whichever line moves up.
+            reaction = reply["reactions"][0]
+            target = reaction.get("target_line")
+            if target in kept:
+                reaction["target_line"] = kept.index(target) + 1
+            elif target != 0:
+                reply["reactions"] = []
         return json.dumps(reply, ensure_ascii=False)
 
     def posted(self, text):

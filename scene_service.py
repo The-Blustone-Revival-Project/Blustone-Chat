@@ -10,7 +10,7 @@ import time
 
 from ai_profiles import EnsembleProfile
 from model_client import CAST, ModelQuotaExhausted
-from ensemble import parse_ensemble
+from ensemble import REACTIONS, TIMING_SECONDS, parse_performance
 from fan_art import FanArtRotation
 from scene_logging import SceneLog
 from service_metrics import ai_turn, emit
@@ -25,7 +25,6 @@ DEFAULT_MAX_HUNTER_BOTS = 3
 DEFAULT_MAX_PRIOR_SCENE_SEGMENTS = 5
 CUSTOMER_SERVICE = "customer-service"
 REACTION_MARKER = re.compile(r"\[\[react:([^\]\r\n]*)\]\]", re.IGNORECASE)
-REACTIONS = {"laugh": "😂", "surprise": "😮", "agree": "👍", "heart": "❤️", "eyes": "👀"}
 PREMISE = (
     "A new encounter is unfolding in Blustone's world. The first player message gives the "
     "setup. Keep each cast member's personality consistent and let them respond naturally "
@@ -262,10 +261,23 @@ class SceneService:
         available_art = scene.fan_art.available_art() if scene.fan_art is not None else ()
         return self.render_line(line, available_art)
 
+    async def try_reaction(self, channel, cid, target, emoji, interrupted):
+        if not self.react or target is None or interrupted.is_set() or cid not in self.eligible(channel):
+            return False
+        try:
+            return await asyncio.wait_for(self.react(channel, cid, target, emoji), timeout=2) is not False
+        except (RuntimeError, OSError, TimeoutError):
+            log.debug("Could not add an optional hunter reaction.")
+            return False
+
     async def play_ensemble(self, channel, scene, addressed, eligible):
         interrupted = self.playback[channel] = asyncio.Event()
         stage = "model generation"
         delivered = planned = 0
+        cues = dict.fromkeys(TIMING_SECONDS, 0)
+        disposition = "unknown"
+        reaction_target = "none"
+        reacted = False
         outcome = "cancelled"
         started = self.clock()
         try:
@@ -275,29 +287,34 @@ class SceneService:
                 output = await self.generate_ensemble(channel, addressed, eligible, PREMISE,
                                                       context, tuple(scene.persona_facts.values()))
             stage = "reply validation or formatting"
+            performance = parse_performance(output, addressed, eligible)
+            disposition = performance.disposition
+            reaction = performance.reaction
             lines = []
-            for cid, line in parse_ensemble(output, addressed, eligible):
+            for number, (cid, line) in enumerate(performance.lines, 1):
                 marker = REACTION_MARKER.search(line)
-                reaction = REACTIONS.get(marker[1].strip().lower()) if marker else None
+                emoji = REACTIONS.get(marker[1].strip().lower()) if marker else None
                 clean = self.render_dialogue(scene, REACTION_MARKER.sub("", line).strip())
-                lines.append((cid, clean, reaction))
+                lines.append((cid, clean, number, performance.timings[number - 1], emoji))
             if not lines[0][1]:
                 outcome = "silent"
                 return
-            lines = [(cid, line, reaction) for cid, line, reaction in lines if line]
+            lines = [row for row in lines if row[1]]
             planned = len(lines)
             if interrupted.is_set():
                 outcome = "interrupted"
                 return
-            typing = (self.typing_batch(channel, [(cid, line) for cid, line, _ in lines],
+            if reaction and reaction[1] == 0:
+                reaction_target = "player"
+                reacted = await self.try_reaction(channel, reaction[0], scene.turn_id, reaction[2], interrupted)
+            typing = (self.typing_batch(channel, [(cid, cue) for cid, _, _, cue, _ in lines],
                                         interrupted, self.clock() - started)
                       if self.typing_batch else nullcontext())
             stage = "Discord playback"
             previous = None
-            reacted = False
             async with typing as timing:
                 wait_turn, finish_turn = timing or (None, None)
-                for index, (cid, line, reaction) in enumerate(lines):
+                for index, (cid, line, number, cue, emoji) in enumerate(lines):
                     if interrupted.is_set() or cid not in self.eligible(channel):
                         break
                     if wait_turn:
@@ -306,19 +323,24 @@ class SceneService:
                         break
                     sent_id = await self.send(channel, cid, line)
                     delivered += 1
+                    cues[cue] += 1
                     self.record_line(scene, cid, line, sent_id)
                     scene.last_speaker = addressed
                     if finish_turn:
                         await finish_turn(index)
-                    if (reaction and self.react and not reacted and not interrupted.is_set()
-                            and previous is not None and previous[0] != cid and previous[1] is not None):
-                        reacted = True
-                        try:
-                            await asyncio.wait_for(self.react(channel, cid, previous[1], reaction), timeout=2)
-                        except (RuntimeError, TimeoutError):
-                            log.debug("Could not add an optional hunter reaction.")
+                    if reaction and reaction[1] == number:
+                        reaction_target = "hunter"
+                        reacted = await self.try_reaction(channel, reaction[0], sent_id, reaction[2], interrupted)
+                    elif not reaction and emoji and previous and previous[0] != cid and reaction_target == "none":
+                        # Support existing inline markers, with one reaction per turn.
+                        reaction_target = "hunter"
+                        reacted = await self.try_reaction(channel, cid, previous[1], emoji, interrupted)
                     previous = cid, sent_id
             outcome = "complete" if planned == delivered else "interrupted"
+            # Never remember an ending that the player interrupted or that a
+            # media filter stripped. The hint expires with its spoken segment.
+            if outcome == "complete" and delivered == len(performance.lines):
+                scene.segments[-1][-1]["disposition"] = disposition
         except ModelQuotaExhausted:
             outcome = "quota"
             return
@@ -329,6 +351,7 @@ class SceneService:
         finally:
             del self.playback[channel]
             emit("ensemble_playback", outcome=outcome, planned=planned, delivered=delivered,
+                 disposition=disposition, reaction_target=reaction_target, reacted=reacted, **cues,
                  duration_ms=round((self.clock() - started) * 1000))
 
     def record_line(self, scene, speaker, line, sent_id):

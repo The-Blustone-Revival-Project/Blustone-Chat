@@ -15,7 +15,7 @@
     "discord"
   ],
   "schemaVersion": 39,
-  "version": 2,
+  "version": 3,
   "refresh": "30s",
   "time": {
     "from": "now-6h",
@@ -773,6 +773,172 @@
       ]
     },
     {
+      "id": 22,
+      "title": "Timing of posted lines",
+      "description": "Number of lines posted with each requested timing cue per five minutes. Network latency can lengthen a pause.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_LOKI}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 80,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "expr": "sum (sum_over_time({job=\"blustone-chat\"} |= `\"event\":\"ensemble_playback\"` | json outcome=\"outcome\", metric=\"immediate\" | outcome!=\"\" | unwrap metric | __error__=\"\" [5m]))",
+          "legendFormat": "immediate",
+          "queryType": "range"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "expr": "sum (sum_over_time({job=\"blustone-chat\"} |= `\"event\":\"ensemble_playback\"` | json outcome=\"outcome\", metric=\"normal\" | outcome!=\"\" | unwrap metric | __error__=\"\" [5m]))",
+          "legendFormat": "normal",
+          "queryType": "range"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "expr": "sum (sum_over_time({job=\"blustone-chat\"} |= `\"event\":\"ensemble_playback\"` | json outcome=\"outcome\", metric=\"beat\" | outcome!=\"\" | unwrap metric | __error__=\"\" [5m]))",
+          "legendFormat": "beat",
+          "queryType": "range"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "expr": "sum (sum_over_time({job=\"blustone-chat\"} |= `\"event\":\"ensemble_playback\"` | json outcome=\"outcome\", metric=\"dramatic\" | outcome!=\"\" | unwrap metric | __error__=\"\" [5m]))",
+          "legendFormat": "dramatic",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "title": "Ensemble reactions",
+      "description": "Turns per five minutes by target and whether Discord accepted the reaction. None includes turns without an attempt.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_LOKI}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 80,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "expr": "sum by (reaction_target, reacted) (count_over_time({job=\"blustone-chat\"} |= `\"event\":\"ensemble_playback\"` | json reaction_target=\"reaction_target\", reacted=\"reacted\" | reaction_target!=\"\" | __error__=\"\" [5m]))",
+          "legendFormat": "{{reaction_target}} · sent {{reacted}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "title": "Scene endings",
+      "description": "Disposition selected for completed exchanges per five minutes.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_LOKI}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 88,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "expr": "sum by (disposition) (count_over_time({job=\"blustone-chat\"} |= `\"event\":\"ensemble_playback\"` |= `\"outcome\":\"complete\"` | json disposition=\"disposition\" | disposition!=\"\" | __error__=\"\" [5m]))",
+          "legendFormat": "{{disposition}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 25,
+      "title": "Mean lines delivered per turn",
+      "description": "Average number of posted lines per exchange over five minutes, split by playback outcome.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_LOKI}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 88,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "expr": "avg_over_time({job=\"blustone-chat\"} |= `\"event\":\"ensemble_playback\"` | json outcome=\"outcome\", metric=\"delivered\" | outcome!=\"\" | unwrap metric | __error__=\"\" [5m]) by (outcome)",
+          "legendFormat": "{{outcome}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
       "id": 9,
       "title": "Operational event stream",
       "description": "Structured Chat metrics only.",
@@ -783,7 +949,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 80,
+        "y": 96,
         "w": 24,
         "h": 8
       },

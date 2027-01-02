@@ -98,6 +98,10 @@ Mention a cast member with Discord's mention picker to start a scene. The servic
 
 Private facts in the ensemble request are labeled with their character IDs. The model is instructed to keep them with their owners until they are said aloud. The service ignores automated messages. Scenes and Natara conversations expire silently after `scene_timeout_minutes` of inactivity (default 10) or `scene_ttl_minutes` from the start (default 60), whichever comes first. Both settings accept positive whole minutes. An in-progress reply can finish. Transcript retention is configured separately.
 
+Each ensemble exchange has at least one spoken line. A silent cast member can react to the current player or another hunter's posted line. The limit is one reaction per exchange. Keep Add Reactions and Read Message History available for the bots. Missing reaction permissions do not prevent dialogue.
+
+The model chooses a pause before each line. Immediate is 0.3 seconds, normal 1.5 seconds, beat 2.5 seconds and dramatic 3.5 seconds. Generation time counts toward the first pause. Later pauses start when the previous line posts. Completed exchanges carry a short-lived ending hint (continue, handoff, landed or retire) with their final line, subject to the same history and callback limits. Interrupting a scene drops any unposted ending.
+
 A hunter may speak more than once in an ensemble exchange. Each line posts in the model's order, and a returning hunter starts typing again after their earlier line has posted.
 
 `max_prior_scene_segments` defaults to five. A segment contains one player prompt and the bot replies actually posted for it. The current exchange is included separately. Set the value to zero to send only the current exchange. Full scene logs continue to follow the configured retention policy.

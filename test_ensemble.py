@@ -509,7 +509,7 @@ class EnsembleSceneTests(unittest.IsolatedAsyncioTestCase):
         events = []
         all_typing = asyncio.Event()
         interrupted = asyncio.Event()
-        lines = [("C001", "Setup."), ("C003", "Reaction."), ("C009", "Payoff.")]
+        lines = [("C001", "normal"), ("C003", "immediate"), ("C009", "beat")]
 
         class Destination:
             def __init__(self, cid):
@@ -539,7 +539,7 @@ class EnsembleSceneTests(unittest.IsolatedAsyncioTestCase):
     async def test_repeated_speaker_restarts_typing_after_its_first_post(self):
         events, typing = [], set()
         both_typing = asyncio.Event()
-        lines = [("C003", "Setup."), ("C001", "Reaction."), ("C003", "Payoff.")]
+        lines = [("C003", "normal"), ("C001", "immediate"), ("C003", "beat")]
 
         class Destination:
             def __init__(self, cid):
