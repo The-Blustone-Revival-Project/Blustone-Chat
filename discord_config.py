@@ -187,6 +187,7 @@ def read_config(path, *, worker_only=False):
 def load_actors(config, *, full_voice=False):
     """Load actors belonging to the configured service accounts."""
     directions = read_json(ROOT / "ensemble-cast.json")
+    relationships = read_json(ROOT / "relationship-directions.json")
     requested = set(config.tokens) - {CUSTOMER_SERVICE}
     cast = {}
     speech_file = "full-speech-directions.json" if full_voice else "speech-directions.json"
@@ -235,7 +236,8 @@ def load_actors(config, *, full_voice=False):
             for peer, refs in directions.get(card, {}).get("partners", {}).items():
                 partners.setdefault(peer, set()).update(refs)
         comedy = directions.get(cid, {}).get("direction") or directions.get(cards[0], {}).get("direction")
-        cast[cid] = {"name": config.names[cid], "partners": partners, "profile": {
+        cast[cid] = {"name": config.names[cid], "partners": partners,
+                     "relationships": relationships.get(cards[0], {}), "profile": {
             "comedy": comedy,
             "character_direction": direction,
             "locale_direction": [] if full_voice else [speech],

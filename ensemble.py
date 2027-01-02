@@ -3,6 +3,7 @@ import json
 
 from prompt_files import prompt
 from ai_profiles import EnsembleProfile
+from hunter_variants import VARIANTS
 from model_prompt import SCENE_CACHE_OPTIONS, scene_messages
 
 MAX_LINE_LENGTH = 1900
@@ -21,6 +22,15 @@ def ensemble_payload(cast, addressed, premise, spoken, common_knowledge, *, play
         }
         if voice_profile.get("comedy"):
             character["voice"]["comedy"] = voice_profile["comedy"]
+        # Bind only the active cards. References and the rest of the cast's
+        # relationship graph stay out of the model and the shared cache prefix.
+        relationships = {}
+        for other in cast:
+            note = actor.get("relationships", {}).get(VARIANTS.get(other, other))
+            if other != cid and note:
+                relationships[other] = {key: note[key] for key in ("dynamic", "play")}
+        if relationships:
+            character["relationships"] = relationships
         identity = {key: value for key, value in actor.get("identity", {}).items()
                     if key in ("species", "gender", "tribe", "affiliation", "upbringing")}
         if identity:

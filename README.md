@@ -106,6 +106,24 @@ A relationship needs a note naming a hunter and a cited line by the owner direct
 
 The runtime prioritizes one matching note per present partner for up to two partners within the hunter's knowledge limit. Alternate cards can use their base identity's notes. The original trio uses hand-written comic direction. Other cards can use drafts marked supported with attributed speech in at least two scenes. Only guidance and selected facts reach the model. The raw dialogue, evidence IDs and scripted examples stay out of the conversation.
 
+### Synthesizing acting notes for pairs
+
+`build_relationships.py` works directly from the recovered English story corpus. It groups linked speech by base character pair, retaining outgoing links so forks stay distinct. Each pair needs exchanges in at least two scenes. It does not require the earlier knowledge build. The two systems complement each other. A hunter can remember a particular incident through the knowledge index and have a continuing way of responding to their partner through these acting notes.
+
+Run from the repository root with the source checkout available.
+
+```powershell
+py build_relationships.py
+py build_relationships.py --verify
+py build_relationships.py --pair C001 C003 --generate
+```
+
+The first command reports coverage offline. The second checks the references in `relationship-directions.json`. Verification checks speaker attribution, pair membership and distinct scenes. Review the actual interpretation and tone yourself before publishing. The initial six notes for Lantern, Nene and the Captain were written from a local dialogue review.
+
+Only `--generate` sends dialogue to the model using `NARRATIVE_API_KEY`. Repeat `--pair` to restrict the build. Without a pair filter, generation replaces the complete table, including hand-edited notes. Each uncached pair uses one model request for both perspectives. Change `--workers` to limit concurrency. Validated checkpoints under `profile-build/relationship-checkpoints` let a failed build resume without paying again for completed requests. Review the Git diff for replaced or removed directions. Generation leaves the published file intact on failure.
+
+The bot loads the packaged table at startup. Each active hunter gets only the relevant private acting notes, keyed by the other hunter's active card ID. Unsupported directions are omitted. No source dialogue or references enter the scene prompt, and no relationship-generation request occurs in Discord.
+
 ### Account deletion and recovery
 
 Use **Delete account** in a private `/account` menu. PV freezes access immediately and returns the absolute deadline. **Cancel deletion** requires a separate confirmation by the linked Discord user. PV owns the grace period and checks it again when processing cancellation. The safety DM respects global mute and uses the queue’s existing `resume_at` field as the deadline. Guests use their private My Info cancellation code on the support page. Never ask for a code in Discord.
