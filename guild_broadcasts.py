@@ -8,6 +8,7 @@ import time
 import aiohttp
 import discord
 from resource_tools import tool, obj, choices, TEXT, INT
+from pv_commands import WorldAccess
 
 from chat_erasure import QueueError, epoch_ns
 from player_notifications import GAME_NOTICES
@@ -43,7 +44,7 @@ PLATFORM_STATUS = {
 }
 TYPE = "notification.broadcast.v1"
 PUBLIC_EVENTS = [k for k in KINDS if KINDS[k] in ("events", "guild_battle")]
-PUBLISH = tool("publish_broadcast", "Preview one developer notice. Use announcement for platform news, "
+PUBLISH = tool("publish_broadcast", "Preview one authorized notice in a DM. Check list_my_resources for world ownership. Use announcement for platform news, "
                "platform_maintenance for a platform maintenance notice, world_announcement plus world ID for "
                "world news, or event plus world ID. Expiry minutes 1–1440. Never broaden scope.",
                obj(dict(announcement=TEXT, platform_maintenance=TEXT, world_announcement=TEXT,
@@ -127,6 +128,7 @@ def render(payload, language="en", name=None):
 
 class Broadcasts:
     def __init__(self, db, client, developers, broker=None, *, pv=None):
+        self.pv = pv
         self.worlds = WorldNames(pv)
         self.path, self.client, self.developers = db, client, developers
         self.broker = broker or NotificationQueue("broadcast")
@@ -334,15 +336,33 @@ class Broadcasts:
         view.add_item(button)
         return "Proposed change · "+summary, view
 
-    def can_publish(self, interaction):
-        return (interaction.guild_id is None and interaction.channel.type == discord.ChannelType.private
-                and str(interaction.user.id) in self.developers)
+    async def can_publish(self, interaction, payload):
+        if interaction.guild_id is not None or interaction.channel.type != discord.ChannelType.private:
+            return False
+        actor = str(interaction.user.id)
+        if actor in self.developers:
+            return True
+        if self.pv is None or payload["kind"] not in ("announcement", "world_announcement"):
+            return False
+        # Never reuse the model turn's cached permissions. A transfer or role
+        # change after the preview must take effect before queue submission.
+        try:
+            resources = (await WorldAccess(self.pv, actor).resources())["resources"]
+            platform_owner = any(r["type"] == "platform" and r["id"] == "pv"
+                                 and r["permission"] == "owner" for r in resources)
+            if payload["kind"] == "announcement":
+                return platform_owner
+            return any(r["type"] == "world" and r["id"] == payload["server_id"]
+                       and (r["permission"] == "owner" or platform_owner) for r in resources)
+        except (RuntimeError, OSError, ValueError, KeyError, TypeError, AttributeError):
+            return False
 
     async def preview(self, interaction, payload, minutes):
-        if not self.can_publish(interaction):
-            await interaction.response.send_message("Only configured developers can publish in a DM.", ephemeral=True)
-            return
         _, world = validate(payload)
+        if not await self.can_publish(interaction, payload):
+            await interaction.response.send_message(
+                "I couldn’t verify permission to publish to that audience. Nothing was queued.", ephemeral=True)
+            return
         if world:
             await interaction.response.defer()
         text = render(payload, name=await self.worlds.lookup(world) if world else None)
@@ -352,12 +372,18 @@ class Broadcasts:
         lock = asyncio.Lock()
 
         async def confirm(click):
-            if click.user.id != interaction.user.id or not self.can_publish(click):
-                await click.response.send_message("This preview belongs to another developer.", ephemeral=True)
+            if (click.user.id != interaction.user.id or click.guild_id is not None
+                    or click.channel.type != discord.ChannelType.private):
+                await click.response.send_message("Only the original requester can publish this preview in a DM.", ephemeral=True)
                 return
             await click.response.defer()
             async with lock:
                 if view.is_finished():
+                    return
+                if not await self.can_publish(click, payload):
+                    view.stop()
+                    await click.edit_original_response(
+                        content="I couldn’t verify publishing access. This preview is closed.", view=None)
                     return
                 try:
                     await self.publish(payload, key, minutes)
@@ -369,6 +395,8 @@ class Broadcasts:
 
         button.callback = confirm
         view.add_item(button)
+        if world:
+            text = f"World ID · {world}\n{text}"
         send = interaction.followup.send if world else interaction.response.send_message
         await send(
             f"**Preview · {TOPICS[KINDS[payload['kind']]]} · expires {minutes} min after enqueue**\n{text}",

@@ -424,7 +424,7 @@ destination text channel. Natara needs View Channel and Send Messages there.
 | --- | --- |
 | Subscribe this channel to platform announcements | Receive developer announcements across the platform |
 | Subscribe here to platform maintenance in Japanese | Receive platform maintenance notices separately from platform news |
-| Subscribe here to world 4 announcements | Receive developer news for world 4 |
+| Subscribe here to world 4 announcements | Receive announcements for world 4 |
 | Subscribe here to world 4 maintenance in Japanese | Receive Japanese maintenance notices for world 4 |
 | Unsubscribe from platform announcements | Remove the chosen topic with the same optional world filter |
 | List our subscriptions | Privately list this guild's subscriptions with optional page number |
@@ -448,7 +448,7 @@ Roll out Platform-V with its catalog flag, then Service Health. Verify a fresh `
 
 The listener reuses its health report poll. Fresh unavailability of either PV or Transport, or the explicit planned maintenance flag, opens a single incident. A stale or missing signal cannot establish recovery. Require five minutes of fresh operational reports from both services with the flag off. A gap over 150 seconds restarts the recovery timer. A repeated report cannot advance it. Chat retains incident state and a pending publication key in its operations database. Automatic posts expire after five minutes in Queue. World maintenance remains a separate PV workflow.
 
-#### Publishing as a developer
+#### Publishing announcements
 
 In a one-to-one DM ask Natara to preview “Welcome to Blustone!” for publication with a 60-minute expiry.
 For world news specify one world ID. For platform maintenance ask for a platform maintenance notice without a world. Publishing a notice leaves service state unchanged.
@@ -457,7 +457,7 @@ The public choices cover hot deals, time-limited events and the four guild
 battle phases. These require explicit publication. No player's DM triggers
 a public post. Ask for the platform panel to manage settings.
 
-Only configured Discord developer IDs can preview and confirm publication.
+A world owner can DM Natara “Publish a world announcement on Test saying the event is open.” World announcements reach subscribers to that world and subscribers to all worlds. Platform owners and configured developers may announce across the platform or for any world. Manual platform maintenance notices and fixed event posts remain developer-only. Natara checks the requester’s access before previewing and again on confirmation. Only the requester can confirm.
 Review the text carefully. It is public and must never contain private data.
 Mentions and link previews are suppressed. Confirm within three minutes or
 let the preview expire. Expiry starts at enqueue, defaults to 60 minutes and

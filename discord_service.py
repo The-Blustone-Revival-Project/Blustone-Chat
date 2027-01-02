@@ -207,7 +207,7 @@ def natara_reply(text, status, *, direct_message, operating_characters, key, his
                 "developers": list(developers),
                 "speaking_to_developer": speaking_to_developer,
                 "resource_access_enabled": resource_access_enabled,
-                "can_preview_broadcasts": any(spec["name"] == "publish_broadcast" for spec, _ in private_tools) and direct_message,
+                "broadcast_preview_tool_available": any(spec["name"] == "publish_broadcast" for spec, _ in private_tools) and direct_message,
             }},
             {"role": "user", "content": {"message": text[:2000], "prior_exchange": list(history)}},
         ],
@@ -754,7 +754,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
                 return yaml_prompt({"outcome": "see_private_discord_response"})
 
             private_tools = resource_tools(access, query_scope, execute,
-                                           PUBLISH if broadcasts and broadcasts.can_publish(chat_context) else None)
+                                           PUBLISH if broadcasts else None)
 
             def nickname_check(arguments):
                 nonlocal requested_action

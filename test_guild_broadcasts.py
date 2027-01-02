@@ -83,6 +83,50 @@ class GuildBroadcasts(unittest.IsolatedAsyncioTestCase):
         self.post.assert_awaited_once()
         self.assertEqual(self.post.await_args.args[1]["ttl_seconds"],720)
 
+    async def test_world_owner_scope_and_transfer(self):
+        self.i.guild_id = None
+        self.i.channel = NS(type=discord.ChannelType.private)
+        self.i.user.id = 8
+        rows = [dict(type="platform", id="pv", permission="registrar"),
+                dict(type="world", id="4", permission="owner", names={"en":"Test"})]
+        pv = NS(call=AsyncMock(return_value=dict(status=200, body=dict(data=rows))))
+        self.service.pv = pv
+        for fields in (dict(announcement="News"), dict(world=9, world_announcement="News"),
+                       dict(platform_maintenance="Update"), dict(world=4, event="hot_deal")):
+            await preview_broadcast(self.service, self.i, **fields)
+            self.assertNotIn("view", self.i.response.send_message.await_args.kwargs)
+        self.i.followup.send.assert_not_awaited()
+        await preview_broadcast(self.service, self.i, world=4, world_announcement="News")
+        button = self.i.followup.send.await_args.kwargs["view"].children[0]
+        rows.pop()
+        await button.callback(self.i)
+        pv.call.assert_awaited_with("GET", "/resources", actor="8")
+        self.post.assert_not_awaited()
+        self.assertIsNone(self.i.edit_original_response.await_args.kwargs["view"])
+
+    async def test_owner_success_and_pv_owner_permissions(self):
+        self.i.guild_id = None
+        self.i.channel = NS(type=discord.ChannelType.private)
+        self.i.user.id = 8
+        rows = [dict(type="world", id="4", permission="owner", names={"en":"Test"})]
+        self.service.pv = NS(call=AsyncMock(return_value=dict(status=200, body=dict(data=rows))))
+        self.post.return_value = {"id":"queued"}
+        await preview_broadcast(self.service, self.i, world=4, world_announcement="News")
+        button = self.i.followup.send.await_args.kwargs["view"].children[0]
+        await button.callback(self.i)
+        self.assertEqual(self.post.await_args.args[1]["payload"],
+                         dict(type=TYPE,kind="world_announcement",server_id="4",text="News"))
+        self.assertEqual(self.service.pv.call.await_count, 2)
+        rows[0]["permission"] = "administrator"
+        rows.append(dict(type="platform", id="pv", permission="owner"))
+        await preview_broadcast(self.service, self.i, world=4, world_announcement="New notice")
+        self.assertEqual(self.i.followup.send.await_count, 2)
+        await preview_broadcast(self.service, self.i, announcement="Platform news")
+        confirm = self.i.response.send_message.await_args.kwargs["view"].children[0]
+        self.service.pv.call.side_effect = OSError("offline")
+        await confirm.callback(self.i)
+        self.post.assert_awaited_once()
+
     async def test_chat_skill(self):
         with patch("discord_service.respond",return_value=("ok",{})) as model:
             natara_reply("Which updates?", "ok", direct_message=False, operating_characters=[],
