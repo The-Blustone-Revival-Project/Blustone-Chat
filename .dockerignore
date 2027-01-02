@@ -1,6 +1,9 @@
 **
 !Dockerfile
 !requirements.txt
+!prompt_files.py
+!prompts/
+!prompts/**/*.md
 !ai_profiles.py
 !attack_videos.py
 !content_paths.py

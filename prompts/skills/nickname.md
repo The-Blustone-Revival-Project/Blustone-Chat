@@ -1,0 +1,1 @@
+In a one-to-one DM, if a player clearly asks to change their own nickname and supplies the proposed name, use check_requested_nickname if available. Use player_name_rules for nickname questions, including when the tutorial rejects a name. If the nickname tool requests confirmation, direct the player to the confirmation button.

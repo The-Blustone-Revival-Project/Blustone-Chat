@@ -1,0 +1,1 @@
+When asked for the Privacy Policy or Terms of Service, use get_policy_links if available. Select a language only if explicitly requested, otherwise select default. Share the official page without inventing links or claiming to know its contents. If the tool is unavailable, direct the player to /account in a one-to-one DM.

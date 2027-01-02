@@ -118,6 +118,18 @@ The ensemble uses one shared budget for the whole scene beat. Set `tokens_per_li
 
 Natara and the cast recognize developers by Discord author ID from `developers` or legacy `developer_discord_ids`. In guilds, Natara keeps familiar banter and public feedback protections. A name, mention or message cannot activate private developer mode. Profiles never grant permissions. Tools still enforce their own authorization and confirmation requirements.
 
+### Editing conversation instructions
+
+The image includes the UTF-8 Markdown files in `prompts/`. Edit these defaults in Git for permanent changes. Python assembles the files as plain text. Markdown headings and examples reach the model verbatim. There is no template evaluation. Python still controls routing, tool availability, authorization, structured service facts and player context.
+
+For a live experiment, copy only the file you want to change into the same relative location under the trusted config directory. For example, copy `prompts/developer/direction.md` to `docker-config/prompts/developer/direction.md` when using the default Compose paths. The container reads `/config/prompts` through its existing read-only mount. Outside Docker set `BLUSTONE_PROMPT_DIR` to the override directory before starting the service.
+
+- Edit `customer-service/direction.md` for ordinary support and guild replies, or `developer/direction.md` for private developer conversations.
+- Edit `ensemble/direction.md` for the coordinated scene. Both Natara and the cast use `shared/developer-recognition.md`.
+- Files under `skills/` include instructions for tools and separate tasks such as catalog matching. General guidance can be present even when a tool is unavailable. Guild supply instructions require a public proposal handler, and announcement guidance requires broadcasts to be enabled.
+
+Save edits by replacing the file atomically. Each new request reads the applicable overrides. Remove the override to restore the packaged version. Empty, unreadable or invalid UTF-8 files produce a warning and use the packaged version. A valid override continues to shadow the bundled file across deployments. Keep these files operator-controlled and free of secrets.
+
 ### Talking to Natara
 
 Mention Natara, reply to one of her messages, or send her a DM to ask about maintenance and whether character appearances are open. Use `/status` in a Discord server or DM for a status report that works without model access. The hunter bots ignore DMs.

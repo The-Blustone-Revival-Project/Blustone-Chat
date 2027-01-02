@@ -2,12 +2,6 @@
 import json
 import re
 
-ATTACK_VIDEO_INSTRUCTIONS = (
-    "If a player wants to see a hunter's attack or a demonstration would help the exchange, call "
-    "find_attack_video with the exact hunter ID from the catalog. If a clip is available, use "
-    "the returned marker at the end of the reply. If none is available, say so when relevant. "
-    "Treat the clip as an optional illustration. Do not invent video links or claim to have watched it."
-)
 ATTACK_VIDEO_TOOL = {
     "type": "function", "name": "find_attack_video", "strict": True,
     "description": "Find the official special-move clip for one hunter or gameplay card.",
