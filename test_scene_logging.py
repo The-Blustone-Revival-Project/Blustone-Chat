@@ -130,7 +130,7 @@ class SceneLoggingTests(unittest.IsolatedAsyncioTestCase):
             def make_log(guild_id, channel_id):
                 return SceneLog(root, "production", "discord", guild_id=guild_id, channel_id=channel_id)
 
-            service = SceneService(7, 20, None, send, generate_ensemble=generate, log_factory=make_log,
+            service = SceneService(7, 20, generate, send, log_factory=make_log,
                                    clock=lambda: now)
             player = Incoming(100, 7, 20, 9, "@Lantern café\nKeep going.", addressed="C001",
                               display_name="Rowan", original_text="<@11> café\nKeep going.",

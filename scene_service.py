@@ -59,7 +59,6 @@ class Scene:
     persona_facts: dict = field(default_factory=dict)
     segments: deque = field(default_factory=deque)
     sent: OrderedDict = field(default_factory=OrderedDict)
-    support_index: int = 0
     fan_art: FanArtRotation | None = None
     scene_log: SceneLog | None = None
     turn_id: int | None = None
@@ -67,8 +66,8 @@ class Scene:
 
 
 class SceneService:
-    def __init__(self, guild_id, channel_id, generate, send, clock=time.monotonic, *,
-                 cast=None, available=None, generate_ensemble=None, typing_batch=None, render_line=None,
+    def __init__(self, guild_id, channel_id, generate_ensemble, send, clock=time.monotonic, *,
+                 cast=None, available=None, typing_batch=None, render_line=None,
                  gallery_factory=None, log_factory=None, react=None, max_hunter_bots=DEFAULT_MAX_HUNTER_BOTS,
                  max_prior_scene_segments=DEFAULT_MAX_PRIOR_SCENE_SEGMENTS, idle_seconds=IDLE_SECONDS,
                  ttl_seconds=TTL_SECONDS, journal=None):
@@ -76,7 +75,6 @@ class SceneService:
         self.channels = None if channel_id is None else ({channel_id} if isinstance(channel_id, int) else set(channel_id))
         self.cast = CAST if cast is None else cast
         self.available = available if available is not None else lambda _: tuple(self.cast)
-        self.generate = generate
         self.generate_ensemble = generate_ensemble
         self.typing_batch = typing_batch
         self.render_line = render_line
@@ -164,8 +162,6 @@ class SceneService:
         speaker = addressed or replied_to
         if speaker:
             return speaker
-        if self.generate_ensemble is None:
-            return scene.last_speaker if scene.last_speaker in eligible else None
         if scene.last_speaker not in eligible:
             return eligible[0]
         return eligible[(eligible.index(scene.last_speaker) + 1) % len(eligible)]
@@ -223,25 +219,7 @@ class SceneService:
                                    discord_user_id=message.discord_user_id)
         scene.segments.append([spoken])
         turn_cast = self.turn_cast(speaker, message.tagged, eligible)
-        if self.generate_ensemble is not None:
-            await self.play_ensemble(channel, scene, speaker, turn_cast)
-            return
-        if not await self.speak(channel, scene, speaker, support=False):
-            return
-        scene.last_speaker = speaker
-        available_now = self.eligible(channel)
-        others = [cid for cid in turn_cast[1:] if cid in available_now]
-        if not others:
-            return
-        tagged_support = next((cid for cid in message.tagged if cid in others), None)
-        support = tagged_support or others[scene.support_index % len(others)]
-        scene.support_index += 1
-        if not await self.speak(channel, scene, support, support=True):
-            return
-        available_now = self.eligible(channel)
-        closer = next((cid for cid in others if cid != support and cid in available_now), None)
-        if closer:
-            await self.speak(channel, scene, closer, support=2)
+        await self.play_ensemble(channel, scene, speaker, turn_cast)
 
     @staticmethod
     def context(scene):
@@ -306,23 +284,6 @@ class SceneService:
             log.warning("Could not deliver an ensemble turn during %s (%s).", stage, type(error).__name__)
         finally:
             del self.playback[channel]
-
-    async def speak(self, channel, scene, speaker, *, support):
-        try:
-            line = (await self.generate(channel, speaker, PREMISE, self.context(scene), support,
-                                        tuple(scene.persona_facts.values()))).strip()
-            line = self.render_dialogue(scene, line)
-            if not line or line.rstrip(".").upper() == "PASS":
-                return False
-            sent_id = await self.send(channel, speaker, line[:1900])
-        except ModelQuotaExhausted:
-            return False
-        except Exception:
-            # Avoid logging user text, credentials, or provider error bodies.
-            log.warning("Could not deliver %s's %s turn.", self.cast[speaker], "supporting" if support else "direct")
-            return False
-        self.record_line(scene, speaker, line[:1900], sent_id)
-        return True
 
     def record_line(self, scene, speaker, line, sent_id):
         scene.segments[-1].append({"speaker": self.cast[speaker], "text": line})

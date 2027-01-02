@@ -54,11 +54,11 @@ def has_attack_video(text, videos):
     return any(line.strip() in videos for line in text.splitlines())
 
 
-def finish_attack_reply(output, selected, *, ensemble):
+def finish_attack_reply(output, selected):
     """Use only a clip approved for this reply, and keep its link when a draft omits it."""
     if selected is None and not ATTACK_MARKER.search(output):
         return output
-    reply = json.loads(output) if ensemble else {"lines": [{"text": output}]}
+    reply = json.loads(output)
     rows = reply["lines"]
     marker = f"[[attack:{selected}]]" if selected else None
     chosen = next((row for row in rows if marker and marker.casefold() in row["text"].casefold()), rows[0])
@@ -67,6 +67,4 @@ def finish_attack_reply(output, selected, *, ensemble):
     if marker:
         text = chosen["text"][:1780].rstrip()
         chosen["text"] = marker if text.rstrip(".").upper() == "PASS" else f"{text}\n{marker}".strip()
-    if ensemble:
-        return json.dumps(reply, ensure_ascii=False)
-    return chosen["text"]
+    return json.dumps(reply, ensure_ascii=False)

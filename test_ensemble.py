@@ -24,9 +24,9 @@ def turn(*lines):
 class EnsemblePromptTests(unittest.TestCase):
     def test_attack_reply_uses_only_the_tool_approved_clip(self):
         draft = turn(("C001", "Watch this. [[attack:C003]]"))
-        stripped = finish_attack_reply(draft, None, ensemble=True)
+        stripped = finish_attack_reply(draft, None)
         self.assertEqual(parse_ensemble(stripped, "C001", ("C001",)), [("C001", "Watch this.")])
-        approved = finish_attack_reply(draft, "C001", ensemble=True)
+        approved = finish_attack_reply(draft, "C001")
         self.assertEqual(parse_ensemble(approved, "C001", ("C001",)), [
             ("C001", "Watch this.\n[[attack:C001]]"),
         ])
@@ -53,7 +53,7 @@ class EnsemblePromptTests(unittest.TestCase):
         self.assertEqual(image["image_url"], base + item["filename"])
         self.assertFalse(gallery.seen)
         self.assertIsNone(gallery.offer())
-        output = gallery.ensure_shown(turn(("C001", "Look at those branches.")), ensemble=True)
+        output = gallery.ensure_shown(turn(("C001", "Look at those branches.")))
         line = parse_ensemble(output, "C001", ("C001",))[0][1]
         self.assertIn("[[fan-art:FA001]]", line)
         gallery.posted(link_portraits(line, (), "", fan_art=gallery.available_art(), fan_art_cdn=base))
@@ -255,8 +255,8 @@ class EnsembleSceneTests(unittest.IsolatedAsyncioTestCase):
         async def react(channel, cid, message_id, emoji):
             reactions.append((channel, cid, message_id, emoji))
 
-        service = SceneService(1, 2, None, send, available=lambda _: ("C001", "C003"),
-                               generate_ensemble=generate, react=react)
+        service = SceneService(1, 2, generate, send, available=lambda _: ("C001", "C003"),
+                               react=react)
         await service.handle(Incoming(1, 1, 2, 3, "Hello.", tagged=("C001",)))
         self.assertEqual(posted, [("C001", "First."), ("C003", "Second."), ("C001", "Third.")])
         self.assertEqual(reactions, [(2, "C003", 101, "😂")])
@@ -278,8 +278,7 @@ class EnsembleSceneTests(unittest.IsolatedAsyncioTestCase):
         async def send(channel, cid, line):
             return 80 + len(selected)
 
-        service = SceneService(1, 2, None, send, cast=cast, available=lambda _: eligible,
-                               generate_ensemble=generate)
+        service = SceneService(1, 2, generate, send, cast=cast, available=lambda _: eligible)
         with patch("scene_service.random.sample", return_value=["C010"]) as sample:
             await service.handle(Incoming(1, 1, 2, 3, "Hello.", tagged=("C011", "C009", "C003", "C009")))
             sample.assert_called_once_with(
@@ -309,7 +308,7 @@ class EnsembleSceneTests(unittest.IsolatedAsyncioTestCase):
         def render(line, candidates):
             return link_portraits(line, (), "", fan_art=candidates, fan_art_cdn=base)
 
-        service = SceneService(1, 2, None, send, generate_ensemble=generate, render_line=render,
+        service = SceneService(1, 2, generate, send, render_line=render,
                                gallery_factory=lambda: FanArtRotation(catalog, base))
         with patch("fan_art.random.randrange", return_value=0):
             await service.handle(Incoming(1, 1, 2, 3, "Show me art.", addressed="C001"))
@@ -388,8 +387,8 @@ class EnsembleSceneTests(unittest.IsolatedAsyncioTestCase):
             posted.append((cid, line))
             return len(posted)
 
-        service = SceneService(1, 2, None, send, available=lambda channel: ("C001", "C003"),
-                               generate_ensemble=generate, typing_batch=typing)
+        service = SceneService(1, 2, generate, send, available=lambda channel: ("C001", "C003"),
+                               typing_batch=typing)
         incoming = Incoming(10, 1, 2, 3, "Where are we?", addressed="C001")
         await asyncio.gather(service.handle(incoming), service.handle(incoming))
         self.assertEqual(len(generated), 1)
@@ -409,7 +408,7 @@ class EnsembleSceneTests(unittest.IsolatedAsyncioTestCase):
         async def send(channel, cid, line):
             return len(leads)
 
-        service = SceneService(1, 2, None, send, generate_ensemble=generate)
+        service = SceneService(1, 2, generate, send)
         await service.handle(Incoming(1, 1, 2, 3, "Anyone there?"))
         await service.handle(Incoming(2, 1, 2, 3, "Captain!", addressed="C009"))
         await service.handle(Incoming(3, 1, 2, 3, "Where do we go?"))
@@ -443,7 +442,7 @@ class EnsembleSceneTests(unittest.IsolatedAsyncioTestCase):
             posted.append(line)
             return len(posted)
 
-        service = SceneService(1, 2, None, send, generate_ensemble=generate, typing_batch=typing)
+        service = SceneService(1, 2, generate, send, typing_batch=typing)
         initial = asyncio.create_task(service.handle(Incoming(1, 1, 2, 3, "A clue?", addressed="C001")))
         await asyncio.wait_for(supporting_started.wait(), 1)
         # A bystander who has not joined the scene does not interrupt playback.

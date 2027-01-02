@@ -10,11 +10,11 @@ from unittest.mock import patch
 
 import yaml
 
-from discord_service import accessible, addressing, character_reply, paced_reply, player_name, read_environment, show_typing, TOKEN_NAMES
+from discord_service import accessible, addressing, player_name, read_environment, show_typing, TOKEN_NAMES
 from build_profiles import extract_character_titles
 from discord_config import load_common_knowledge, read_config, relevant_knowledge
 from model_prompt import wire_request
-from model_client import payload
+from ensemble import ensemble_payload
 from remembered_facts import RememberedFacts, parse_remember, remember_reply
 from scene_service import CUSTOMER_SERVICE, IDLE_SECONDS, Incoming, SceneService
 
@@ -26,21 +26,16 @@ class SceneTests(unittest.IsolatedAsyncioTestCase):
         self.persona_facts = []
         self.posts = []
         self.fail_next = False
-        self.skip_support = False
-        self.allow_closer = False
-        self.closer_calls = []
+        self.line_count = 2
 
-        async def generate(channel, cid, premise, transcript, support, player_facts):
-            if support == 2:
-                self.closer_calls.append((cid, transcript))
-                if not self.allow_closer:
-                    return "PASS"
-            self.calls.append((cid, transcript, support))
+        async def generate(channel, cid, cast, premise, transcript, player_facts):
+            self.calls.append((cid, transcript))
             self.persona_facts.append(player_facts)
             if self.fail_next:
                 self.fail_next = False
                 raise RuntimeError("private provider error")
-            return "PASS" if support and self.skip_support else f"Line from {cid}"
+            return json.dumps({"lines": [{"speaker": speaker, "text": f"Line from {speaker}"}
+                                         for speaker in cast[:self.line_count]]})
 
         async def send(channel, cid, line):
             self.posts.append((channel, cid, line))
@@ -59,7 +54,7 @@ class SceneTests(unittest.IsolatedAsyncioTestCase):
         await self.event(2, addressed="C003")
         self.assertEqual(self.posts[0][1], "C003")
         self.assertEqual(len(self.posts), 2)
-        self.assertEqual(self.calls[1][1][-1]["speaker"], "Nene")
+        self.assertEqual(self.calls[0][1][-1]["addressed"], "Nene")
 
     async def test_ignore_dms_automated_other_guild_and_channel(self):
         for i, changes in enumerate(({"guild_id": None}, {"automated": True},
@@ -72,10 +67,10 @@ class SceneTests(unittest.IsolatedAsyncioTestCase):
         await self.event(2, user=11)
         self.assertEqual(len(self.posts), 2)
         await self.event(3)
-        self.assertEqual(self.posts[2][1], "C003")
+        self.assertEqual(self.posts[2][1], "C009")
         await self.event(4, user=11, reply_to=1002)
         self.assertEqual(self.posts[4][1], self.posts[1][1])
-        self.assertEqual(self.calls[4][1][-1]["speaker"], "Player 2")
+        self.assertEqual(self.calls[2][1][-1]["speaker"], "Player 2")
 
     async def test_expiry_does_not_count_bot_activity_and_resets_context(self):
         await self.event(1, addressed="C001", text="Old premise")
@@ -85,7 +80,7 @@ class SceneTests(unittest.IsolatedAsyncioTestCase):
         await self.event(3)
         self.assertEqual(self.posts[2:], [])
         await self.event(4, addressed="C009", text="New premise")
-        self.assertEqual(self.calls[2][1], [{"speaker": "Player 1", "addressed": "Captain",
+        self.assertEqual(self.calls[1][1], [{"speaker": "Player 1", "addressed": "Captain",
                                              "text": "New premise"}])
 
     async def test_sweep_expires_the_scene_thread_silently(self):
@@ -97,7 +92,7 @@ class SceneTests(unittest.IsolatedAsyncioTestCase):
         await self.service.expire_idle()
         self.assertNotIn(3, self.service.scenes)
         self.assertEqual(self.posts[2:], [])
-        self.assertEqual(len(self.calls), 2)
+        self.assertEqual(len(self.calls), 1)
 
     async def test_custom_scene_timeout_controls_sweep(self):
         self.service.idle_seconds = 15 * 60
@@ -134,13 +129,13 @@ class SceneTests(unittest.IsolatedAsyncioTestCase):
         await self.event(1, addressed="C001", text="Duplicate")
         await self.event(2, addressed="C009", channel_id=3, parent_id=2, text="Thread")
         self.assertEqual(len(self.posts), 4)
-        self.assertEqual(self.calls[2][1][-1]["text"], "Thread")
-        self.assertEqual(len(self.calls[2][1]), 1)
+        self.assertEqual(self.calls[1][1][-1]["text"], "Thread")
+        self.assertEqual(len(self.calls[1][1]), 1)
 
     async def test_duplicate_gateway_deliveries_create_one_turn(self):
         await asyncio.gather(*(self.event(1, addressed="C001") for _ in range(3)))
         self.assertEqual(len(self.service.scenes), 1)
-        self.assertEqual(len(self.calls), 2)
+        self.assertEqual(len(self.calls), 1)
         self.assertEqual(len(self.posts), 2)
 
     async def test_discord_managed_mode_discoveries_across_channels_only_in_own_guild(self):
@@ -150,32 +145,28 @@ class SceneTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(set(self.service.scenes), {3})
         self.assertEqual(self.posts[0][1], "C003")
 
-    async def test_support_can_pass_and_failed_primary_never_starts_support(self):
+    async def test_failed_ensemble_posts_nothing_and_next_turn_can_use_one_line(self):
         self.fail_next = True
         with self.assertLogs("scene_service", level="WARNING"):
             await self.event(1, addressed="C001")
         self.assertEqual(len(self.calls), 1)
         self.assertFalse(self.posts)
-        self.skip_support = True
+        self.line_count = 1
         await self.event(2, addressed="C001")
         self.assertEqual(len(self.posts), 1)
-        self.assertEqual(len(self.calls), 3)
-        self.assertFalse(self.closer_calls)
+        self.assertEqual(len(self.calls), 2)
 
-    async def test_third_character_reacts_to_support_and_cast_yields(self):
-        self.allow_closer = True
+    async def test_three_speakers_share_one_generation(self):
+        self.line_count = 3
         await self.event(1, addressed="C001")
         self.assertEqual([cid for _, cid, _ in self.posts], ["C001", "C003", "C009"])
-        [(cid, transcript)] = self.closer_calls
-        self.assertEqual(cid, "C009")
-        self.assertEqual(transcript[-1]["speaker"], "Nene")
-        self.assertEqual(len(self.calls), 3)
+        self.assertEqual(len(self.calls), 1)
 
     async def test_default_history_keeps_five_complete_prior_exchanges(self):
         await self.event(1, addressed="C001", text="Turn 1")
         for i in range(2, 9):
             await self.event(i, text=f"Turn {i}")
-        direct = [transcript for _, transcript, support in self.calls if not support][-1]
+        direct = self.calls[-1][1]
         self.assertEqual([row["text"] for row in direct if "addressed" in row],
                          [f"Turn {i}" for i in range(3, 9)])
         self.assertEqual(len(direct), 16)
@@ -185,8 +176,7 @@ class SceneTests(unittest.IsolatedAsyncioTestCase):
         self.service.max_prior_scene_segments = 0
         await self.event(1, addressed="C001", text="Opening.")
         await self.event(2, text="Follow-up.")
-        self.assertEqual([row["text"] for row in self.calls[-2][1]], ["Follow-up."])
-        self.assertEqual(len(self.calls[-1][1]), 2)
+        self.assertEqual([row["text"] for row in self.calls[-1][1]], ["Follow-up."])
 
     async def test_channel_availability_limits_direct_and_supporting_speakers(self):
         self.service.available = lambda channel: {
@@ -210,7 +200,7 @@ class SceneTests(unittest.IsolatedAsyncioTestCase):
         await self.event(1, addressed="C001")
         current[:] = ["C001", "C009"]
         await self.event(2)
-        self.assertEqual([cid for _, cid, _ in self.posts], ["C001", "C003", "C001", "C009"])
+        self.assertEqual([cid for _, cid, _ in self.posts], ["C001", "C003", "C009", "C001"])
 
     async def test_supplied_name_and_familiarity_follow_only_their_scene(self):
         await self.event(1, addressed="C001", persona_fact="Treat {display_name} as familiar.",
@@ -218,7 +208,7 @@ class SceneTests(unittest.IsolatedAsyncioTestCase):
         await self.event(2, user=11, addressed="C001", channel_id=3, parent_id=2)
         self.assertEqual(self.calls[0][1][0]["speaker"], "Discord name")
         self.assertEqual(self.persona_facts[0], ("Treat Discord name as familiar.",))
-        self.assertEqual(self.persona_facts[2], ())
+        self.assertEqual(self.persona_facts[1], ())
 
     async def test_unconfigured_person_uses_discord_display_name(self):
         await self.event(1, addressed="C003", display_name="Rowan")
@@ -227,51 +217,6 @@ class SceneTests(unittest.IsolatedAsyncioTestCase):
 
 
 class TypingTests(unittest.IsolatedAsyncioTestCase):
-    async def test_supporting_bot_types_only_if_it_has_a_reply(self):
-        for line, expected in (("PASS", ["generate"]), ("  ", ["generate"]),
-                               ("I have an idea.", ["generate", "typing"])):
-            actions = []
-
-            async def generate():
-                actions.append("generate")
-                return line
-
-            async def pace(destination, http_error, ready_line):
-                actions.append("typing")
-                return await ready_line()
-
-            self.assertEqual(await character_reply(None, RuntimeError, generate, True, pace=pace), line)
-            self.assertEqual(actions, expected)
-
-    async def test_fast_reply_waits_under_indicator_and_slow_reply_sends_immediately(self):
-        actions = []
-        now = 0
-
-        class Destination:
-            @asynccontextmanager
-            async def typing(self):
-                actions.append("start")
-                try:
-                    yield
-                finally:
-                    actions.append("stop")
-
-        async def sleep(seconds):
-            actions.append(seconds)
-
-        for model_seconds, expected in ((1, ["start", 3.5, "stop"]),
-                                        (8, ["start", "stop"])):
-            async def generate():
-                nonlocal now
-                now += model_seconds
-                return "x" * 70
-
-            actions.clear()
-            result = await paced_reply(Destination(), RuntimeError, generate,
-                                       clock=lambda: now, sleep=sleep)
-            self.assertEqual(result, "x" * 70)
-            self.assertEqual(actions, expected)
-
     async def test_typing_wraps_generation(self):
         actions = []
 
@@ -397,11 +342,11 @@ class GatewayTests(unittest.TestCase):
                 "identity": {"species": "Sapien", "affiliation": "Identifies as a Werewolf",
                              "evidence": ["identity-citation"]},
                 "selected": ["sample line"], "all": "full dialogue"}
-        request = payload("C001", cast, {"premise": "A trail."}, [])
+        request = ensemble_payload({"C001": dict(cast, name="Lantern")}, "C001", "A trail.", [], {})
         content = wire_request(request)["input"][1]["content"]
         self.assertIn("Practical", content)
         self.assertIn("Thinks the trail is safe.", content)
-        self.assertEqual(yaml.safe_load(content)["character_identity"],
+        self.assertEqual(yaml.safe_load(content)["characters_by_id"]["C001"]["identity"],
                          {"species": "Sapien", "affiliation": "Identifies as a Werewolf"})
         for metadata in ("median_characters", "original line", "test-citation",
                          "identity-citation", "build-tag", "sample line", "full dialogue"):
@@ -461,10 +406,9 @@ class GatewayTests(unittest.TestCase):
         selected = relevant_knowledge(actor, transcript)
         common = {"hunters": [{"id": f"C{key}", "title": value["EN"]} for key, value in titles.items()],
                   "facts": ["A shared fact."]}
-        request = payload("C001", selected, {"premise": "A trail."}, transcript,
-                          common_knowledge=common)
+        request = ensemble_payload({"C001": dict(selected, name="Lantern")}, "C001", "A trail.", transcript, common)
         private = yaml.safe_load(wire_request(request)["input"][1]["content"])
-        self.assertEqual(len(private["knowledge"]), 20)
+        self.assertEqual(len(private["characters_by_id"]["C001"]["private_knowledge"]), 20)
         self.assertEqual(yaml.safe_load(wire_request(request)["input"][0]["content"][0]["text"])["common_knowledge"], common)
 
     def test_knowledge_caps_apply_to_baseline_and_relevant_facts(self):

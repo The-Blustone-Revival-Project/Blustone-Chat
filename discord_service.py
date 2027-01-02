@@ -25,7 +25,7 @@ from ensemble import ensemble_payload, parse_ensemble
 from erasure_stores import ErasureStores, ExportReviewRequired, explicit_id
 from fan_art import FanArtRotation, load_fan_art
 from hunter_variants import identity_cards
-from model_client import CAST, MODEL, ROOT, ModelQuotaExhausted, ModelTemporarilyUnavailable, payload, respond
+from model_client import CAST, MODEL, ROOT, ModelQuotaExhausted, ModelTemporarilyUnavailable, respond
 from model_prompt import DEVELOPER_BANTER, SCENE_CACHE_OPTIONS, yaml_prompt
 from portraits import OfficialPortraits, link_portraits, linked_portrait_urls, load_portrait_alternates
 from player_feedback import (
@@ -364,17 +364,6 @@ async def show_typing(destination, http_error):
             yield True
 
 
-async def paced_reply(destination, http_error, generate, *, clock=time.monotonic, sleep=asyncio.sleep):
-    async with show_typing(destination, http_error) as visible:
-        started = clock()
-        line = await generate()
-        target = typing_delay(line)
-        remaining = target - (clock() - started)
-        if visible and remaining > 0:
-            await sleep(remaining)
-        return line
-
-
 def typing_delay(line):
     return min(7.0, 2.5 + len(line) / 35)
 
@@ -428,20 +417,6 @@ async def ensemble_typing(destination_for, http_error, lines, interrupted, elaps
         for task in all_tasks:
             task.cancel()
         await asyncio.gather(*all_tasks, return_exceptions=True)
-
-
-async def character_reply(destination, http_error, generate, supporting, *, pace=paced_reply):
-    if not supporting:
-        return await pace(destination, http_error, generate)
-
-    line = await generate()
-    if not line.strip() or line.strip().rstrip(".").upper() == "PASS":
-        return line
-
-    async def ready_line():
-        return line
-
-    return await pace(destination, http_error, ready_line)
 
 
 def read_environment():
@@ -499,7 +474,7 @@ def accessible(client, guild_id, channel, discord):
     return channel.get_member(client.user.id) is not None or bool(cached and cached.me)
 
 
-async def run(discord, config, cast, common_knowledge, known_users, fan_art, reply_mode="ensemble", *,
+async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
               scene_log_dir=None, portrait_alternates=(), attack_videos=None,
               memory_db=ROOT / "remembered-facts.sqlite3", fan_art_tool=False, readyz_address=None, pv=None,
               enable_erasure=False, enable_notifications=False, mode="combined"):
@@ -1037,7 +1012,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
                       "facts": tuple(dict.fromkeys(facts))}
             return selected, common
 
-        async def reply_with_portraits(channel, cid, request, transcript, *, ensemble_cast=None):
+        async def reply_with_portraits(channel, cid, request, transcript, *, ensemble_cast):
             scene = service.scenes[channel]
             gallery = scene.fan_art
             gallery.attach(request, tool_turn=scene.turn_id if fan_art_tool else None)
@@ -1056,27 +1031,24 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
                 return yaml_prompt({"available": False})
 
             def finish(output):
-                return finish_attack_reply(output, selected_video, ensemble=ensemble_cast is not None)
+                return finish_attack_reply(output, selected_video)
 
             if attack_videos:
                 functions.append((ATTACK_VIDEO_TOOL, find_attack_video))
             draft = await request_model(guild_id, channel, cid, request, functions=functions)
             if fan_art_tool and gallery.pending is not None and gallery.pending["id"] not in gallery.seen:
-                if ensemble_cast is not None:
-                    parse_ensemble(draft, cid, ensemble_cast)
-                return finish(gallery.ensure_shown(draft, ensemble=ensemble_cast is not None))
+                parse_ensemble(draft, cid, ensemble_cast)
+                return finish(gallery.ensure_shown(draft))
             choices = portraits.selected(draft)
             if set(choices) <= set(recent):
                 return finish(draft)
-            if ensemble_cast is not None:
-                original = parse_ensemble(draft, cid, ensemble_cast)
+            original = parse_ensemble(draft, cid, ensemble_cast)
             portraits.attach(request, (*choices, *recent), draft=draft)
             try:
                 revised = await request_model(guild_id, channel, cid, request)
-                if ensemble_cast is not None:
-                    revised_lines = parse_ensemble(revised, cid, ensemble_cast)
-                    if [speaker for speaker, _ in revised_lines] != [speaker for speaker, _ in original]:
-                        return finish(draft)
+                revised_lines = parse_ensemble(revised, cid, ensemble_cast)
+                if [speaker for speaker, _ in revised_lines] != [speaker for speaker, _ in original]:
+                    return finish(draft)
                 if portraits.selected(revised) == choices:
                     return finish(revised)
             except ModelQuotaExhausted:
@@ -1084,19 +1056,6 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
             except (RuntimeError, ValueError) as error:
                 log.warning("Could not appraise an official portrait (%s).", type(error).__name__)
             return finish(draft)
-
-        async def generate(channel, cid, premise, transcript, supporting, player_facts):
-            if not can_send(channel, cid):
-                raise RuntimeError("The speaker is no longer available in the scene.")
-            selected, common = await context((cid,), transcript)
-            request = payload(cid, selected[cid], {"premise": premise}, transcript, supporting,
-                              common_knowledge=common, player_facts=player_facts)
-
-            async def model_reply():
-                return await reply_with_portraits(channel, cid, request, transcript)
-
-            destination = destination_for(channel, cid)
-            return await character_reply(destination, discord.HTTPException, model_reply, supporting)
 
         async def generate_ensemble(channel, addressed, eligible, premise, transcript, player_facts):
             selected, common = await context(eligible, transcript)
@@ -1135,10 +1094,9 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
                 except discord.HTTPException as error:
                     log.warning("Discord rejected a hunter reaction (hunter=%s status=%s).", cid, error.status)
 
-        service = SceneService(guild_id, None, generate, send,
+        service = SceneService(guild_id, None, generate_ensemble, send,
                                cast=characters,
                                available=available,
-                               generate_ensemble=generate_ensemble if reply_mode == "ensemble" else None,
                                typing_batch=typing_batch, render_line=render_line, gallery_factory=make_gallery,
                                log_factory=make_log if scene_log_dir is not None else None, react=react,
                                max_hunter_bots=config.max_hunter_bots,
@@ -1294,7 +1252,6 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, rep
                      len(config.developer_discord_ids))
         armed.set()
         log.info("Connected %s bots across %s Discord guilds.", len(clients), len(guilds))
-        log.info("Scene reply mode: %s", reply_mode)
         if scene_log_dir is not None:
             log.info("Production scene transcripts are written to %s.", scene_log_dir / "production")
         log.info("Sole Discord message listener: %s", config.names[CUSTOMER_SERVICE])
@@ -1430,7 +1387,6 @@ def parse_args(argv=None):
     parser.add_argument("--config", type=Path, help="Private JSON configuration file.")
     parser.add_argument("--private-knowledge", type=Path, default=ROOT / "common-knowledge.json",
                         help="Optional private common knowledge JSON file.")
-    parser.add_argument("--reply-mode", choices=("ensemble", "sequential"), default="ensemble")
     parser.add_argument("--fan-art-tool", action="store_true", help="Enable the experimental on-demand fan art tool.")
     parser.add_argument("--full-voice", action="store_true", help="Use experimental full-dialogue English voice directions.")
     parser.add_argument("--scene-log-dir", type=Path, default=ROOT / "scene-logs")
@@ -1483,7 +1439,7 @@ def main():
             log.info("Chat execution mode: %s", args.mode)
             if worker_only and args.readyz_port:
                 log.info("The Chat readiness listener is disabled in worker mode.")
-            asyncio.run(run(discord, config, cast, common_knowledge, known_users, fan_art, args.reply_mode,
+            asyncio.run(run(discord, config, cast, common_knowledge, known_users, fan_art,
                             scene_log_dir=args.scene_log_dir, portrait_alternates=alternates,
                             attack_videos=attack_videos, memory_db=args.memory_db, fan_art_tool=args.fan_art_tool,
                             readyz_address=(args.readyz_host, args.readyz_port) if args.readyz_port else None, pv=pv,

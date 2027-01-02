@@ -129,21 +129,19 @@ class FanArtRotation:
 
         return FAN_ART_TOOL, draw
 
-    def ensure_shown(self, output, *, ensemble):
+    def ensure_shown(self, output):
         if self.pending is None or self.pending["id"] in self.seen:
             return output
         marker = f"[[fan-art:{self.pending['id']}]]"
-        reply = json.loads(output) if ensemble else {"lines": [{"text": output}]}
+        reply = json.loads(output)
         rows = reply["lines"]
         chosen = next((row for row in rows if marker.lower() in row["text"].lower()), rows[0])
         for row in rows:
             row["text"] = re.sub(re.escape(marker), "", row["text"], flags=re.IGNORECASE).strip()
         text = chosen["text"][:1650].rstrip()
         chosen["text"] = marker if text.rstrip(".").upper() == "PASS" else f"{text}\n{marker}".strip()
-        if ensemble:
-            reply["lines"] = [row for row in rows if row["text"]]
-            return json.dumps(reply, ensure_ascii=False)
-        return chosen["text"]
+        reply["lines"] = [row for row in rows if row["text"]]
+        return json.dumps(reply, ensure_ascii=False)
 
     def posted(self, text):
         items = self.offered or self.available_art()
