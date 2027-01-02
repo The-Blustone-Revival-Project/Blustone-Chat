@@ -403,7 +403,7 @@ def accessible(client, guild_id, channel, discord):
 
 async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
               scene_log_dir=None, portrait_alternates=(), attack_videos=None,
-              memory_db=ROOT / "remembered-facts.sqlite3", fan_art_tool=False, readyz_address=None, pv=None,
+              memory_db=ROOT / "remembered-facts.sqlite3", readyz_address=None, pv=None,
               enable_erasure=False, enable_notifications=False, mode="combined"):
     if mode not in ("combined", "serve", "worker"):
         raise ValueError("Invalid execution mode.")
@@ -943,10 +943,10 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
         async def reply_with_portraits(channel, cid, request, transcript, *, ensemble_cast):
             scene = service.scenes[channel]
             gallery = scene.fan_art
-            gallery.attach(request, tool_turn=scene.turn_id if fan_art_tool else None)
+            gallery.attach(request, tool_turn=scene.turn_id)
             recent = portraits.recent(transcript)
             portraits.attach(request, recent)
-            gallery_tool = gallery.offer() if fan_art_tool else None
+            gallery_tool = gallery.offer()
             functions = [gallery_tool] if gallery_tool is not None else []
             selected_video = None
 
@@ -964,7 +964,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
             if attack_videos:
                 functions.append((ATTACK_VIDEO_TOOL, find_attack_video))
             draft = await request_model(guild_id, channel, cid, request, functions=functions)
-            if fan_art_tool and gallery.pending is not None and gallery.pending["id"] not in gallery.seen:
+            if gallery.pending is not None and gallery.pending["id"] not in gallery.seen:
                 parse_ensemble(draft, cid, ensemble_cast)
                 return finish(gallery.ensure_shown(draft))
             choices = portraits.selected(draft)
@@ -1317,7 +1317,8 @@ def parse_args(argv=None):
     parser.add_argument("--config", type=Path, help="Private JSON configuration file.")
     parser.add_argument("--private-knowledge", type=Path, default=ROOT / "common-knowledge.json",
                         help="Optional private common knowledge JSON file.")
-    parser.add_argument("--fan-art-tool", action="store_true", help="Enable the experimental on-demand fan art tool.")
+    # Accept the existing production Compose command during upgrades. Always on demand.
+    parser.add_argument("--fan-art-tool", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--full-voice", action="store_true", help="Use experimental full-dialogue English voice directions.")
     parser.add_argument("--scene-log-dir", type=Path, default=ROOT / "scene-logs")
     parser.add_argument("--memory-db", type=Path, default=ROOT / "remembered-facts.sqlite3",
@@ -1371,7 +1372,7 @@ def main():
                 log.info("The Chat readiness listener is disabled in worker mode.")
             asyncio.run(run(discord, config, cast, common_knowledge, known_users, fan_art,
                             scene_log_dir=args.scene_log_dir, portrait_alternates=alternates,
-                            attack_videos=attack_videos, memory_db=args.memory_db, fan_art_tool=args.fan_art_tool,
+                            attack_videos=attack_videos, memory_db=args.memory_db,
                             readyz_address=(args.readyz_host, args.readyz_port) if args.readyz_port else None, pv=pv,
                             enable_erasure=os.environ.get("NATARA_ERASURE_ENABLED") == "1",
                             enable_notifications=os.environ.get("NATARA_NOTIFICATIONS_ENABLED") == "1", mode=args.mode))

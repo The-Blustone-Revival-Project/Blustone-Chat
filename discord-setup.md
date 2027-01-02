@@ -62,13 +62,11 @@ identity with write permission on that container.
 
 ## Fan art
 
-To try on-demand fan art in development, start the service with `--fan-art-tool`. The model can request one random unseen image for the current player turn. The service includes the image in the Discord reply and remembers it for follow-up discussion after it is posted. Requests without a tool call receive no unseen artwork.
+Set `fan_art_cdn_base_url` to the published fan art directory. The model can request one random unseen image per player turn with `show_random_fan_art`. Only a successful Discord post marks it seen for the scene. No unseen images are attached in advance. The old `--fan-art-tool` flag is accepted for existing deployments and has no effect.
 
-Set `fan_art_cdn_base_url` to the published fan art directory. The gallery starts at a random piece in each scene. The model receives the queued artwork and decides whether to show it. The gallery advances when a bot successfully posts the artwork. Player wording does not directly select or advance the queue.
+Set `fan_art_max_records` to zero to disable the tool. Any positive supported value enables one draw per turn. `fan_art_max_viewed_records` controls the number of recent images attached for follow-up discussion (default five, zero disables attachments).
 
-`fan_art_max_records` caps unseen images per model request and defaults to `1`. `fan_art_max_viewed_records` separately caps the recently viewed images attached from the scene and defaults to `5`. A piece stays classified as viewed for the life of the scene even if it falls out of the recent list. Set the unseen cap to `0` to disable fan art, or the viewed cap to `0` to omit images from scene history.
-
-To add more art, sign into Azure CLI and run this from the project folder:
+To add more art, sign into Azure CLI and run this from the project folder.
 
 ```powershell
 py publish_fan_art.py "D:\Path\To\Blustone\Art"

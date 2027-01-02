@@ -55,52 +55,31 @@ class FanArtRotation:
                  viewed_limit=DEFAULT_VIEWED_FAN_ART_LIMIT):
         self.catalog = catalog
         self.base_url = base_url
-        self.limit = min(limit, len(catalog)) if base_url else 0
-        self.index = random.randrange(len(catalog)) if self.limit else 0
+        self.enabled = bool(limit and catalog and base_url)
         self.seen = set()
         self.viewed = deque(maxlen=viewed_limit)
-        self.positions = {item["id"]: index for index, item in enumerate(catalog)}
-        self.offered = []
         self.tool_turn = None
-        self.tool_enabled = False
         self.pending = None
 
-    def candidates(self):
-        if not self.limit or len(self.seen) == len(self.catalog):
-            return []
-        unseen = []
-        for offset in range(len(self.catalog)):
-            item = self.catalog[(self.index + offset) % len(self.catalog)]
-            if item["id"] not in self.seen:
-                unseen.append(item)
-                if len(unseen) == self.limit:
-                    break
-        return unseen
-
     def available_art(self):
-        if self.tool_enabled:
-            return [*self.viewed, *([self.pending] if self.pending else [])]
-        return [*self.viewed, *self.candidates()]
+        items = list(self.viewed)
+        if self.pending and self.pending["id"] not in self.seen:
+            items.append(self.pending)
+        return items
 
     def url(self, item):
         return self.base_url + quote(item["filename"], safe="")
 
-    def attach(self, request, *, tool_turn=None):
-        if tool_turn is not None:
-            self.tool_enabled = True
-            if tool_turn != self.tool_turn:
-                self.tool_turn = tool_turn
-                self.pending = None
-            request["input"][-2]["content"]["fan_art_on_demand"] = True
-        unseen = [] if self.tool_enabled else self.candidates()
-        items = [*self.viewed, *unseen]
-        self.offered = items
+    def attach(self, request, *, tool_turn):
+        if tool_turn != self.tool_turn:
+            self.tool_turn = tool_turn
+            self.pending = None
+        items = list(self.viewed)
         if not items:
             return
         developer, user = request["input"][-2:]
         developer["content"]["fan_art"] = {
             "viewed": [f"[[fan-art:{item['id']}]]" for item in self.viewed],
-            "unseen": [f"[[fan-art:{item['id']}]]" for item in unseen],
         }
         depicted = {item["id"]: item["characters"] for item in items if item.get("characters")}
         if depicted:
@@ -111,14 +90,16 @@ class FanArtRotation:
         ]
 
     def offer(self):
-        if not self.limit or self.pending is not None or len(self.seen) == len(self.catalog):
+        if not self.enabled or self.pending is not None or len(self.seen) == len(self.catalog):
             return None
 
         def draw(arguments=None):
+            if self.pending is not None:
+                raise ValueError("Already selected artwork for this turn.")
             if arguments not in (None, {}):
                 raise ValueError("Unexpected gallery tool arguments.")
             self.pending = random.choice([item for item in self.catalog if item["id"] not in self.seen])
-            self.offered = self.available_art()
+
             details = {"show_in_reply": f"[[fan-art:{self.pending['id']}]]"}
             if self.pending.get("characters"):
                 details["depicted_characters"] = self.pending["characters"]
@@ -144,14 +125,12 @@ class FanArtRotation:
         return json.dumps(reply, ensure_ascii=False)
 
     def posted(self, text):
-        items = self.offered or self.available_art()
+        items = self.available_art()
         by_url = {self.url(item): item for item in items}
         urls = linked_portrait_urls(text, (), "", fan_art=items, fan_art_cdn=self.base_url)
         for url in urls:
             item = by_url[url]
-            if item["id"] not in self.seen:
-                self.seen.add(item["id"])
-                self.index = (self.positions[item["id"]] + 1) % len(self.catalog)
+            self.seen.add(item["id"])
             if item in self.viewed:
                 self.viewed.remove(item)
             self.viewed.append(item)

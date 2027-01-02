@@ -77,7 +77,10 @@ class EnsemblePromptTests(unittest.TestCase):
         self.assertEqual(identity_cards("C060"), identity_cards("C013"))
         request = ensemble_payload({"C013": actor}, "C013", "Gallery.", [], {})
         gallery = FanArtRotation([{"id": "FA001", "filename": "tree.jpg"}], "https://cdn.example.test/fan/")
-        gallery.attach(request)
+        gallery.attach(request, tool_turn=1)
+        gallery.offer()[1]()
+        gallery.posted("[Image](https://cdn.example.test/fan/tree.jpg)")
+        gallery.attach(request, tool_turn=2)
         prefix = wire_request(request)["input"][0]
         recent = portraits.recent([{"text": "[Image](https://cdn.example.test/official/C013.png)"}])
         self.assertEqual(recent, ("C013",))
@@ -99,28 +102,26 @@ class EnsemblePromptTests(unittest.TestCase):
                                               "Both twins lost their memories.")]
         self.assertEqual(list(lyla_knowledge(entries)), entries[1:])
 
-    def test_fan_art_uses_a_bounded_queue_independent_of_player_text(self):
+    def test_fan_art_never_preloads_unseen_images(self):
         base = "https://cdn.example.test/fan-made/"
         catalog = [{"id": "FA001", "filename": "tree.jpg"},
                    {"id": "FA002", "filename": "sleigh.jpg"}]
         actor = {"name": "Lantern", "profile": {"character_direction": "Practical", "locale_direction": []},
                  "knowledge": []}
-        for limit, expected in [(0, []), (1, [catalog[1]]), (2, [catalog[1], catalog[0]])]:
-            with patch("fan_art.random.randrange", return_value=1):
-                gallery = FanArtRotation(catalog, base, limit)
-            for text in ("Where is the volcano?", "Show FA001."):
+        for limit in (0, 1, 2):
+            gallery = FanArtRotation(catalog, base, limit)
+            for turn_id, text in enumerate(("Where is the volcano?", "Show FA001.")):
                 spoken = [{"addressed": "Lantern", "text": text}]
                 request = ensemble_payload({"C001": actor}, "C001", "Gallery.", spoken, {})
-                gallery.attach(request)
+                gallery.attach(request, tool_turn=turn_id)
                 wire = wire_request(request)
-                content = wire["input"][-1]["content"]
+                self.assertEqual(yaml.safe_load(wire["input"][-1]["content"])["spoken"], spoken)
+                self.assertNotIn("fan_art", yaml.safe_load(wire["input"][1]["content"]))
+                self.assertEqual(gallery.offer() is not None, bool(limit))
                 if limit:
-                    self.assertEqual([part["image_url"] for part in content if part["type"] == "input_image"],
-                                     [base + item["filename"] for item in expected])
-                    self.assertEqual(yaml.safe_load(content[0]["text"])["spoken"], spoken)
-                    self.assertIn("[[fan-art:FA002]]", yaml.safe_load(wire["input"][1]["content"])["fan_art"]["unseen"])
-                else:
-                    self.assertEqual(yaml.safe_load(content)["spoken"], spoken)
+                    gallery.offer()[1]()
+                    self.assertIsNone(gallery.offer())
+                    self.assertEqual(len(gallery.available_art()), 1)
         for invalid in (True, "1", -1, 11):
             with self.assertRaises(ValueError):
                 validate_fan_art_limit(invalid)
@@ -137,34 +138,40 @@ class EnsemblePromptTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 normalize_portrait_cdn(url)
 
-    def test_gallery_sends_five_recent_views_plus_one_unseen_by_default(self):
+    def test_gallery_only_attaches_five_recent_views_by_default(self):
         catalog = [{"id": f"FA{i:03}", "filename": f"{i}.jpg"} for i in range(1, 8)]
         base = "https://cdn.example.test/fan-made/"
-        with patch("fan_art.random.randrange", return_value=0):
-            gallery = FanArtRotation(catalog, base)
-            text_only_history = FanArtRotation(catalog, base, viewed_limit=0)
-        for item in catalog[:6]:
-            self.assertEqual(gallery.candidates(), [item])
-            gallery.posted(f"[Image]({gallery.url(item)})")
+        gallery = FanArtRotation(catalog, base)
+        text_only_history = FanArtRotation(catalog, base, viewed_limit=0)
+        with patch("fan_art.random.choice", side_effect=lambda items: items[0]):
+            for i, item in enumerate(catalog[:6]):
+                gallery.attach(
+                    {"input": [{"content": {}}, {"content": {}}]}, tool_turn=i)
+                gallery.offer()[1]()
+                gallery.posted(f"[Image]({gallery.url(item)})")
 
         actor = {"name": "Lantern", "profile": {"character_direction": "Practical", "locale_direction": []},
                  "knowledge": []}
         request = ensemble_payload({"C001": actor}, "C001", "Gallery.", [], {})
-        gallery.attach(request)
+        gallery.attach(request, tool_turn=7)
         self.assertEqual([part["image_url"] for part in request["input"][-1]["content"][1:]],
-                         [gallery.url(item) for item in catalog[1:]])
+                         [gallery.url(item) for item in catalog[1:6]])
         data = yaml.safe_load(wire_request(request)["input"][1]["content"])
-        self.assertEqual(data["fan_art"]["unseen"], ["[[fan-art:FA007]]"])
+        self.assertNotIn("unseen", data["fan_art"])
         self.assertEqual(len(data["fan_art"]["viewed"]), 5)
 
         gallery.posted(f"[Image]({gallery.url(catalog[1])})")
-        self.assertEqual(gallery.candidates(), [catalog[6]])
+        gallery.offer()[1]()
+        self.assertEqual(gallery.pending, catalog[6])
         self.assertEqual(list(gallery.viewed)[-1], catalog[1])
         gallery.posted(f"[Image]({gallery.url(catalog[6])})")
-        self.assertEqual(gallery.candidates(), [])
+        self.assertIsNone(gallery.offer())
         self.assertEqual(len(gallery.available_art()), 5)
+        with patch("fan_art.random.choice", return_value=catalog[0]):
+            text_only_history.offer()[1]()
         text_only_history.posted(f"[Image]({text_only_history.url(catalog[0])})")
-        self.assertEqual(text_only_history.available_art(), [catalog[1]])
+        self.assertEqual(text_only_history.available_art(), [])
+        self.assertEqual(text_only_history.seen, {"FA001"})
 
     def test_private_facts_are_grouped_by_owner_and_shared_lore_appears_once(self):
         def actor(name, fact):
@@ -192,7 +199,7 @@ class EnsemblePromptTests(unittest.TestCase):
                                   "C003", "The gallery.", [{"text": "Show me."}], lore,
                                   player_facts=["A fact about the current player."])
         gallery = FanArtRotation([{"id": "FA001", "filename": "tree.jpg"}], "https://cdn.example.test/")
-        gallery.attach(second)
+        gallery.attach(second, tool_turn=1)
         first, second = wire_request(first), wire_request(second)
         self.assertEqual([message["role"] for message in first["input"]], ["developer", "developer", "user"])
         self.assertEqual(first["input"][0], second["input"][0])
@@ -203,7 +210,7 @@ class EnsemblePromptTests(unittest.TestCase):
         turn = yaml.safe_load(second["input"][1]["content"])
         self.assertEqual(turn["max_lines"], 4)
         self.assertEqual(turn["present_player_facts"], ["A fact about the current player."])
-        self.assertIn("fan_art", turn)
+        self.assertNotIn("fan_art", turn)
 
     def test_yaml_round_trip_keeps_player_text_inside_its_field(self):
         actor = {"name": "Nene", "profile": {"character_direction": "Direct", "locale_direction": []},
@@ -295,7 +302,10 @@ class EnsembleSceneTests(unittest.IsolatedAsyncioTestCase):
 
         async def generate(channel, addressed, eligible, premise, context, player_facts):
             gallery = service.scenes[channel].fan_art
-            offered.append(gallery.candidates()[0]["id"])
+            gallery.attach({"input": [{"content": {}}, {"content": {}}]}, tool_turn=len(offered))
+            with patch("fan_art.random.choice", side_effect=lambda items: items[0]):
+                gallery.offer()[1]()
+            offered.append(gallery.pending["id"])
             line = "Spoken dialogue." if len(offered) == 1 else f"Look! [[fan-art:{offered[-1]}]]"
             return turn((addressed, line))
 
@@ -310,8 +320,7 @@ class EnsembleSceneTests(unittest.IsolatedAsyncioTestCase):
 
         service = SceneService(1, 2, generate, send, render_line=render,
                                gallery_factory=lambda: FanArtRotation(catalog, base))
-        with patch("fan_art.random.randrange", return_value=0):
-            await service.handle(Incoming(1, 1, 2, 3, "Show me art.", addressed="C001"))
+        await service.handle(Incoming(1, 1, 2, 3, "Show me art.", addressed="C001"))
         with self.assertLogs("scene_service", level="WARNING"):
             await service.handle(Incoming(2, 1, 2, 3, "Another."))
         await service.handle(Incoming(3, 1, 2, 3, "Your turn."))
@@ -320,7 +329,7 @@ class EnsembleSceneTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("[Image]", posted[0])
         self.assertIn(base + "tree.jpg", posted[1])
         self.assertIn(base + "sleigh.jpg", posted[2])
-        self.assertEqual(service.scenes[2].fan_art.candidates(), [])
+        self.assertIsNone(service.scenes[2].fan_art.offer())
         self.assertEqual(service.scenes[2].fan_art.available_art(), catalog)
 
     async def test_discord_embeds_only_catalog_portraits_when_permitted(self):
