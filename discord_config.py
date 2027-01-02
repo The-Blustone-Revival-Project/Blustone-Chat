@@ -194,6 +194,7 @@ def load_actors(config, *, full_voice=False):
     exchanges = read_json(CATALOG_ROOT / "ensemble-exchanges.json")
     relationships = read_json(CATALOG_ROOT / "relationship-directions.json")
     requested = set(config.tokens) - {CUSTOMER_SERVICE}
+    roster = {cid: name for cid, name in config.names.items() if cid != CUSTOMER_SERVICE}
     cast = {}
     speech_file = "full-speech-directions.json" if full_voice else "speech-directions.json"
 
@@ -242,7 +243,7 @@ def load_actors(config, *, full_voice=False):
                 partners.setdefault(peer, set()).update(refs)
         comedy = directions.get(cid, {}).get("direction") or directions.get(cards[0], {}).get("direction")
         cast[cid] = {"name": config.names[cid], "partners": partners,
-                     "cast_names": {k: config.names[k] for k in requested},
+                     "cast_names": roster,
                      "exchanges": exchanges.get(cards[0], {}),
                      "relationships": relationships.get(cards[0], {}), "profile": {
             "comedy": comedy,
@@ -253,11 +254,34 @@ def load_actors(config, *, full_voice=False):
     return cast
 
 
+# Ordinary words in the roster need stronger evidence than a lowercase match.
+AMBIGUOUS_NAMES = {"bear", "bright", "hide", "joy", "scar", "sunny", "therapy", "captain", "lantern"}
+BOND = re.compile(r"\b(mother|father|daughter|son|sister|brother|parent|sibling|family|"
+                  r"rival|enemy|partner|friend|mentor|apprentice|lover|crush)\b", re.I)
+
+
+def named_connections(actor, topic, peers):
+    """Return the speaker's connections in mention order, never adding cast members."""
+    present = {identity_cards(cid)[0] for cid in peers}
+    known = set(actor.get("partners", {})) | set(actor.get("relationships", {}))
+    found = []
+    for cid, name in actor.get("cast_names", {}).items():
+        base = identity_cards(cid)[0]
+        if base not in known or not name:
+            continue
+        flags = 0 if name.casefold() in AMBIGUOUS_NAMES else re.I
+        match = re.search(r"(?<!\w)" + re.escape(name) + r"(?!\w)", topic, flags)
+        if match:
+            found.append((match.start(), -len(name), base))
+    ordered = dict.fromkeys(base for _, _, base in sorted(found))
+    return [(base, base in present) for base in ordered][:2]
+
+
 def relevant_knowledge(actor, transcript, limit=DEFAULT_KNOWLEDGE_LIMITS["limit"], *, remembered=(), peers=(),
                        max_roles=DEFAULT_KNOWLEDGE_LIMITS["max_roles"],
                        max_goals=DEFAULT_KNOWLEDGE_LIMITS["max_goals"]):
     """Select character-local facts without sending the whole archive."""
-    entries = actor["knowledge"]
+    entries = list(actor["knowledge"])
     def words(text):
         return set(re.findall(r"\w{4,}", text.casefold()))
 
@@ -279,6 +303,25 @@ def relevant_knowledge(actor, transcript, limit=DEFAULT_KNOWLEDGE_LIMITS["limit"
     recent -= words(actor.get("name", ""))
     for peer in peers:
         recent -= words(actor.get("cast_names", {}).get(peer, ""))
+
+    # A name can be enough to recall a bond. Keep the absent hunter out of
+    # the speaking cast and never import their private facts or acting cues.
+    connections = []
+    for peer, present in named_connections(actor, topic, peers):
+        name = actor["cast_names"].get(peer, "")
+        recent -= words(name)
+        refs = actor.get("partners", {}).get(peer, ())
+        linked = [i for i, entry in enumerate(entries) if entry["kind"] == "relationship"
+                  and entry.get("source") in refs]
+        bonds = [i for i in linked if BOND.search(entries[i]["fact"])]
+        dynamic = actor.get("relationships", {}).get(peer, {}).get("dynamic")
+        if bonds:
+            connections.append(min(bonds, key=lambda i: len(entries[i]["fact"])))
+        elif not present and dynamic:
+            connections.append(len(entries))
+            entries.append({"kind": "relationship", "fact": dynamic, "origin": "automated-review"})
+        elif not present and linked:
+            connections.append(min(linked, key=lambda i: len(entries[i]["fact"])))
 
     terms = [words(entry["fact"]) & recent for entry in entries]
     frequency = Counter(word for matches in terms for word in matches)
@@ -327,8 +370,9 @@ def relevant_knowledge(actor, transcript, limit=DEFAULT_KNOWLEDGE_LIMITS["limit"
                   and entry.get("origin") != "automated-review"]
     background.sort(key=lambda i: (rank(i), entries[i].get("origin") != "curated-lore", i))
     selected = select(background, min(6, limit // 2))
-    # Reserve at most two existing fact slots, one per scene partner. Prefer
-    # relevant episodes, then recurring dynamics over incidental encounters.
+    # Explicitly named bonds take priority within the same fact and episode limits.
+    selected.extend(select(dict.fromkeys(connections), min(2, limit - len(selected))))
+    # Spend spare relationship slots on topical incidents with scene partners.
     for peer in dict.fromkeys(identity_cards(other)[0] for other in peers):
         if len(selected) >= limit or selected_counts["relationship"] >= 2:
             break

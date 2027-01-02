@@ -6,6 +6,37 @@ from ensemble import ensemble_payload
 
 
 class CastTests(unittest.TestCase):
+    def test_mentioned_bond_is_private_and_does_not_enlarge_the_cast(self):
+        bond = dict(kind="relationship", fact="Iris is her mother.", source="scene/1",
+                    origin="automated-review")
+        actor = dict(name="Scout", knowledge=[bond], partners={"C071": {"scene/1"}},
+                     cast_names={"C071": "Iris", "C091": "Iris"},
+                     profile=dict(character_direction="Direct", locale_direction=[]))
+        rows = [dict(addressed="Scout", text="Has anybody seen Iris in the last hour?")]
+        selected = relevant_knowledge(actor, rows, limit=1)
+        self.assertEqual(selected["knowledge"], [bond])
+        request = ensemble_payload({"C003": selected}, "C003", "", rows, {})
+        speakers = request["input"][1]["content"]["characters_by_id"]
+        self.assertEqual(list(speakers), ["C003"])
+        self.assertEqual(speakers["C003"]["private_knowledge"][0]["fact"], bond["fact"])
+        self.assertFalse(relevant_knowledge(actor, rows, limit=0)["knowledge"])
+        for text in ("Iriswood", "Where is everyone?"):
+            self.assertFalse(relevant_knowledge(actor, [dict(text=text)])["knowledge"])
+        self.assertFalse(relevant_knowledge(actor, [dict(rows[0], earlier=True)])["knowledge"])
+
+    def test_named_dynamics_are_directional_bounded_and_do_not_leak(self):
+        names = {"C001": "Lantern", "C003": "Nene", "C009": "Captain"}
+        actor = dict(knowledge=[], cast_names=names, relationships={
+            cid: dict(dynamic=f"Trusts {name}.", play="Private acting cue") for cid, name in names.items()})
+        def retrieve(text, peers=()):
+            return [e["fact"] for e in relevant_knowledge(actor, [dict(text=text)], peers=peers)["knowledge"]]
+        self.assertEqual(retrieve("Nene, Captain and Lantern"), ["Trusts Nene.", "Trusts Captain."])
+        self.assertEqual(retrieve("a lantern"), [])
+        self.assertEqual(retrieve("Lantern", ["C059"]), [])
+        self.assertEqual(retrieve("Lantern"), ["Trusts Lantern."])
+        self.assertEqual(actor["knowledge"], [])
+
+
     def test_cast_names_and_casual_requests_do_not_import_episodes(self):
         role = dict(origin="curated-lore", kind="role", fact="Scout.")
         actor = dict(name="Hunter", cast_names={"C003": "Nene"},
