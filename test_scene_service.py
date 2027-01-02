@@ -48,6 +48,12 @@ class SceneTests(unittest.IsolatedAsyncioTestCase):
         values.update(changes)
         await self.service.handle(Incoming(message_id, **values))
 
+    async def test_developer_status_follows_the_author_of_each_turn(self):
+        await self.event(1, addressed="C001", verified_developer=True, display_name="Pat")
+        self.assertTrue(self.calls[-1][1][-1]["verified_developer"])
+        await self.event(2, user=22, addressed="C003", display_name="Pat")
+        self.assertNotIn("verified_developer", self.calls[-1][1][-1])
+
     async def test_only_direct_address_opens_scene(self):
         await self.event(1, reply_to=1001)
         self.assertEqual(self.posts, [])

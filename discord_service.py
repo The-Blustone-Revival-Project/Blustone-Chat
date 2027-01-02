@@ -1146,6 +1146,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
                                       message.author.id, content, tagged=tagged,
                                       reply_to=reference.message_id if reference else None,
                                       persona_fact=persona_fact,
+                                      verified_developer=str(message.author.id) in config.developer_discord_ids,
                                       display_name=player_name(message.author.display_name),
                                       original_text=message.content, discord_user_id=message.author.id))
 

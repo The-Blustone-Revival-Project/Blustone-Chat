@@ -74,6 +74,10 @@ def ensemble_payload(cast, addressed, premise, spoken, common_knowledge, *, play
     context = {"addressed_character": addressed, "characters_by_id": characters,
                "max_lines": line_limit}
     scene = {"premise": premise, "spoken": spoken}
+    # A verified participant from an earlier turn must not change how we
+    # treat another player, even if their display names are identical.
+    if spoken and spoken[-1].get("verified_developer") is True and not spoken[-1].get("earlier"):
+        context["current_player_direction"] = prompt("ensemble/developer-comedy")
     samples = examples(cast, addressed, spoken)
     if samples:
         context["acting_guidance"] = (

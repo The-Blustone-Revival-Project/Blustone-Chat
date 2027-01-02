@@ -30,9 +30,7 @@ def scene_messages(instructions, common_knowledge, turn, user, *, player_facts=(
     """Keep the reusable YAML prefix ahead of all turn-specific data."""
     prefix = {
         "instructions": " ".join((instructions, prompt("ensemble/hunter-catalog"),
-                                  prompt("ensemble/discord-style"), prompt("skills/portraits"),
-                                  "For players identified as verified developers in present_player_facts:",
-                                  prompt("shared/developer-recognition"))),
+                                  prompt("ensemble/discord-style"), prompt("skills/portraits"))),
         "fan_art_instructions": prompt("skills/fan-art"),
         "attack_video_instructions": prompt("skills/attack-videos"),
         "common_knowledge": common_knowledge or {},

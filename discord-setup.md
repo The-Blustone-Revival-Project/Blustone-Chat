@@ -131,7 +131,7 @@ The image includes the UTF-8 Markdown files in `prompts/`. Edit these defaults i
 For a live experiment, copy only the file you want to change into the same relative location under the trusted config directory. For example, copy `prompts/developer/direction.md` to `docker-config/prompts/developer/direction.md` when using the default Compose paths. The container reads `/config/prompts` through its existing read-only mount. Outside Docker set `BLUSTONE_PROMPT_DIR` to the override directory before starting the service.
 
 - Edit `customer-service/direction.md` for ordinary support and guild replies, or `developer/direction.md` for private developer conversations.
-- Edit `ensemble/direction.md` for the coordinated scene. Both Natara and the cast use `shared/developer-recognition.md`.
+- Edit `ensemble/direction.md` for the coordinated scene. Natara uses `shared/developer-recognition.md`. Hunters use `ensemble/developer-comedy.md` only on a verified developer’s own turn. The Discord account ID controls this, even in mixed scenes.
 - Files under `skills/` include instructions for tools and separate tasks such as catalog matching. General guidance can be present even when a tool is unavailable. Guild supply instructions require a public proposal handler, and announcement guidance requires broadcasts to be enabled.
 
 Save edits by replacing the file atomically. Each new request reads the applicable overrides. Remove the override to restore the packaged version. Empty, unreadable or invalid UTF-8 files produce a warning and use the packaged version. A valid override continues to shadow the bundled file across deployments. Keep these files operator-controlled and free of secrets.

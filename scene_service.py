@@ -49,6 +49,7 @@ class Incoming:
     original_text: str | None = None
     discord_user_id: int | None = None
     tagged: tuple[str, ...] = ()
+    verified_developer: bool = False
 
 
 @dataclass
@@ -212,6 +213,8 @@ class SceneService:
                 scene.persona_facts[message.author_id] = message.persona_fact.replace("{display_name}", name)
         spoken = {"speaker": scene.participants[message.author_id],
                   "addressed": self.cast[speaker], "text": message.text}
+        if message.verified_developer:
+            spoken["verified_developer"] = True
         scene.turn_id = message.message_id
         if message.discord_user_id is not None:
             actor, occurred = str(message.discord_user_id), snowflake_ns(message.message_id)
