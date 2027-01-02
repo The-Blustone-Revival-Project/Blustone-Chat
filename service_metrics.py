@@ -57,7 +57,15 @@ _phase = ContextVar("chat_phase", default="initial")
 _AUXILIARY = {"nickname_review", "public_feedback_topic", "player_feedback", "supply_matches"}
 _TOOLS = {"find_portraits", "show_random_fan_art", "find_attack_video", "get_policy_links",
           "current_channel_broadcasts", "propose_channel_subscription", "review_player_feedback",
-          "close_player_feedback", "manage_blustone", "get_my_capabilities", "read_world_settings", "check_requested_nickname", "propose_world_supplies"}
+          "close_player_feedback", "write_world_settings", "register_world", "write_platform_settings",
+          "read_account", "read_notifications", "write_notifications", "open_panel", "read_world_details",
+          "review_operator_agreement", "transfer_world", "set_world_disabled", "set_world_maintenance",
+          "set_world_crowded", "set_world_new", "write_administrator", "set_player_freeze",
+          "send_game_mail", "send_supplies", "sync_account_photo", "set_supply_time", "set_preferred_world",
+          "reset_world_save", "sign_out_devices", "request_account_export", "request_account_deletion",
+          "cancel_account_deletion", "read_catalog", "read_administrators",
+          "list_my_resources", "read_platform_settings", "publish_broadcast",
+          "list_guild_subscriptions", "clear_channel_subscriptions", "test_channel_subscriptions", "read_world_settings", "check_requested_nickname", "propose_world_supplies"}
 
 
 @contextmanager

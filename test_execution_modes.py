@@ -61,7 +61,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
             pv = NS(operation_db=root / "pv.sqlite3", expire_exports=task("exports"))
             with (patch("queue_notifications.NotificationQueue"), patch("discord_service.BrokerErasureWorker.run", task("erasure")),
                   patch("discord_service.BrokerNotificationWorker.run", task("notifications")),
-                  patch("discord_service.natara_commands") as commands):
+                  patch("discord_service.create_pv_views") as commands):
                 service = asyncio.create_task(run(
                     discord, cfg, {}, {"hunters": []}, {}, [], mode="worker", pv=pv,
                     memory_db=root / "facts.sqlite3", enable_notifications=True, enable_erasure=True))
@@ -90,7 +90,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
             cfg = Config("", {CUSTOMER_SERVICE: "fixture"}, {})
             with (patch("discord_service.BrokerErasureWorker") as erasure,
                   patch("discord_service.BrokerNotificationWorker") as notification,
-                  patch("discord_service.natara_commands", side_effect=RuntimeError("listener setup")),
+                  patch("discord_service.create_pv_views", side_effect=RuntimeError("listener setup")),
                   self.assertRaisesRegex(RuntimeError, "listener setup")):
                 await run(discord, cfg, {}, {"hunters": []}, {}, [], mode="serve", pv=NS(),
                           memory_db=Path(d) / "facts.sqlite3", enable_notifications=True, enable_erasure=True)

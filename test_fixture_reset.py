@@ -5,8 +5,8 @@ from unittest.mock import AsyncMock
 
 import discord
 
-from discord_service import natara_commands
-from pv_commands import PV_CHAT_TOOL
+from discord_service import create_pv_views
+from resource_tools import BINDINGS
 from service_health import ServiceHealth
 
 
@@ -28,17 +28,17 @@ class ResetTests(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(self.client.close)
         self.pv = NS(call=AsyncMock(side_effect=[linked(), {"status": 200}]))
         self.actions = {}
-        self.tree = natara_commands(discord, self.client, ServiceHealth(), self.pv, self.actions)
+        self.tree = create_pv_views(discord, self.pv, self.actions)
 
     async def player_details(self, eligible, index=0):
-        self.assertIsNone(self.tree.get_command("reset-world"))
+        self.assertIsNone(self.tree.get("reset-world"))
         catalog = {"app_srv_name_list": [{"srv_id": 4, "name": "Snowfield Test"}],
                    "app_srv_list": [{"srv_id": 4, "supports_reset": True},
                                     {"srv_id": 7, "supports_reset": False}]}
         self.pv.call.side_effect = [{"status": 200, "body": {"role": "none"}},
                                     {"status": 200, "body": catalog}, eligible, {"status": 200}]
         msg = interaction()
-        await self.tree.get_command("servers").callback(msg)
+        await self.tree.get("servers")(msg)
         self.pv.call.assert_awaited_with("GET", "/catalog?language=en")
         view = msg.followup.send.await_args.kwargs["view"]
         sections = [item for item in view.children if isinstance(item, discord.ui.Section)]
@@ -115,7 +115,7 @@ class ResetTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("no longer eligible",final.followup.send.await_args.args[0])
 
     async def test_skill_can_only_prompt_for_self(self):
-        self.assertIn("reset-world",PV_CHAT_TOOL["parameters"]["properties"]["action"]["enum"])
+        self.assertIn("reset-world",[op for _, op, _ in BINDINGS.values()])
         skill = self.actions["reset-world"]
         await skill(interaction(guild=9),"reset-world",chat=True)
         await skill(interaction(),"reset-world","6",chat=True)

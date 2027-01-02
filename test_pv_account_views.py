@@ -5,8 +5,9 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import discord
 
-from discord_service import natara_commands, natara_reply
-from pv_commands import PV_CHAT_TOOL, error_message, schedule_fields
+from discord_service import create_pv_views, natara_reply
+from resource_tools import BINDINGS, DISCOVER
+from pv_commands import error_message, schedule_fields
 from service_health import ServiceHealth
 
 
@@ -23,7 +24,7 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
             submit=AsyncMock(side_effect=[
                 {"status":409,"body":{"error":{"code":"world_unavailable"}}}, saved]))
         actions = {}
-        natara_commands(discord, client, ServiceHealth(), pv, actions)
+        create_pv_views(discord, pv, actions)
 
         def click(actor=123, guild=None):
             return NS(user=NS(id=actor), id=123456, guild_id=guild,
@@ -77,7 +78,7 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
             {"status": 200, "body": {"data": {"operator_agreement_accepted": True}}},
         ]))
         actions = {}
-        natara_commands(discord, client, ServiceHealth(), pv, actions)
+        create_pv_views(discord, pv, actions)
 
         def interaction(user_id, message_id):
             return NS(user=NS(id=user_id), id=message_id, guild_id=None, channel=NS(type=discord.ChannelType.private),
@@ -115,15 +116,15 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         client = discord.Client(intents=discord.Intents.none())
         url = "https://example.invalid/ja/page?from=discord"
         pv = NS(call=AsyncMock(return_value={"status": 200, "body": {"data": {"url": url, "language": "ja"}}}))
-        tree = natara_commands(discord, client, ServiceHealth(), pv)
+        tree = create_pv_views(discord, pv)
         interaction = NS(guild_id=None, channel=NS(type=discord.ChannelType.private), user=NS(id=123), locale="ja",
                          response=NS(is_done=lambda: False, send_message=AsyncMock(), defer=AsyncMock()),
                          followup=NS(send=AsyncMock()))
-        await tree.get_command("account").callback(interaction)
+        await tree.get("account")(interaction)
         menu = interaction.response.send_message.call_args.kwargs["view"]
         buttons = {button.label: button for button in menu.children}
         for name, label in (("privacy", "Privacy Policy"), ("terms", "Terms of Service")):
-            self.assertIsNone(tree.get_command(name))
+            self.assertIsNone(tree.get(name))
             await buttons[label].callback(interaction)
             pv.call.assert_awaited_with("GET", f"/policies/{name}?language=ja")
             self.assertIn(f"<{url}>", interaction.response.send_message.call_args.args[0])
@@ -174,12 +175,12 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
             return {"status": 200}
 
         pv = NS(call=AsyncMock(side_effect=call), prepare=Mock(), submit=AsyncMock(side_effect=submit))
-        command = natara_commands(discord, client, ServiceHealth(), pv).get_command("servers")
+        command = create_pv_views(discord, pv).get("servers")
         interaction = NS(guild_id=None, channel=NS(type=discord.ChannelType.private), user=NS(id=123), id=111,
                          response=NS(is_done=lambda: False, send_message=AsyncMock(), defer=AsyncMock(),
                                      send_modal=AsyncMock()),
                          followup=NS(send=AsyncMock()), edit_original_response=AsyncMock())
-        await command.callback(interaction)
+        await command(interaction)
         menu_call = interaction.response.send_message.call_args
         self.assertIn("Blustone game worlds", menu_call.args[0])
         buttons = {child.label: child for child in menu_call.kwargs["view"].children}
@@ -237,7 +238,7 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
     async def test_guild_supply_tool_is_scoped(self):
         with patch("discord_service.respond", return_value=("ok", {})) as model:
             natara_reply("Drop fuel", "ok", direct_message=False, operating_characters=[],
-                         key="fake", supply_proposal=Mock(), pv_action=Mock())
+                         key="fake", supply_proposal=Mock(), private_tools=((DISCOVER, Mock()),))
             names = [spec["name"] for spec, _ in model.call_args.kwargs["functions"]]
             self.assertEqual(names, ["propose_world_supplies"])
 
@@ -265,7 +266,7 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
                 fields["nickname"] = "Scout"
             else:
                 fields["duration_seconds"] = 86400
-            text, view = guild_supply_review(1, 2, 3, {"world":"Test", "value":json.dumps(fields)}, pv)
+            text, view = guild_supply_review(1, 2, 3, {"world":"Test", **fields}, pv)
             self.assertNotIn("Scout", text)
             review = view.children[0].callback
             for invalid in (click(user=9), click(guild=8), click(room=4)):
@@ -325,7 +326,7 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
 
         actions = {}
         pv = NS(call=AsyncMock(side_effect=call))
-        natara_commands(discord, client, ServiceHealth(), pv, actions)
+        create_pv_views(discord, pv, actions)
         skill = actions["send-supplies"]
 
         async def ask(msg, fields, target="Test"):
@@ -478,7 +479,7 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
             ok({"confirm":"proof", "claim_seconds":604800}),
         ]))
         matcher = AsyncMock(return_value=["B1"])
-        proposal = {"world":"4", "value":json.dumps({"audience":"all", "items":{"blue crate":3}})}
+        proposal = {"world":"4", "audience":"all", "items":{"blue crate":3}}
         _, view = guild_supply_review(1, 2, 3, proposal, pv, matcher=matcher)
         matcher.assert_not_awaited()
         event = NS(user=NS(id=1), guild_id=2, channel_id=3, response=NS(defer=AsyncMock()),
@@ -553,6 +554,21 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(request["message"], "Thank you!")
         self.assertEqual(request["ends_at"] - request["starts_at"], 3600)
         self.assertIn("2 days of first qualifying login", send.call_args.args[1])
+
+    async def test_resource_mail_uses_owner_preview_only(self):
+        actions = {}
+        pv = NS(call=AsyncMock(side_effect=[
+            {"status": 200, "body": {"data": {"role": "server_owner"}}},
+            {"status": 200, "body": {"data": [{"server": {"id": 4, "owner_discord_id": "123",
+                "localizations": {"en": {"name": "Test"}}}}]}},
+            {"status": 200, "body": {"data": {"confirm": "proof", "sender": "Windy", "content": "Hello!"}}}]))
+        create_pv_views(discord, pv, actions)
+        event = NS(user=NS(id=123), guild_id=None, channel=NS(type=discord.ChannelType.private),
+                   response=NS(is_done=lambda: True, defer=AsyncMock()), followup=NS(send=AsyncMock()))
+        await actions["send-mail"](event, "send-mail", "4", {"audience":"all","content":"Hello!"}, chat=True)
+        self.assertEqual(pv.call.await_args.args, ("POST", "/players/me/world-mail"))
+        self.assertNotIn("confirm", json.loads(pv.call.await_args.kwargs["body"]))
+        self.assertIn("view", event.followup.send.await_args.kwargs)
 
     async def test_mail_confirmation(self):
         from world_supplies import MailForm
@@ -632,10 +648,10 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
                 schedule_export_message=Mock(),
                 submit=AsyncMock(return_value={"status": 200, "body": {"data": {
                     "id": "request-a", "pv_status": "completed"}}}))
-        command = natara_commands(discord, client, ServiceHealth(), pv).get_command("account")
+        command = create_pv_views(discord, pv).get("account")
         initial = NS(guild_id=None, channel=NS(type=discord.ChannelType.private), user=NS(id=123),
                      response=NS(is_done=lambda: False, send_message=AsyncMock()))
-        await command.callback(initial)
+        await command(initial)
         message = initial.response.send_message.call_args
         self.assertIn("Your Blustone account", message.args[0])
         menu = {child.label: child for child in message.kwargs["view"].children}
@@ -747,7 +763,7 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         await menu["My profile"].callback(click)
         self.assertEqual(click.followup.send.call_args.args[0],
                          "There’s no Blustone account linked to this Discord account yet. "
-                         "Choose **How to link Discord** in `/account` to get started.")
+                         "Choose **How to link Discord** in the account panel to get started.")
         await client.close()
 
     async def test_administrators_resolve_only_after_authorization_and_role_menu_has_three_choices(self):
@@ -762,18 +778,18 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
             return administrators
 
         pv = NS(call=AsyncMock(side_effect=call))
-        tree = natara_commands(discord, client, ServiceHealth(), pv)
-        command = tree.get_command("platform")
+        tree = create_pv_views(discord, pv)
+        command = tree.get("platform")
         fetch = AsyncMock(return_value=NS(display_name="Support Admin", name="support_admin"))
         interaction = NS(guild_id=None, channel=NS(type=discord.ChannelType.private), user=NS(id=123),
                          response=NS(is_done=lambda: False, send_message=AsyncMock(), defer=AsyncMock(),
                                      send_modal=AsyncMock()), client=NS(fetch_user=fetch))
-        await command.callback(interaction)
+        await command(interaction)
         self.assertIn("Only Blustone server owners and PV owners",
                       interaction.response.send_message.call_args.args[0])
         self.assertNotIn("view", interaction.response.send_message.call_args.kwargs)
         permissions["role"] = "server_owner"
-        await command.callback(interaction)
+        await command(interaction)
         buttons = {child.label: child for child in interaction.response.send_message.call_args.kwargs["view"].children}
         self.assertNotIn("Retry an uncertain operation", buttons)
         await buttons["List administrators"].callback(interaction)
@@ -846,6 +862,8 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
             events.append((method, path))
             data = {"/me": {"role": "server_owner"}, "/servers": [{"server": server}],
                     "/servers/2": {"server": server}}
+            data["/resources"] = [dict(type="world", id="2", permission="owner",
+                                       names={k:v["name"] for k,v in server["localizations"].items()})]
             return {"status": 200, "etag": '"8"', "body": {"data": data[path]}}
 
         async def submit(key, actor, method, path, body, revision):
@@ -858,13 +876,12 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         access = WorldAccess(pv, "123")
         await access.read("")
         actions = {}
-        natara_commands(discord, client, ServiceHealth(), pv, actions)
+        create_pv_views(discord, pv, actions)
         ctx = NS(guild_id=None, channel=NS(type=discord.ChannelType.private), id=456, user=NS(id=123),
                  response=NS(is_done=lambda: True, defer=AsyncMock()), followup=NS(send=AsyncMock()),
                  world_reads=access.reads)
         changes = {"localizations": {"en": {"name": "Snowfall"}}}
         await actions["edit"](ctx, "edit", "2", json.dumps(changes), chat=True)
-        self.assertTrue(ctx.world_preview_sent)
         preview = ctx.followup.send.call_args
         self.assertIn("Test → Snowfall", preview.args[0])
         pv.submit.assert_not_awaited()
@@ -882,10 +899,10 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         pv = NS(call=AsyncMock(side_effect=lambda method, path, **kw: role if path == "/me" else registry),
                 prepare=Mock(), submit=AsyncMock(return_value={"status": 200, "body": {}}))
         actions = {}
-        natara_commands(discord, client, ServiceHealth(), pv, actions)
+        create_pv_views(discord, pv, actions)
         ctx = NS(guild_id=None, channel=NS(type=discord.ChannelType.private), id=456, user=NS(id=123),
                  response=NS(is_done=lambda: True, defer=AsyncMock()), followup=NS(send=AsyncMock()),
-                 world_reads={})
+                 world_reads={}, reason_about_failure=AsyncMock())
         changes = dict(localizations={"en": {"description": "Welcome"}}, supports_reset=True,
                        web_links={"customer_service": "https://example.org/help"})
         settings = dict(localizations={"en": {"name": "Test", "description": "Old"},
@@ -912,6 +929,9 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(applied["localizations"]["en"], {"name": "Test", "description": "Welcome"})
         self.assertEqual(applied["web_links"], changes["web_links"])
         self.assertTrue(applied["supports_reset"])
+        ctx.reason_about_failure.assert_awaited_once_with(
+            {"operation": "edit", "http_status": 200, "readback": "unavailable"})
+        self.assertEqual(pv.call.await_args.args[:2], ("GET", "/servers/2"))
 
     async def test_chat_actions_check_roles_and_confirm_before_writing(self):
         client = discord.Client(intents=discord.Intents.none())
@@ -927,9 +947,9 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         pv = NS(call=AsyncMock(side_effect=call), prepare=Mock(),
                 submit=AsyncMock(return_value={"status": 200, "body": {}}))
         actions = {}
-        natara_commands(discord, client, ServiceHealth(), pv, actions)
-        self.assertEqual(set(PV_CHAT_TOOL["parameters"]["properties"]["action"]["enum"]),
-                         set(actions) - {"nickname-set"})
+        create_pv_views(discord, pv, actions)
+        self.assertEqual({op for _, op, _ in BINDINGS.values()},
+                         (set(actions) - {"nickname-set", "list", "resources", "settings"}) | {"panel"})
         interaction = NS(guild_id=None, channel=NS(type=discord.ChannelType.private), id=456, user=NS(id=123),
                          response=NS(is_done=lambda: True, defer=AsyncMock()), followup=NS(send=AsyncMock()))
         await actions["freeze"](interaction, "freeze", "789", '{"frozen":true}', chat=True)
@@ -955,5 +975,5 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         with patch("discord_service.respond", return_value=("Reply", {})) as model:
             for private in (True, False):
                 natara_reply("Show my profile", "Unknown", direct_message=private,
-                             operating_characters=[], key="test", pv_action=lambda args: "")
+                             operating_characters=[], key="test", private_tools=((DISCOVER, Mock()),))
                 self.assertEqual("functions" in model.call_args.kwargs, private)

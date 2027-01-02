@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, Mock
 
 import discord
 
-from discord_service import natara_commands
+from discord_service import create_pv_views
 from regional_settings import format_offset, matches, parse_offset, schedule
 from service_health import ServiceHealth
 
@@ -51,7 +51,7 @@ class RegionalSettingsTests(unittest.IsolatedAsyncioTestCase):
         response = {"status": 200, "body": {"data": dict(data, pvid=17)}}
         pv = NS(call=AsyncMock(return_value=response), prepare=Mock(), submit=AsyncMock(return_value=response))
         actions = {}
-        natara_commands(discord, client, ServiceHealth(), pv, actions)
+        create_pv_views(discord, pv, actions)
         self.assertNotIn("country", actions)
         await actions[action](click(guild=45), action, chat=True)
         pv.call.assert_not_awaited()

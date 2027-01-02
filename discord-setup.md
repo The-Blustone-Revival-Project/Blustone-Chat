@@ -122,9 +122,17 @@ Tool execution is bounded per model conversation. The ensemble permits one round
 
 In a DM, ask “What can I do?” to discover Platform-V permissions and visible worlds. “Rename my world to Snowfall” resolves a single owned world, even for a platform owner who administers others. With several owned worlds, specify the ID. If current names differ between languages, specify the intended languages. A shared name defaults to all locales. Review the before and after names and confirm with the button. Natara reads the saved settings back from Platform-V and reports whether they match. A failed verification never triggers another edit.
 
-Ask Natara to read a world by its exact localized name or numeric ID. For example, “On Test, enable save resets and change the English description to ‘Welcome aboard!’” The model uses `read_world_settings` and then the existing `manage_blustone` edit action. Each edit requires a fresh read in the same message. The authenticated registry limits which worlds can be read. Only allowlisted settings enter the model context. URLs containing a query, fragment or user information are redacted.
+Ask Natara to read a world by its exact localized name or numeric ID. For example, “On Test, enable save resets and change the English description to ‘Welcome aboard!’” The model uses `list_my_resources`, `read_world_settings` and `write_world_settings`. Each edit requires a fresh read in the same message. The authenticated registry limits which worlds can be read. Only allowlisted settings enter the model context. URLs containing a query, fragment or user information are redacted.
 
 Review the proposed changes before pressing Confirm. The server applies one revision-checked PATCH. Localizations merge by language and property. Web and chat link keys merge individually. Null removes a locale or link. Language lists are complete replacements. PV still enforces ownership, endpoint approvals and field validation. If the registry changed, request a fresh edit. Changes to ownership, maintenance, availability, crowded/new flags and platform-wide settings retain their existing dedicated actions. Public guild conversations have no world configuration tools.
+
+### Resource discovery and verification
+
+Roll out Platform-V before Chat. In a DM, “What can I do?” uses authenticated GET `/internal/natara/v1/resources`. Account self represents the personal account route. Linkage is checked on use. Platform registrar permits registration. Platform owner has cross-world administrative access. Each visible world identifies its owner or administrator relationship to the caller. World mail, supplies and operator agreements require ownership. Developer broadcast permissions are checked separately by Discord identity.
+
+Discovery lasts one message. PV authorizes actual requests again. Chat merges sparse platform changes into the private snapshot for the revision-checked settings PUT. After a confirmed world or platform settings edit, Chat reads back the settings even on an uncertain response. If verification fails, the original DM receives a factual result followed by one optional model explanation using only operation, HTTP status and verification outcome. That turn has no tools. Other operations use their own response or queue acknowledgement. An accepted queue job does not establish delivery.
+
+On listener startup Natara synchronizes an empty global command list. Test DMs, rejection after a stale preview, and guild manager confirmation on DEV before rollout. Chat requests require model availability to open new panels.
 
 ### Conversation budgets
 
@@ -150,7 +158,7 @@ Save edits by replacing the file atomically. Each new request reads the applicab
 
 ### Talking to Natara
 
-Mention Natara, reply to one of her messages, or send her a DM to ask about maintenance and whether character appearances are open. Use `/status` in a Discord server or DM for a status report that works without model access. The hunter bots ignore DMs.
+Mention Natara, reply to one of her messages, or send her a DM to ask about maintenance and whether character appearances are open. Ask about service status in Discord or a DM. The hunter bots ignore DMs.
 
 World owners can ask Natara in a one-to-one DM to prepare a supply drop.
 For example, “Give everyone on Test 500 fuel for 48 hours” sets a shared
@@ -202,7 +210,7 @@ For individual gifts she omits the recipient and amounts. The original
 request is public, so use a DM for confidential requests. Discord server
 permissions alone do not grant authority over a game world.
 
-With Platform-V configured, Natara can handle account and administration requests in one-to-one DMs. The `/account`, `/servers`, and `/platform` menus also work without model access. See [Natara’s commands and Platform-V setup](README.md#natara) for roles, confirmation behavior, and readiness settings.
+With Platform-V configured, Natara can handle account and administration requests in one-to-one DMs. Ask her to open the account, worlds or platform panel. See [Natara’s tools and Platform-V setup](README.md#natara) for roles, confirmation behavior, and readiness settings.
 
 If OpenAI reports that API credits or quota have run out, the character bots appear offline and stop making model requests. Natara stays online and explains the closure in the affected channel. Automatic closure notices are limited to once a minute per channel. Restart the service after API access is restored.
 
@@ -241,7 +249,7 @@ requests and allow outstanding notifications to expire.
 
 Worker-only is useful during a listener outage. It requires the private PV
 bridge and a JSON configuration. It logs in to Discord REST as Natara only,
-without Gateway connections, slash command sync, model requests, character
+without Gateway connections, command cleanup, model requests, character
 profiles or media catalogs. It opens no Chat readiness listener. Disable
 listener probes while using this mode. The Compose example still mounts
 its normal content directories. Set the command as follows.
@@ -339,7 +347,7 @@ a shared queue for this test.
 
 ### Preferred world
 
-A linked player can DM Natara `/account` and select **Preferred world**, or
+A linked player can ask Natara for the account panel and select **Preferred world**, or
 ask her to change their preferred world. The private menu shows available
 worlds by stable ID and localized name. Only the requesting player can save
 a choice. **Automatic** clears the preference and lets PV use the most recent
@@ -358,7 +366,7 @@ does not count as a change. Players can then change country once per account acr
 Selecting the same country does not use the change. Natara can explain the
 steps. The flag can suggest cities without setting a time zone.
 
-For fuel times open **/account → Supply time** in a one-to-one DM.
+For fuel times open **Account → Supply time** in a one-to-one DM.
 Guests get automatic scheduling at native sign-in without a Discord
 link. After linking, players can enter a fixed UTC offset (for example,
 `UTC+05:45` or `-03:30`) or search for a city. The picker converts a city to
@@ -378,8 +386,8 @@ requesting player within the active view can save a change.
 ### Optional world save resets
 
 Use the **Save reset** switch in a world’s details only after its worker and PV queue grants are ready.
-In a DM, open `/servers` → **Details** → **Reset my save**. Owners choose **List worlds** first.
-Players can also ask Natara or choose **Reset world save** in `/account`.
+In a DM, open the worlds panel → **Details** → **Reset my save**. Owners choose **List worlds** first.
+Players can also ask Natara or choose **Reset world save** in the account panel.
 PV lists eligible visited worlds. Natara asks for confirmation for one named world within 90 seconds.
 Close the game everywhere first and wait five minutes after submission. Submission does not guarantee completion.
 Only PV publishes reset jobs. Chat needs no direct reset grant or world ID.
@@ -397,21 +405,21 @@ Use the updated Queue workflow configuration, the existing PV bridge and
 `NATARA_QUEUE_ORIGIN`, `NATARA_QUEUE_CA`, `NATARA_QUEUE_CERT` and
 `NATARA_QUEUE_KEY` from above. Grant Chat publish and consume rights on
 `broadcast`. Set `NATARA_BROADCASTS_ENABLED=1` and start combined mode for
-command sync and delivery. This switch works independently of personal DMs.
+chat requests and delivery. This switch works independently of personal DMs.
 The service reports `guild_broadcast_queue` separately. Listener-only mode
-registers commands without polling. Worker-only mode only delivers.
+handles conversations without polling. Worker-only mode only delivers.
 
-Discord members with **Manage Server** can use the following commands in the
+Discord members with **Manage Server** can ask Natara in the
 destination text channel. Natara needs View Channel and Send Messages there.
 
-| Command | Result |
+| Example request | Result |
 | --- | --- |
-| `/notifications subscribe topic:Platform announcements` | Receive developer announcements across the platform |
-| `/notifications subscribe topic:World maintenance world:4 language:ja` | Receive Japanese maintenance notices for world 4 |
-| `/notifications unsubscribe` | Remove the chosen topic with the same optional world filter |
-| `/notifications list` | Privately list this guild's subscriptions with optional page number |
-| `/notifications test` | Post a labeled local test in a subscribed channel without using Queue |
-| `/notifications clear` | Remove all subscriptions in this channel only |
+| Subscribe this channel to platform announcements | Receive developer announcements across the platform |
+| Subscribe here to world 4 maintenance in Japanese | Receive Japanese maintenance notices for world 4 |
+| Unsubscribe from platform announcements | Remove the chosen topic with the same optional world filter |
+| List our subscriptions | Privately list this guild's subscriptions with optional page number |
+| Test channel subscriptions | Post a labeled local test in a subscribed channel without using Queue |
+| Clear subscriptions here | Remove all subscriptions in this channel only |
 
 Omit world for all-world maintenance, deals and events, or guild battles.
 World-specific subscriptions take precedence over overlapping all-world
@@ -426,12 +434,11 @@ check. The model cannot select a different channel or publish an announcement.
 
 #### Publishing as a developer
 
-In a one-to-one DM with Natara, use
-`/platform announcement:Welcome to Blustone! minutes:60`.
-For public events choose `/platform event:gvg_register world:4 minutes:30`.
+In a one-to-one DM ask Natara to preview “Welcome to Blustone!” for publication with a 60-minute expiry.
+For a world event ask for the guild registration announcement on world 4 with a 30-minute expiry.
 The public choices cover hot deals, time-limited events and the four guild
 battle phases. These require explicit publication. No player's DM triggers
-a public post. With no arguments the existing platform menu remains available.
+a public post. Ask for the platform panel to manage settings.
 
 Only configured Discord developer IDs can preview and confirm publication.
 Review the text carefully. It is public and must never contain private data.
@@ -512,7 +519,7 @@ If Chat restarts during delivery, the player may need to request a new copy.
 
 ## Declare world account capabilities
 
-In a private conversation, open /servers, choose List worlds and open a
+In a private conversation, open the worlds panel, choose List worlds and open a
 world's details. Account export and Account deletion are independent
 toggles for that world's owner and PV owners. They declare installed worker
 support for new requests. Configure PV subscriptions, certificates and queue

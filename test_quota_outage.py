@@ -87,7 +87,7 @@ class DiscordQuotaTests(unittest.IsolatedAsyncioTestCase):
         class DiscordError(Exception):
             pass
 
-        discord = NS(Client=Client, Intents=NS(none=lambda: NS(message_content=False)),
+        discord = NS(app_commands=NS(CommandTree=lambda _: NS(sync=AsyncMock())), Client=Client, Intents=NS(none=lambda: NS(message_content=False)),
                      ChannelType=NS(private="private"),
                      Status=NS(invisible="invisible"),
                      AllowedMentions=NS(none=lambda: None), DiscordException=DiscordError,
@@ -127,7 +127,7 @@ class DiscordQuotaTests(unittest.IsolatedAsyncioTestCase):
             return json.dumps({"lines": lines}), {}
 
         with (patch("discord_service.accessible", return_value=True),
-              patch("discord_service.natara_commands", return_value=NS(sync=AsyncMock())),
+              patch("discord_service.create_pv_views", return_value=NS(sync=AsyncMock())),
               patch("discord_service.ServiceHealth.poll", new_callable=AsyncMock),
               patch("discord_service.natara_reply", side_effect=RuntimeError("offline fixture")) as natara_model,
               patch("discord_service.log.info", side_effect=log_info),

@@ -15,7 +15,7 @@ RUN pip install --no-cache-dir -r requirements.txt \
     && mkdir -p /config /app/profile-build/characters
 
 COPY prompts/ ./prompts/
-COPY prompt_files.py ai_profiles.py attack_videos.py content_paths.py discord_config.py discord_service.py ensemble.py exchange_examples.py fan_art.py hunter_variants.py model_client.py model_prompt.py player_feedback.py portraits.py pv_commands.py regional_settings.py remembered_facts.py scene_logging.py scene_service.py service_health.py service_metrics.py ./
+COPY prompt_files.py ai_profiles.py attack_videos.py content_paths.py discord_config.py discord_service.py ensemble.py exchange_examples.py fan_art.py hunter_variants.py model_client.py model_prompt.py player_feedback.py portraits.py pv_commands.py resource_tools.py regional_settings.py remembered_facts.py scene_logging.py scene_service.py service_health.py service_metrics.py ./
 COPY account_export.py chat_erasure.py erasure_stores.py player_notifications.py queue_notifications.py guild_broadcasts.py world_names.py fixture_reset.py world_supplies.py ./
 
 USER 10001:10001

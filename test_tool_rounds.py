@@ -1,3 +1,4 @@
+from resource_tools import DISCOVER, WORLD_READ_TOOL, resource_tools
 import json
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
@@ -15,10 +16,37 @@ def batch(*names):
 
 DONE = {"output": [{"type": "message", "content": [{"type": "output_text", "text": "done"}]}], "usage": {}}
 READ = "read_world_settings"
-WRITE = "manage_blustone"
+WRITE = "write_world_settings"
 
 
 class ToolRounds(unittest.TestCase):
+    def test_sparse_tools_validate_before_dispatch(self):
+        access = WorldAccess(Mock(), "123")
+        execute = Mock(return_value="preview")
+        tools = {spec["name"]: fun for spec, fun in resource_tools(access, Mock(), execute)}
+        self.assertNotIn("publish_broadcast", tools)
+        patch = {"world": "2", "localizations": {"en": {"name": "Snowfall"}}}
+        self.assertIn("read_world", tools[WRITE](patch))
+        access.reads["2"] = ("8", {})
+        for bad in ({"owner": "42"}, {"supports_reset": "true"}, {"localizations": {"en": {"extra": 1}}}):
+            self.assertEqual(tools[WRITE]({**patch, **bad}), "invalid_arguments")
+        execute.assert_not_called()
+        self.assertEqual(tools[WRITE](patch), "preview")
+        execute.assert_called_once_with("edit", "2", {"localizations": patch["localizations"]})
+
+    def test_failure_turn_has_no_tools(self):
+        from discord_service import failure_advice
+        from ai_profiles import AIProfiles
+        with patch("discord_service.respond", return_value=("Check world settings.", {})) as model:
+            result = failure_advice(dict(operation="edit", http_status=412, readback="differs"),
+                                    AIProfiles().customer_service, "fake")
+        self.assertEqual(result, "Check world settings.")
+        self.assertFalse(model.call_args.kwargs)
+        from model_prompt import wire_request
+        wire = wire_request(model.call_args.args[0])
+        self.assertNotIn("tools", wire)
+        self.assertIn("412", wire["input"][1]["content"])
+
     def run_tools(self, results, limits=(3, 8)):
         self.read, self.write = Mock(return_value="settings"), Mock(return_value="pending")
         with patch("model_client._send_response", side_effect=results) as api:
@@ -63,12 +91,12 @@ class ToolRounds(unittest.TestCase):
         for dm, dev, limits in [(False, True, (3, 8)), (True, False, (3, 8)), (True, True, (6, 16))]:
             with patch("discord_service.respond", return_value=("ok", {})) as model:
                 natara_reply("test", "ok", key="fake", direct_message=dm, speaking_to_developer=dev,
-                             operating_characters=[], world_read=Mock(), capabilities=Mock(), policy_lookup=Mock())
+                             operating_characters=[], private_tools=((WORLD_READ_TOOL, Mock()), (DISCOVER, Mock())), policy_lookup=Mock())
             kwargs = model.call_args.kwargs
             self.assertEqual(kwargs["tool_limits"], limits)
             names = {f["name"] for f, _ in kwargs["functions"]}
             self.assertEqual(READ in names, dm)
-            self.assertEqual("get_my_capabilities" in names, dm)
+            self.assertEqual("list_my_resources" in names, dm)
 
     def test_snapshot_is_scoped_and_redacted(self):
         row = {"server": dict(id=42, owner_discord_id="hidden", contact_history=["private"],
@@ -105,16 +133,20 @@ class WorldAccessTests(unittest.IsolatedAsyncioTestCase):
 
     async def call(self, method, path, actor):
         self.assertEqual((method, actor), ("GET", "1"))
-        data = {"/me": {"role": self.role}, "/servers": self.rows, "/servers/1": self.rows[0]}
+        rows = [dict(type="world", id=str(v["id"]), names={"en": v["localizations"]["en"]["name"]},
+                     permission="owner" if v["owner_discord_id"] == actor else "administrator")
+                for v in (row["server"] for row in self.rows)
+                if self.role == "pv_owner" or self.role == "server_owner" and v["owner_discord_id"] == actor]
+        data = {"/resources": rows, "/servers/1": self.rows[0]}
         return dict(status=200, etag='"7"', body=dict(data=data[path]))
 
     async def test_scope_then_owned_world_then_settings(self):
-        scope = await self.access.capabilities()
+        scope = await self.access.resources()
         self.assertNotIn("owner_discord_id", str(scope))
-        self.assertNotIn("principal-set", scope["permitted_operations"])
-        self.assertEqual([w["id"] for w in scope["editable_worlds"]], ["1"])
+        self.assertNotIn("permitted_operations", scope)
+        self.assertEqual([w["id"] for w in scope["resources"]], ["1"])
         self.assertEqual((await self.access.read(""))["world_id"], "1")
-        self.assertEqual([c.args[1] for c in self.pv.call.await_args_list], ["/me", "/servers", "/servers/1"])
+        self.assertEqual([c.args[1] for c in self.pv.call.await_args_list], ["/resources", "/servers/1"])
         self.assertEqual(self.access.reads["1"][0], "7")
 
     async def test_player_cannot_discover_or_edit_worlds(self):

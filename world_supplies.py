@@ -10,7 +10,8 @@ import discord
 
 from prompt_files import prompt
 from fixture_reset import owns
-from pv_commands import SUPPLY_ITEM_HINT, PVUnavailable, data_of, encode, schedule_fields, server_title
+from resource_tools import SUPPLIES, SUPPLY_DESCRIPTION, tool
+from pv_commands import PVUnavailable, data_of, encode, schedule_fields, server_title
 from datetime import datetime, timedelta, timezone
 
 PATH = "/players/me/world-supplies"
@@ -336,22 +337,7 @@ class MailForm(discord.ui.Modal, title="Send game mail"):
 
 
 # The guild tool has no account operations, recipient IDs or confirmation token.
-GUILD_SUPPLY_TOOL = {
-    "name": "propose_world_supplies", "type": "function", "strict": True,
-    "description": "Only for an explicit supply drop request in the current message. "
-                   "Ask for missing world, amounts, audience or unclear time zone. Never assume all. "
-                   "The requester must review privately and confirm before anything is queued.",
-    "parameters": {"type": "object", "additionalProperties": False, "required": ["world", "value"],
-                   "properties": {
-                       "world": {"type": "string", "description": "Exact game world name or numeric world ID."},
-                       "value": {"type": "string", "description":
-                                 "JSON object with audience all (existing saves), player (exact nickname required), "
-                                 "or login (login event). Use fuel, free_manda (Manda) or items (JSON object of requested item phrase or ID to quantity). Whole amounts up to 100000. "
-                                 f"{SUPPLY_ITEM_HINT}"
-                                 "Optional message (48 characters) and starts_at. For all, ends_at overrides the "
-                                 "claim deadline. For login, ends_at is required for enrollment. Use RFC 3339 "
-                                 "with offset or duration_seconds instead of ends_at. No deadline for player."}}},
-}
+GUILD_SUPPLY_TOOL = tool("propose_world_supplies", SUPPLY_DESCRIPTION + " Review privately before confirming.", SUPPLIES)
 
 
 def guild_supply_review(actor, guild, channel, proposal, pv, *, matcher=None):
@@ -372,7 +358,7 @@ def guild_supply_review(actor, guild, channel, proposal, pv, *, matcher=None):
             role = await pv.call("GET", "/me", actor=str(actor))
             if role["status"] != 200 or data_of(role).get("role") not in ("server_owner", "pv_owner"):
                 return await private(event, "Only the registered game world owner can prepare this drop.")
-            await preview_chat_supply(event, proposal["world"], proposal["value"], pv, private,
+            await preview_chat_supply(event, proposal["world"], {k: v for k, v in proposal.items() if k != "world"}, pv, private,
                                       origin=(guild, channel), matcher=matcher)
         except (PVUnavailable, ValueError, TypeError, KeyError, AttributeError):
             await private(event, "I couldn’t prepare this drop. Check the world, recipients and amounts. Nothing was sent.")
@@ -382,11 +368,18 @@ def guild_supply_review(actor, guild, channel, proposal, pv, *, matcher=None):
     return "📦 Supply drop requested! Review the details privately before confirming. Nothing has been sent yet.", view
 
 
-async def preview_chat_supply(event, target, value, pv, send, *, origin=None, matcher=None):
+async def preview_chat_supply(event, target, value, pv, send, *, origin=None, matcher=None, mail=False):
     """Only prepare a preview. World identity and authorization come from PV."""
     actor = str(event.user.id)
-    fields = json.loads(value)
+    fields = value if isinstance(value, dict) else json.loads(value)
     allowed = {"audience", "nickname", "fuel", "free_manda", "message", "starts_at", "ends_at", "duration_seconds", "items"}
+    if mail:
+        allowed = {"audience", "nickname", "starts_at", "ends_at", "content"}
+        content = fields["content"].strip()
+        if (not content or len(content.encode("utf-16-le")) > 3900
+                or any(c in "<>" or (c != "\n" and not c.isprintable()) for c in content)
+                or fields.get("ends_at") and fields.get("audience") != "login"):
+            raise ValueError("Invalid mail")
     if not isinstance(fields, dict) or fields.keys() - allowed or not target.strip():
         raise ValueError("Specify a world, recipients and supplies.")
     audience = fields.get("audience")
@@ -396,7 +389,7 @@ async def preview_chat_supply(event, target, value, pv, send, *, origin=None, ma
             or (audience == "player") != bool(nickname.strip()) or len(nickname) > 64):
         return await send(event, "Choose all players, one exact player name, or a login event.")
     fuel, manda = fields.get("fuel", 0), fields.get("free_manda", 0)
-    if not all(type(n) is int and 0 <= n <= 100000 for n in (fuel, manda)) or not (fuel or manda or fields.get("items")):
+    if not all(type(n) is int and 0 <= n <= 100000 for n in (fuel, manda)) or not (mail or fuel or manda or fields.get("items")):
         return await send(event, "Specify whole amounts up to 100,000 Fuel or Manda per player.")
     note = fields.get("message", "")
     if not isinstance(note, str) or len(note) > 48 or not note.isprintable() or any(c in note for c in "<>%"):
@@ -432,7 +425,7 @@ async def preview_chat_supply(event, target, value, pv, send, *, origin=None, ma
         if (str(server["id"]) == key if key.isdecimal() else key in names):
             matches.append(server)
     if len(matches) != 1:
-        return await send(event, "Specify the ID of one enabled world you own. Check /servers for the ID.")
+        return await send(event, "Specify the ID of one enabled world you own. Ask me to list your worlds for the ID.")
     world = matches[0]
     if to_self:
         profile = await pv.call("GET", "/players/me", actor=actor)
@@ -443,6 +436,9 @@ async def preview_chat_supply(event, target, value, pv, send, *, origin=None, ma
         audience = "player"
     draft = SimpleNamespace(actor=actor, world=world["id"], name=server_title(world),
                             audience=audience, pv=pv, send=send, origin=origin)
+    if mail:
+        request = dict(server_id=draft.world, audience=audience, content=content)
+        return await distribution_preview(draft, event, request, nickname, start, end)
     request = dict(server_id=draft.world, audience=audience, fuel=fuel, free_manda=manda)
     if "items" in fields:
         draft.names = await supply_catalog(pv, actor, draft.world)
@@ -467,7 +463,7 @@ async def preview(self, event, request):
 
 
 async def distribution_preview(self, event, request, nickname, start, end):
-    mail = isinstance(self, MailForm)
+    mail = "content" in request
     path = "/players/me/world-mail" if mail else PATH
     recipients = "ALL player saves existing at the start"
     if mail:
@@ -557,9 +553,11 @@ async def distribution_preview(self, event, request, nickname, start, end):
         view.stop()
         await click.response.edit_message(content="Submitting…", embed=None, view=None)
         reply_ok = False
+        status = None
         result = "Submission unconfirmed. Check with an administrator before retrying to avoid duplicates."
         try:
             reply = await self.pv.call("POST", path, actor=self.actor, key=key, body=encode(request))
+            status = reply["status"]
             if reply["status"] == 200 and data_of(reply).get("state") == "submitted":
                 reply_ok = True
                 result = f"Queued for **{safe(self.name)}**. Distribution reference `{data_of(reply)['job_id']}`."
@@ -568,6 +566,9 @@ async def distribution_preview(self, event, request, nickname, start, end):
         except PVUnavailable:
             pass
         await self.send(click, result)
+        if not reply_ok and not origin and getattr(event, "reason_about_failure", None):
+            await event.reason_about_failure({"operation": "send_game_mail" if mail else "send_supplies",
+                                              "http_status": status, "readback": "queue_submission_unconfirmed"})
         if origin and reply_ok:
             world = safe(self.name)
             if self.audience == "player":

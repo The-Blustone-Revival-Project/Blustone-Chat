@@ -11,7 +11,8 @@ from unittest.mock import AsyncMock, Mock, patch
 import aiohttp
 import discord
 
-from discord_service import natara_commands, natara_reply
+from discord_service import natara_reply
+from guild_broadcasts import preview_broadcast
 from guild_broadcasts import Broadcasts, TYPE, proposal, render, validate
 
 
@@ -36,19 +37,19 @@ class GuildBroadcasts(unittest.IsolatedAsyncioTestCase):
         self.i = NS(id=41, user=NS(id=7), guild_id=1, channel_id=2, channel=self.channel,
                     permissions=NS(manage_guild=True), app_permissions=NS(send_messages=True),
                     response=AsyncMock(),followup=AsyncMock(),edit_original_response=AsyncMock())
-        client = discord.Client(intents=discord.Intents.none())
-        self.tree = natara_commands(discord,client,Mock(),Mock(),{},self.service)
 
     async def test_manager(self):
-        cmd = self.tree.get_command("notifications").get_command("subscribe")
+        _, view = self.service.confirmation(7, 1, 2, ("subscribe","announcement",0,"en"))
+        cmd = view.children[0]
         self.i.permissions.manage_guild = False
-        await cmd.callback(self.i,"announcement")
+        await cmd.callback(self.i)
         self.assertEqual(len(self.service.listing(1)),1)
         self.i.permissions.manage_guild = True
-        await cmd.callback(self.i,"announcement")
+        await cmd.callback(self.i)
         self.assertEqual(len(self.service.listing(1)),2)
         self.assertEqual(self.service.listing(3),[])
-        await self.tree.get_command("notifications").get_command("clear").callback(self.i)
+        _, view = self.service.confirmation(7, 1, 2, ("clear",None,1,None))
+        await view.children[0].callback(self.i)
         self.assertEqual(self.service.listing(1),[])
 
     async def test_manager_confirmation(self):
@@ -64,14 +65,14 @@ class GuildBroadcasts(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.service.listing(1)),2)
 
     async def test_platform(self):
-        cmd = self.tree.get_command("platform")
+
         self.i.channel = NS(type=discord.ChannelType.private)
         self.i.guild_id = None
         self.i.user.id = 8
-        await cmd.callback(self.i,announcement="Update")
+        await preview_broadcast(self.service,self.i,announcement="Update")
         self.assertNotIn("view",self.i.response.send_message.await_args.kwargs)
         self.i.user.id = 7
-        await cmd.callback(self.i,announcement="Update",minutes=12)
+        await preview_broadcast(self.service,self.i,announcement="Update",minutes=12)
         button = self.i.response.send_message.await_args.kwargs["view"].children[0]
         self.i.user.id = 8
         await button.callback(NS(user=NS(id=9), response=AsyncMock()))

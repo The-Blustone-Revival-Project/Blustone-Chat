@@ -62,24 +62,24 @@ Game cards for the same hunter share their knowledge at runtime. Each card keeps
 
 Set `status_page_url` in the Discord configuration to change the page linked in Natara's status report. The default is `https://status.vshower.com/`. The public health feed is configured separately in the service.
 
-**How to link Discord** explains how to link a guest save through My Info in the game. Natara fetches the **Privacy Policy** and **Terms of Service** links from Platform-V when you select them in the DM-only `/account` menu. You can also ask for either policy in chat, in servers or DMs.
+**How to link Discord** explains how to link a guest save through My Info in the game. Natara fetches the **Privacy Policy** and **Terms of Service** links from Platform-V when you select them in the DM-only **account** menu. You can also ask for either policy in chat, in servers or DMs.
 
-Natara is an out-of-game customer service bot. Ask her about service health or which hunters are making appearances. The `/status` command works in Discord servers and DMs, including when the model is unavailable.
+Natara is an out-of-game customer service bot. Ask her about service health or which hunters are making appearances. Service health questions also have a status fallback when the model is unavailable.
 
-With a configured Platform-V connection, Natara registers these commands for one-to-one DMs:
+With a configured Platform-V connection, ask Natara in a one-to-one DM to open one of these panels.
 
-- `/account` for the caller's own account, account-site link, nickname, photo, sign-out, export, deletion and notification preferences.
-- `/servers` for listing, registering and updating game worlds, including maintenance, ownership and promotions.
-- Current world owners can review and accept the operator agreement from their world details under `/servers`, or ask Natara to open the same confirmation in a DM. The owner confirms the edition for that world using **Accept operator agreement**.
-- `/platform` for roles, settings and player freezes.
+- **account** for the caller's own account, account-site link, nickname, photo, sign-out, export, deletion and notification preferences.
+- **worlds** for listing, registering and updating game worlds, including maintenance, ownership and promotions.
+- Current world owners can review and accept the operator agreement from their world details under **worlds**, or ask Natara to open the same confirmation in a DM. The owner confirms the edition for that world using **Accept operator agreement**.
+- **platform** for roles, settings and player freezes.
 
-Each command opens a button menu. Actions that need a target or values open a form. Advanced settings accept a JSON object matching the Platform-V API. Sign-out, export, deletion and sensitive administrative changes require confirmation. Platform-V checks permissions using the caller’s Discord user ID.
+Each panel has buttons. Actions that need a target or values open a form. Advanced settings accept a JSON object matching the Platform-V API. Sign-out, export, deletion and sensitive administrative changes require confirmation. Platform-V checks permissions using the caller’s Discord user ID.
 
-Open `/account` in a DM, then **Notifications → Game worlds and global mute**. Changes save immediately. Choose defaults or a visited world. World mute covers gameplay and maintenance. Global mute silences all personal notifications, including account notices. Public guild posts are independent. Discord error 50007 (DM unavailable, including privacy restrictions) triggers global mute on the linked PV account. Once DMs work again, turn off global mute here to resume. Deploy the matching PV notification API before enabling this Chat revision. After a player confirms an export request, Natara delivers the verifiable export directly when it completes. A nickname change from the account menu applies immediately after validation.
+Open **account** in a DM, then **Notifications → Game worlds and global mute**. Changes save immediately. Choose defaults or a visited world. World mute covers gameplay and maintenance. Global mute silences all personal notifications, including account notices. Public guild posts are independent. Discord error 50007 (DM unavailable, including privacy restrictions) triggers global mute on the linked PV account. Once DMs work again, turn off global mute here to resume. Deploy the matching PV notification API before enabling this Chat revision. After a player confirms an export request, Natara delivers the verifiable export directly when it completes. A nickname change from the account menu applies immediately after validation.
 
 In a one-to-one DM, players can also ask Natara to perform one account, world or platform action per message. Try “Show my profile” or “Turn on entry notices.” Natara sends results and confirmation buttons directly to Discord. Each change requested through chat requires the requester to confirm it. A chat nickname rejected by the word filter can receive a model review before confirmation. Reserved, invalid and taken names remain subject to Platform-V validation.
 
-Players can open `/servers` in a DM and choose **Details** → **Reset my save** on worlds offering resets. Natara checks eligibility and requests confirmation for that world. Server administration and `/platform` require a Server Owner or PV Owner role. Server Owners can register worlds and manage the worlds they own. Listing administrators, changing roles, managing platform settings, freezing players, transferring worlds and changing the Crowded or New flags require a PV Owner. Natara rechecks administrative permissions before submitting chat changes.
+Players can open **worlds** in a DM and choose **Details** → **Reset my save** on worlds offering resets. Natara checks eligibility and requests confirmation for that world. Server administration and **platform** require a Server Owner or PV Owner role. Server Owners can register worlds and manage the worlds they own. Listing administrators, changing roles, managing platform settings, freezing players, transferring worlds and changing the Crowded or New flags require a PV Owner. Natara rechecks administrative permissions before submitting chat changes.
 
 PV signs and packages exports. Natara decodes the bridge's base64 envelope once and sends the unchanged ZIP in a DM. The current interaction's file limit determines whether it fits. For larger files or Discord upload size rejections, use the private request code in My Info on the matching linked account within 24 hours of requesting the export. Deploy the updated PV bridge with the bot. The contribution worker continues sending JSON.
 
@@ -141,7 +141,7 @@ The bot loads the packaged table at startup. Each active hunter gets only the re
 
 ### Account deletion and recovery
 
-Use **Delete account** in a private `/account` menu. PV freezes access immediately and returns the absolute deadline. **Cancel deletion** requires a separate confirmation by the linked Discord user. PV owns the grace period and checks it again when processing cancellation. The safety DM respects global mute and uses the queue’s existing `resume_at` field as the deadline. Guests use their private My Info cancellation code on the support page. Never ask for a code in Discord.
+Use **Delete account** in a private **account** menu. PV freezes access immediately and returns the absolute deadline. **Cancel deletion** requires a separate confirmation by the linked Discord user. PV owns the grace period and checks it again when processing cancellation. The safety DM respects global mute and uses the queue’s existing `resume_at` field as the deadline. Guests use their private My Info cancellation code on the support page. Never ask for a code in Discord.
 
 ## PV support
 

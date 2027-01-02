@@ -35,7 +35,8 @@ from player_feedback import (
     public_feedback,
 )
 from queue_notifications import BrokerNotificationWorker, BrokerErasureWorker
-from pv_commands import (CAPABILITIES_TOOL, WORLD_READ_TOOL, WorldAccess, NICKNAME_TOOL, POLICY_TITLES, PV_CHAT_TOOL, PVClient, add_pv_commands, check_chat_nickname,
+from resource_tools import resource_tools, valid, SUPPLIES
+from pv_commands import (WorldAccess, NICKNAME_TOOL, POLICY_TITLES, PVClient, create_pv_views, check_chat_nickname,
                          policy_message, published_page, save_nickname, snowflake_ns)
 from remembered_facts import RememberedFacts, parse_remember, remember_reply
 from scene_logging import SceneLog, delete_expired_scene_logs
@@ -105,20 +106,20 @@ def natara_status(quota_error):
     return f"{maintenance} Character appearances are closed for now because {reason}."
 
 
-def natara_commands(discord, client, health, pv=None, chat_actions=None, broadcasts=None):
-    tree = discord.app_commands.CommandTree(client)
-
-    @tree.command(name="status", description="Show Blustone service and game world status.")
-    @discord.app_commands.allowed_contexts(guilds=True, dms=True, private_channels=False)
-    async def status(interaction: discord.Interaction):
-        await interaction.response.send_message(health.status(), suppress_embeds=True,
-                                                allowed_mentions=discord.AllowedMentions.none())
-
-    if broadcasts is not None:
-        from guild_broadcasts import register
-        register(tree, broadcasts)
-    add_pv_commands(discord, tree, pv, chat_actions, broadcasts)
-    return tree
+def failure_advice(evidence, profile, key):
+    """Independent, read-only turn after the confirmation interaction."""
+    request = {
+        "model": profile.model, "store": False, "reasoning": {"effort": profile.reasoning_effort},
+        "max_output_tokens": min(1200, profile.max_output_tokens),
+        "input": [
+            {"role": "developer", "content": {"instructions": "As Natara, suggest one safe next step in two short sentences. "
+             "Consider HTTP rejection, stale revision, disagreement and unavailable verification separately. "
+             "Only readback reports current state. Never claim a write succeeded, infer an unknown cause, "
+             "request credentials, or suggest repeating a potentially completed operation."}},
+            {"role": "user", "content": evidence},
+        ],
+    }
+    return respond(request, key)[0]
 
 
 def natara_profile(direct_message, speaking_to_developer):
@@ -127,8 +128,8 @@ def natara_profile(direct_message, speaking_to_developer):
 
 def natara_reply(text, status, *, direct_message, operating_characters, key, history=(), profiles=AIProfiles(),
                  development_invite="", developers=(), speaking_to_developer=False, feedback_lookup=None,
-                 current_feedback=None, feedback_close=None, pv_commands_enabled=False, nickname_check=None,
-                 pv_action=None, world_read=None, capabilities=None, policy_lookup=None, broadcast_lookup=None, broadcasts_enabled=False, broadcast_proposal=None, supply_proposal=None):
+                 current_feedback=None, feedback_close=None, resource_access_enabled=False, nickname_check=None,
+                 private_tools=(), policy_lookup=None, broadcast_lookup=None, broadcasts_enabled=False, broadcast_proposal=None, supply_proposal=None):
     # Identity comes from the Discord author ID. Public recognition preserves banter
     # without selecting the private profile. Tool permissions are checked separately.
     developer_dm = natara_profile(direct_message, speaking_to_developer) == "developer"
@@ -197,13 +198,14 @@ def natara_reply(text, status, *, direct_message, operating_characters, key, his
             {"role": "developer", "content": {
                 "public_health": status, "direct_message": direct_message,
                 **({"current_utc": datetime.now(timezone.utc).isoformat(timespec="seconds")}
-                   if (direct_message and pv_commands_enabled) or supply_proposal is not None else {}),
+                   if (direct_message and resource_access_enabled) or supply_proposal is not None else {}),
                 "character_appearances": "open",
                 "operating_character_bots": operating_characters,
                 **({"development_discord_invite": development_invite} if direct_message and development_invite else {}),
                 "developers": list(developers),
                 "speaking_to_developer": speaking_to_developer,
-                "pv_commands_enabled": pv_commands_enabled,
+                "resource_access_enabled": resource_access_enabled,
+                "can_preview_broadcasts": any(spec["name"] == "publish_broadcast" for spec, _ in private_tools) and direct_message,
             }},
             {"role": "user", "content": {"message": text[:2000], "prior_exchange": list(history)}},
         ],
@@ -221,8 +223,10 @@ def natara_reply(text, status, *, direct_message, operating_characters, key, his
                         "parameters":{"type":"object","properties":{},"required":[],"additionalProperties":False}},
                        lambda args: yaml_prompt({"subscriptions":broadcast_lookup()})),)
     if broadcast_proposal is not None:
-        from guild_broadcasts import PROPOSE_TOOL
+        from guild_broadcasts import PROPOSE_TOOL, CHANNEL_TOOLS
         functions += ((PROPOSE_TOOL, broadcast_proposal),)
+        functions += tuple((spec, lambda args, name=spec["name"]: broadcast_proposal(
+            {"action": name.split("_")[0], "page": args.get("page", 1)})) for spec in CHANNEL_TOOLS)
     public_review_reply = None
     policy_reply = None
     if speaking_to_developer and feedback_lookup is not None:
@@ -252,12 +256,8 @@ def natara_reply(text, status, *, direct_message, operating_characters, key, his
             functions += ((CLOSE_FEEDBACK_TOOL, close_feedback),)
     if direct_message and nickname_check is not None:
         functions += ((NICKNAME_TOOL, nickname_check),)
-    if direct_message and capabilities is not None:
-        functions += ((CAPABILITIES_TOOL, capabilities),)
-    if direct_message and world_read is not None:
-        functions += ((WORLD_READ_TOOL, world_read),)
-    if direct_message and pv_action is not None:
-        functions += ((PV_CHAT_TOOL, pv_action),)
+    if direct_message:
+        functions += private_tools
     if policy_lookup is not None:
         def lookup_policies(arguments):
             nonlocal policy_reply
@@ -591,7 +591,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
         developer_names[str(user.id)] = {"handle": user.name, "display_name": user.display_name}
     health = ServiceHealth(config.status_page_url)
     chat_actions = {}
-    commands = natara_commands(discord, natara, health, pv, chat_actions, broadcasts)
+    panels = create_pv_views(discord, pv, chat_actions)
     if broadcasts is not None:
         @natara.event
         async def on_guild_remove(guild):
@@ -615,17 +615,15 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
         selected_feedback = None
         review_dependency = None
         nickname_check = None
-        pv_action = None
-        world_read = capabilities = None
+        private_tools = ()
         policy_lookup = None
         proposed = None
         supply = None
 
         def propose_supply(args):
             nonlocal supply
-            if (supply is None and proposed is None and isinstance(args.get("world"), str)
-                    and isinstance(args.get("value"), str)):
-                supply = args
+            if supply is None and proposed is None and valid(args, SUPPLIES):
+                supply = dict(args)
             return yaml_prompt({"pending_private_review": supply is not None})
 
         def propose(args):
@@ -661,16 +659,30 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
             async def defer(**kwargs):
                 pass
 
-            async def send_chat(content, *, wait=False, ephemeral=False, **kwargs):
+            async def send_chat(content=None, *, wait=False, ephemeral=False, **kwargs):
+                if kwargs.get("view") is not None:
+                    chat_context.panel_ready = True
                 return await destination.send(content, **kwargs)
 
-            # Reuse slash-command rendering and confirmation callbacks in the authenticated player's DM.
+            async def reason_about_failure(evidence):
+                developer = actor in config.developer_discord_ids
+                profile = config.ai_profiles.developer if developer else config.ai_profiles.customer_service
+                try:
+                    async with model_slots:
+                        with ai_turn(natara_profile(True, developer)):
+                            advice = await observe_model(failure_advice, evidence, profile, config.llm_token)
+                    if advice:
+                        await destination.send(advice[:1800], allowed_mentions=discord.AllowedMentions.none())
+                except (OSError, RuntimeError, ValueError, TypeError, discord.DiscordException):
+                    log.warning("Unable to add failure guidance.")
+
+
             access = WorldAccess(pv, actor)
             chat_context = SimpleNamespace(
                 guild_id=None, channel=destination, channel_id=destination.id, user=player, client=natara,
-                match_supply_items=match_supply_items, world_reads=access.reads,
+                match_supply_items=match_supply_items, world_reads=access.reads, reason_about_failure=reason_about_failure,
                 id=message_id, filesize_limit=getattr(destination, "filesize_limit", 10 * 1024 * 1024),
-                response=SimpleNamespace(defer=defer, is_done=lambda: True),
+                response=SimpleNamespace(defer=defer, is_done=lambda: True, send_message=send_chat),
                 followup=SimpleNamespace(send=send_chat),
             )
 
@@ -687,42 +699,35 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
                     pending.cancel()
                     return yaml_prompt({"outcome": "cannot_verify_permissions_or_world"})
 
-            def capabilities(arguments):
-                return query_scope(access.capabilities)
+            from guild_broadcasts import PUBLISH, preview_broadcast
 
-            def world_read(arguments):
-                target = arguments.get("world")
-                if not isinstance(target, str):
-                    return yaml_prompt({"outcome": "invalid_arguments"})
-                return query_scope(access.read, target)
-
-            def pv_action(arguments):
+            def execute(operation, identifier, fields):
                 nonlocal requested_action
-                action = arguments.get("action")
-                target = arguments.get("target")
-                value = arguments.get("value")
-                allowed = PV_CHAT_TOOL["parameters"]["properties"]["action"]["enum"]
-                if action not in allowed or not isinstance(target, str) or not isinstance(value, str):
-                    return yaml_prompt({"outcome": "invalid_arguments"})
                 if requested_action:
                     return yaml_prompt({"outcome": "one_account_action_per_message"})
-                if action == "edit" and target not in chat_context.world_reads:
-                    return yaml_prompt({"outcome": "read_world_settings_first_then_edit_by_id"})
                 requested_action = True
-                # The model worker gets a delivery status. PV results and attachments stay in Discord.
-                pending = asyncio.run_coroutine_threadsafe(
-                    chat_actions[action](chat_context, action, target, value, chat=True), loop
-                )
+                if operation == "panel":
+                    task = panels[fields["panel"]](chat_context)
+                elif operation == "publish":
+                    task = preview_broadcast(broadcasts, chat_context, **fields)
+                else:
+                    task = chat_actions[operation](chat_context, operation, identifier, fields, chat=True)
+                pending = asyncio.run_coroutine_threadsafe(task, loop)
                 try:
                     pending.result(timeout=150)
-                except (RuntimeError, OSError, ValueError, discord.DiscordException):
+                except (RuntimeError, OSError, ValueError, TypeError, KeyError, discord.DiscordException):
                     pending.cancel()
                     return yaml_prompt({"outcome": "could_not_verify_discord_response"})
-                if action == "edit":
-                    return yaml_prompt({"outcome": "awaiting_discord_confirmation"
-                                        if getattr(chat_context, "world_preview_sent", False)
-                                        else "preview_not_created_see_discord_response"})
-                return yaml_prompt({"outcome": "see_discord_response"})
+                if getattr(chat_context, "preview_failure", None):
+                    return yaml_prompt(chat_context.preview_failure)
+                if getattr(chat_context, "panel_ready", False):
+                    return yaml_prompt({"outcome": "private_controls_delivered_no_write_confirmed"})
+                if operation in ("edit", "settings-set", "send-mail", "send-supplies", "publish"):
+                    return yaml_prompt({"outcome": "preview_not_created_see_discord_response"})
+                return yaml_prompt({"outcome": "see_private_discord_response"})
+
+            private_tools = resource_tools(access, query_scope, execute,
+                                           PUBLISH if broadcasts and broadcasts.can_publish(chat_context) else None)
 
             def nickname_check(arguments):
                 nonlocal requested_action
@@ -825,10 +830,9 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
                                                          feedback_lookup=select_feedback,
                                                          feedback_close=feedback.close,
                                                          current_feedback=current_feedback,
-                                                         pv_commands_enabled=pv is not None,
+                                                         resource_access_enabled=pv is not None,
                                                          nickname_check=nickname_check,
-                                                         pv_action=pv_action, world_read=world_read,
-                                                         capabilities=capabilities,
+                                                         private_tools=private_tools,
                                                          supply_proposal=(propose_supply if pv is not None and conversation
                                                                           and conversation[0] and not direct_message else None),
                                                          policy_lookup=policy_lookup,
@@ -1200,11 +1204,10 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
                 if not (flags.gateway_message_content or flags.gateway_message_content_limited):
                     raise RuntimeError("Enable Message Content Intent for Natara in the Discord Developer Portal.")
                 try:
-                    synced = await commands.sync()
-                    if pv is not None:
-                        log.info("Synced %s Natara slash commands, including Platform-V.", len(synced))
+                    # Reconcile the formerly registered global commands to an empty set.
+                    await discord.app_commands.CommandTree(client).sync()
                 except discord.HTTPException:
-                    log.warning("Could not sync Natara's slash commands.")
+                    log.warning("Could not retire legacy Discord commands.")
             await client.connect()
         except discord.LoginFailure:
             raise RuntimeError(f"{config.names[cid]} could not sign in. Check its configured bot token.") from None

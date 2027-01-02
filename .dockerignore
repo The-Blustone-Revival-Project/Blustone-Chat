@@ -22,6 +22,7 @@
 !hunter_variants.py
 !player_feedback.py
 !pv_commands.py
+!resource_tools.py
 !service_health.py
 !service_metrics.py
 !chat_erasure.py

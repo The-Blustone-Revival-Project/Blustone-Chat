@@ -117,11 +117,11 @@ async def regional_menu(interaction, actor, data, send, save):
             await press.response.defer()
             result = await save(press, payload)
             if result is None:
-                message = "I couldn't verify the save. Reopen the setting in `/account` before retrying."
+                message = "I couldn't verify the save. Reopen the setting in the account panel before retrying."
             elif result["status"] == 409:
-                message = "Your account or settings changed. Reopen `/account` to see the latest setting."
+                message = "Your account or settings changed. Reopen the account panel to see the latest setting."
             elif result["status"] != 200:
-                message = "I couldn't apply that selection. Reopen `/account` and try again."
+                message = "I couldn't apply that selection. Reopen the account panel and try again."
             else:
                 saved = result["body"]["data"]
                 message = f"**Supply time saved**\n{schedule(saved)}"
