@@ -8,8 +8,8 @@ import os
 from pathlib import Path
 import re
 
-from model_client import ROOT, read_json, read_records, respond, MODEL
-from content_paths import BUILD_ROOT, CATALOG_ROOT, CONTENT_ROOT
+from model_client import read_json, read_records, respond, MODEL
+from content_paths import DEFINITION_ROOT, BUILD_ROOT, CATALOG_ROOT, CONTENT_ROOT
 
 OUT = BUILD_ROOT
 KINDS = {"role", "goal", "relationship", "knowledge", "witnessed", "heard", "belief"}
@@ -55,10 +55,10 @@ def extract_character_titles(path):
 def build_shared_knowledge():
     path = CATALOG_ROOT / "common-knowledge.shared.json"
     shared = read_json(path)
-    names = {row["id"]: row["name"] for row in read_json(ROOT / "characters.json")["characters"]}
-    identities = read_json(ROOT / "character-identities.json")
-    elements = read_json(ROOT / "hunter-elements.json")
-    combat_classes = read_json(ROOT / "hunter-combat-classes.json")
+    names = {row["id"]: row["name"] for row in read_json(DEFINITION_ROOT / "characters.json")["characters"]}
+    identities = read_json(DEFINITION_ROOT / "character-identities.json")
+    elements = read_json(DEFINITION_ROOT / "hunter-elements.json")
+    combat_classes = read_json(DEFINITION_ROOT / "hunter-combat-classes.json")
     titles = extract_character_titles(CONTENT_ROOT / "source-material/leveldb/CHAR_STR.db/live.jsonl")
     hunters = []
     for number, localized in titles.items():
@@ -118,7 +118,7 @@ def validate_evidence(characters, source):
 
 
 def index_sources():
-    manifest = read_json(ROOT / "characters.json")
+    manifest = read_json(DEFINITION_ROOT / "characters.json")
     source = CONTENT_ROOT / manifest["source_root"]
     roster = {c["source_id"]: c for c in manifest["characters"]}
     scenes = defaultdict(lambda: defaultdict(list))
@@ -239,7 +239,7 @@ def build():
     if args.runtime_data_only:
         return False
     source, roster, scenes, other_sources = index_sources()
-    identities = read_json(ROOT / "character-identities.json")
+    identities = read_json(DEFINITION_ROOT / "character-identities.json")
     validate_identities(identities, {char["id"] for char in roster.values()}, scenes)
     if args.identity_only:
         for char in roster.values():
@@ -271,13 +271,13 @@ def build():
             })
     facts = defaultdict(list)
     totals = Counter()
-    curated = read_json(ROOT / "curated-character-knowledge.json")["characters"]
+    curated = read_json(DEFINITION_ROOT / "curated-character-knowledge.json")["characters"]
     validate_evidence(curated, source)
     for cid, char in roster.items():
         if char["id"] in curated:
             facts[cid].extend(dict(entry, origin="curated-lore")
                               for entry in curated[char["id"]]["entries"])
-    for cid, entries in read_json(ROOT / "profile-seeds.json").items():
+    for cid, entries in read_json(DEFINITION_ROOT / "profile-seeds.json").items():
         for entry in entries:
             if (cid, entry["source"]) not in other_sources:
                 raise ValueError(f"Missing or misattributed battle/victory source: {entry['source']}")

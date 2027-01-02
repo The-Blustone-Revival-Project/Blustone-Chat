@@ -7,7 +7,7 @@ import re
 
 from content_paths import CATALOG_ROOT, CHARACTER_ROOT
 from ai_profiles import AIProfiles, read_profiles
-from model_client import ROOT, read_json
+from model_client import read_json
 from fan_art import DEFAULT_FAN_ART_LIMIT, DEFAULT_VIEWED_FAN_ART_LIMIT, validate_fan_art_limit
 from hunter_variants import identity_cards, lyla_knowledge
 from portraits import normalize_portrait_cdn
@@ -29,7 +29,9 @@ def knowledge_limits(value):
 
 
 def roster_names():
-    return {row["id"]: row["name"] for row in read_json(ROOT / "characters.json")["characters"]}
+    # The build manifest contains source paths. Only the compiled catalog is mounted.
+    catalog = read_json(CATALOG_ROOT / "common-knowledge.shared.json")
+    return {row["id"]: row["name"] for row in catalog["hunters"]}
 
 
 def load_common_knowledge(shared_path, private_path):

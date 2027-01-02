@@ -18,6 +18,7 @@ assert os.getuid() == 10001
 for path in ("/config", "/content/catalogs", "/app/profile-build/characters"):
     assert not os.access(path, os.W_OK), path
 for path in ("/app/discord-config.json", "/app/source-material", "/content/source-material",
+             "/app/characters.json", "/app/definitions", "/content/definitions",
              "/app/relationship-directions.json", "/app/ensemble-cast.json", "/app/common-knowledge.shared.json",
              "/app/profile-build/checkpoints", "/content/profile-build/checkpoints"):
     assert not Path(path).exists(), path

@@ -3,9 +3,9 @@ from collections import defaultdict
 import re
 
 from build_profiles import OUT, write_json
-from content_paths import CATALOG_ROOT, CONTENT_ROOT
+from content_paths import DEFINITION_ROOT, CATALOG_ROOT, CONTENT_ROOT
 from hunter_variants import VARIANTS
-from model_client import COMEDY, ROOT, read_json, read_records
+from model_client import COMEDY, read_json, read_records
 
 
 def dialogue_index(rows, roster):
@@ -41,7 +41,7 @@ def partners(cid, entry, names, speakers, neighbors):
 
 
 def main():
-    manifest = read_json(ROOT / "characters.json")
+    manifest = read_json(DEFINITION_ROOT / "characters.json")
     roster = manifest["characters"]
     names = {r["id"]: r["name"] for r in roster}
     speakers, neighbors = dialogue_index(read_records(CONTENT_ROOT / manifest["source_root"] / "corpus.jsonl"), roster)

@@ -6,6 +6,13 @@ __pycache__/
 /source-material/
 /.source-material-copy/
 /profile-build/
+/definitions/
+/characters.json
+/character-identities.json
+/hunter-elements.json
+/hunter-combat-classes.json
+/curated-character-knowledge.json
+/profile-seeds.json
 /ensemble-cast.json
 /relationship-directions.json
 /common-knowledge.shared.json

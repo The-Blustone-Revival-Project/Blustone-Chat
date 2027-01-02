@@ -8,8 +8,8 @@ import os
 import re
 
 from build_profiles import OUT, write_json
-from model_client import COMEDY, MODEL, ROOT, read_json, read_records, respond
-from content_paths import CONTENT_ROOT
+from model_client import COMEDY, MODEL, read_json, read_records, respond
+from content_paths import DEFINITION_ROOT, CONTENT_ROOT
 
 GUIDANCE = """Build draft English comedy direction for these roleplay characters. Each input has
 id, name, existing voice direction, linked scene samples, and possibly isolated battle/victory lines.
@@ -88,7 +88,7 @@ def choose_samples(candidates, limit=14):
 
 
 def prepare():
-    manifest = read_json(ROOT / "characters.json")
+    manifest = read_json(DEFINITION_ROOT / "characters.json")
     source = CONTENT_ROOT / manifest["source_root"]
     roster = [r for r in manifest["characters"] if r["id"] not in COMEDY]
     samples = linked_samples(source, {actor["source_id"] for actor in roster})

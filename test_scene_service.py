@@ -300,7 +300,8 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual([e["kind"] for e in result["knowledge"]],
                          ["common_knowledge", "role", "goal", "witnessed", "motivation"])
 
-    def test_config_requires_credentials_without_guild_or_channel_lists(self):
+    @patch("discord_config.roster_names", return_value={k: k for k in ("C001", "C003", "C009", "C026")})
+    def test_config_requires_credentials_without_guild_or_channel_lists(self, _roster):
         raw = {
             "openai_api_key": "llm-secret",
             "discord_tokens": {"C001": "a", "C003": "b", "C009": "c", "C026": "d",

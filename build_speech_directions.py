@@ -8,8 +8,8 @@ import os
 import re
 
 from build_profiles import OUT, write_json
-from model_client import MODEL, ROOT, read_json, read_records, respond
-from content_paths import CONTENT_ROOT
+from model_client import MODEL, read_json, read_records, respond
+from content_paths import DEFINITION_ROOT, CONTENT_ROOT
 
 GUIDANCE = """For each [character ID, locale, existing character direction, speech examples], write a
 compact voice direction in English for a character dialogue writer. Identify how this character
@@ -120,7 +120,7 @@ def main():
     key = os.environ.get("NARRATIVE_API_KEY")
     if not key:
         parser.error("NARRATIVE_API_KEY is required")
-    manifest = read_json(ROOT / "characters.json")
+    manifest = read_json(DEFINITION_ROOT / "characters.json")
     roster = manifest["characters"]
     if args.character:
         if set(args.character) - {actor["id"] for actor in roster}:

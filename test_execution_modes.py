@@ -23,7 +23,8 @@ class ModeTests(unittest.TestCase):
             with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
                 parse_args(args)
 
-    def test_minimal_worker_config(self):
+    @patch("discord_config.roster_names", return_value={})
+    def test_minimal_worker_config(self, _roster):
         with TemporaryDirectory() as d:
             path = Path(d) / "config.json"
             path.write_text(json.dumps({"discord_tokens": {CUSTOMER_SERVICE: "fixture"}}))

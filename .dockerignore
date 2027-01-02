@@ -18,7 +18,6 @@
 !remembered_facts.py
 !scene_logging.py
 !scene_service.py
-!characters.json
 !hunter_variants.py
 !player_feedback.py
 !pv_commands.py
