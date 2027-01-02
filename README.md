@@ -30,7 +30,7 @@ The smoke test creates synthetic fixtures, builds the Linux image, and checks co
 
 1. Check out matching revisions of Chat and the private assets repository. The default layout is sibling directories named `blustone-chat` and `blustone-chat-assets`. For a different location, set `BLUSTONE_CONTENT_DIR` to the assets checkout. Use Git LFS in the assets repository to fetch the corpus for offline verification or rebuilding.
 2. Restore the private operator configuration separately. Keep credentials, player data and Discord logs out of both checkouts. Install the dependencies from `requirements.txt` in the Chat environment.
-3. Run `py build_relationships.py --verify` with the recovered corpus. With configuration in place, run `py discord_service.py --check` and repeat with `--full-voice` if enabled. These checks do not call the model. For Compose, use `docker compose run --rm bot --check` after building the image.
+3. Run `py build_relationships.py --verify` and `py build_exchange_index.py --verify` with the recovered corpus. With configuration in place, run `py discord_service.py --check` and repeat with `--full-voice` if enabled. These checks do not call the model. For Compose, use `docker compose run --rm bot --check` after building the image.
 4. Use the restored profiles directly. The two read-only mounts contain `profile-build/characters/` and `catalogs/` from the private repository. Only those subdirectories are needed at runtime. The rest of the build tree stays off the service host.
 
 ## Build the full roster profiles
@@ -44,6 +44,8 @@ py build_comedy_directions.py
 py build_ensemble_cast.py
 py build_relationships.py --generate
 py build_relationships.py --verify
+py build_exchange_index.py
+py build_exchange_index.py --verify
 ```
 
 Run these commands only for an intentional rebuild. Use a separate assets worktree for experiments. The optional `build_profiles.py --local-only` indexes speech and scenes but replaces semantic profiles with an incomplete build. The full profile build uses GPT-6.2 Sol with `NARRATIVE_API_KEY` to propose source-linked facts, roles, goals, relationships, and beliefs. It reviews English scene data with localized rows filling missing entries. Scene links travel with the input so alternate paths can be distinguished.
@@ -129,7 +131,7 @@ py build_relationships.py --verify
 py build_relationships.py --pair C001 C003 --generate
 ```
 
-The relationship builder weighs consequential actions and explicit intent alongside everyday conversation. During review, compare the two speakers independently. Check that a tactical alliance hasn't become affection, a repeated threat hasn't become friendly teasing, and a single argument hasn't become a permanent feud. Try both light and serious scenes. The live ensemble receives only the current cast's short directions, with source references retained offline.
+The relationship builder weighs consequential actions and explicit intent alongside everyday conversation. During review, compare the two speakers independently. Check that a tactical alliance hasn't become affection, a repeated threat hasn't become friendly teasing, and a single argument hasn't become a permanent feud. Try both light and serious scenes. The live ensemble receives the current cast's short directions. The model never receives source references.
 
 The first command reports coverage offline. The second checks the references in `catalogs/relationship-directions.json`. Verification checks speaker attribution, pair membership and distinct scenes. Review the actual interpretation and tone yourself before publishing. The generator supplies the reviewed catalog names and pronouns alongside the dialogue. The model can omit either perspective when the dialogue is ambiguous. An empty result for both hunters leaves that pair out of the table.
 
@@ -144,3 +146,9 @@ Use **Delete account** in a private `/account` menu. PV freezes access immediate
 ## PV support
 
 PV assigns the independent `pv_support` duty with `PV_SUPPORT_DISCORD_IDS`. Natara delivers a private reference-only DM after PV authorization. The alert confirms queueing only. Chat has no access to the submitted email address or message.
+
+### Original dialogue examples
+
+After changing the corpus, roster or relationship coverage, run `py build_exchange_index.py` followed by `py build_exchange_index.py --verify`. This offline step needs no API key. Keep `catalogs/ensemble-exchanges.json` in the private assets repository. It contains original English dialogue. Stage it together with the corresponding relationship directions.
+
+The ensemble looks for English topic words in the latest player message. A match requires both speakers in the current cast and relationship notes in both directions. Direct links preserve reply order. Alternative branches from one scene cannot appear together. Ambiguous variants, common terms and lines already cited by selected knowledge are skipped. Up to two exchanges (500 characters of dialogue combined) appear as historical examples outside the shared prefix. Only the original pair's timing and delivery should influence the performance. Character knowledge and player memories keep their existing selection rules. There is no extra model call. Matching is lexical and cannot reliably detect spoilers or retrieve translated paraphrases.

@@ -10,6 +10,7 @@
 !discord_config.py
 !discord_service.py
 !ensemble.py
+!exchange_examples.py
 !fan_art.py
 !hunter_variants.py
 !model_client.py

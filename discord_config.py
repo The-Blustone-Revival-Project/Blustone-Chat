@@ -190,6 +190,7 @@ def read_config(path, *, worker_only=False):
 def load_actors(config, *, full_voice=False):
     """Load actors belonging to the configured service accounts."""
     directions = read_json(CATALOG_ROOT / "ensemble-cast.json")
+    exchanges = read_json(CATALOG_ROOT / "ensemble-exchanges.json")
     relationships = read_json(CATALOG_ROOT / "relationship-directions.json")
     requested = set(config.tokens) - {CUSTOMER_SERVICE}
     cast = {}
@@ -240,6 +241,7 @@ def load_actors(config, *, full_voice=False):
                 partners.setdefault(peer, set()).update(refs)
         comedy = directions.get(cid, {}).get("direction") or directions.get(cards[0], {}).get("direction")
         cast[cid] = {"name": config.names[cid], "partners": partners,
+                     "exchanges": exchanges.get(cards[0], {}),
                      "relationships": relationships.get(cards[0], {}), "profile": {
             "comedy": comedy,
             "character_direction": direction,

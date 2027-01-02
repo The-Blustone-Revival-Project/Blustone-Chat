@@ -19,7 +19,7 @@ for path in ("/config", "/content/catalogs", "/app/profile-build/characters"):
     assert not os.access(path, os.W_OK), path
 for path in ("/app/discord-config.json", "/app/source-material", "/content/source-material",
              "/app/characters.json", "/app/definitions", "/content/definitions",
-             "/app/relationship-directions.json", "/app/ensemble-cast.json", "/app/common-knowledge.shared.json",
+             "/app/ensemble-exchanges.json", "/app/relationship-directions.json", "/app/ensemble-cast.json", "/app/common-knowledge.shared.json",
              "/app/profile-build/checkpoints", "/content/profile-build/checkpoints"):
     assert not Path(path).exists(), path
 assert RememberedFacts(Path("/state/remembered-facts.sqlite3")).save("common", "Synthetic test fact.")
@@ -69,6 +69,7 @@ def build_fixtures(folder):
     })
     write_json(content / "catalogs" / "ensemble-cast.json", {})
     write_json(content / "catalogs" / "relationship-directions.json", {})
+    write_json(content / "catalogs" / "ensemble-exchanges.json", {})
     write_json(content / "catalogs" / "official-portrait-alternates.json", [
         {"id": "C001A", "hunter_id": "C001", "visual_details": "A synthetic blue hat."},
     ])
