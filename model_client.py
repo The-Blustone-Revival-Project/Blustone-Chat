@@ -92,7 +92,7 @@ def _send_response(wire, key, on_request):
 
 # Everything except these read-only tools is single-use per reply. In particular
 # a second round cannot issue a second account operation or feedback mutation.
-REPEATABLE_READS = {"read_world_settings", "get_policy_links", "current_channel_broadcasts"}
+REPEATABLE_READS = {"get_my_capabilities", "read_world_settings", "get_policy_links", "current_channel_broadcasts"}
 
 
 def respond(data, key, *, on_request=None, functions=(), tool_limits=(1, 4)):

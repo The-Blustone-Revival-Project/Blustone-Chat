@@ -35,7 +35,7 @@ from player_feedback import (
     public_feedback,
 )
 from queue_notifications import BrokerNotificationWorker, BrokerErasureWorker
-from pv_commands import (WORLD_READ_TOOL, model_world_settings, world_snapshot, NICKNAME_TOOL, POLICY_TITLES, PV_CHAT_TOOL, PVClient, add_pv_commands, check_chat_nickname,
+from pv_commands import (CAPABILITIES_TOOL, WORLD_READ_TOOL, WorldAccess, NICKNAME_TOOL, POLICY_TITLES, PV_CHAT_TOOL, PVClient, add_pv_commands, check_chat_nickname,
                          policy_message, published_page, save_nickname, snowflake_ns)
 from remembered_facts import RememberedFacts, parse_remember, remember_reply
 from scene_logging import SceneLog, delete_expired_scene_logs
@@ -128,7 +128,7 @@ def natara_profile(direct_message, speaking_to_developer):
 def natara_reply(text, status, *, direct_message, operating_characters, key, history=(), profiles=AIProfiles(),
                  development_invite="", developers=(), speaking_to_developer=False, feedback_lookup=None,
                  current_feedback=None, feedback_close=None, pv_commands_enabled=False, nickname_check=None,
-                 pv_action=None, world_read=None, policy_lookup=None, broadcast_lookup=None, broadcasts_enabled=False, broadcast_proposal=None, supply_proposal=None):
+                 pv_action=None, world_read=None, capabilities=None, policy_lookup=None, broadcast_lookup=None, broadcasts_enabled=False, broadcast_proposal=None, supply_proposal=None):
     # Identity comes from the Discord author ID. Public recognition preserves banter
     # without selecting the private profile. Tool permissions are checked separately.
     developer_dm = natara_profile(direct_message, speaking_to_developer) == "developer"
@@ -252,6 +252,8 @@ def natara_reply(text, status, *, direct_message, operating_characters, key, his
             functions += ((CLOSE_FEEDBACK_TOOL, close_feedback),)
     if direct_message and nickname_check is not None:
         functions += ((NICKNAME_TOOL, nickname_check),)
+    if direct_message and capabilities is not None:
+        functions += ((CAPABILITIES_TOOL, capabilities),)
     if direct_message and world_read is not None:
         functions += ((WORLD_READ_TOOL, world_read),)
     if direct_message and pv_action is not None:
@@ -614,7 +616,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
         review_dependency = None
         nickname_check = None
         pv_action = None
-        world_read = None
+        world_read = capabilities = None
         policy_lookup = None
         proposed = None
         supply = None
@@ -663,29 +665,36 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
                 return await destination.send(content, **kwargs)
 
             # Reuse slash-command rendering and confirmation callbacks in the authenticated player's DM.
+            access = WorldAccess(pv, actor)
             chat_context = SimpleNamespace(
                 guild_id=None, channel=destination, channel_id=destination.id, user=player, client=natara,
-                match_supply_items=match_supply_items, world_reads={},
+                match_supply_items=match_supply_items, world_reads=access.reads,
                 id=message_id, filesize_limit=getattr(destination, "filesize_limit", 10 * 1024 * 1024),
                 response=SimpleNamespace(defer=defer, is_done=lambda: True),
                 followup=SimpleNamespace(send=send_chat),
             )
 
-            def world_read(arguments):
-                target = arguments.get("world")
-                if not isinstance(target, str) or not target.strip() or requested_action:
-                    return yaml_prompt({"outcome": "specify_world_before_action"})
-                pending = asyncio.run_coroutine_threadsafe(pv.call("GET", "/servers", actor=actor), loop)
+            def query_scope(query, *args):
+                if requested_action:
+                    return yaml_prompt({"outcome": "action_already_requested"})
+                pending = asyncio.run_coroutine_threadsafe(query(*args), loop)
                 try:
-                    world, revision, settings = world_snapshot(pending.result(timeout=26), target)
-                    output = yaml_prompt(model_world_settings(world, settings))
+                    output = yaml_prompt(pending.result(timeout=60))
                     if len(output) > 12000:
                         return yaml_prompt({"outcome": "use_private_servers_menu"})
-                    chat_context.world_reads[world] = (revision, settings)
                     return output
                 except (RuntimeError, OSError, ValueError, TypeError, KeyError, AttributeError):
                     pending.cancel()
-                    return yaml_prompt({"outcome": "unavailable_or_ambiguous_use_owned_world_id"})
+                    return yaml_prompt({"outcome": "cannot_verify_permissions_or_world"})
+
+            def capabilities(arguments):
+                return query_scope(access.capabilities)
+
+            def world_read(arguments):
+                target = arguments.get("world")
+                if not isinstance(target, str):
+                    return yaml_prompt({"outcome": "invalid_arguments"})
+                return query_scope(access.read, target)
 
             def pv_action(arguments):
                 nonlocal requested_action
@@ -709,6 +718,10 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
                 except (RuntimeError, OSError, ValueError, discord.DiscordException):
                     pending.cancel()
                     return yaml_prompt({"outcome": "could_not_verify_discord_response"})
+                if action == "edit":
+                    return yaml_prompt({"outcome": "awaiting_discord_confirmation"
+                                        if getattr(chat_context, "world_preview_sent", False)
+                                        else "preview_not_created_see_discord_response"})
                 return yaml_prompt({"outcome": "see_discord_response"})
 
             def nickname_check(arguments):
@@ -815,6 +828,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
                                                          pv_commands_enabled=pv is not None,
                                                          nickname_check=nickname_check,
                                                          pv_action=pv_action, world_read=world_read,
+                                                         capabilities=capabilities,
                                                          supply_proposal=(propose_supply if pv is not None and conversation
                                                                           and conversation[0] and not direct_message else None),
                                                          policy_lookup=policy_lookup,

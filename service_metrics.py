@@ -57,7 +57,7 @@ _phase = ContextVar("chat_phase", default="initial")
 _AUXILIARY = {"nickname_review", "public_feedback_topic", "player_feedback", "supply_matches"}
 _TOOLS = {"find_portraits", "show_random_fan_art", "find_attack_video", "get_policy_links",
           "current_channel_broadcasts", "propose_channel_subscription", "review_player_feedback",
-          "close_player_feedback", "manage_blustone", "read_world_settings", "check_requested_nickname", "propose_world_supplies"}
+          "close_player_feedback", "manage_blustone", "get_my_capabilities", "read_world_settings", "check_requested_nickname", "propose_world_supplies"}
 
 
 @contextmanager

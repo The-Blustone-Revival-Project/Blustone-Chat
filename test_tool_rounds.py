@@ -1,10 +1,10 @@
 import json
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from discord_service import natara_reply
 from model_client import ModelTemporarilyUnavailable, respond
-from pv_commands import model_world_settings, world_patch, world_snapshot
+from pv_commands import PVUnavailable, WorldAccess, model_world_settings, verify_world_edit, world_patch, world_snapshot
 
 
 def batch(*names):
@@ -63,10 +63,12 @@ class ToolRounds(unittest.TestCase):
         for dm, dev, limits in [(False, True, (3, 8)), (True, False, (3, 8)), (True, True, (6, 16))]:
             with patch("discord_service.respond", return_value=("ok", {})) as model:
                 natara_reply("test", "ok", key="fake", direct_message=dm, speaking_to_developer=dev,
-                             operating_characters=[], world_read=Mock(), policy_lookup=Mock())
+                             operating_characters=[], world_read=Mock(), capabilities=Mock(), policy_lookup=Mock())
             kwargs = model.call_args.kwargs
             self.assertEqual(kwargs["tool_limits"], limits)
-            self.assertEqual(READ in {f["name"] for f, _ in kwargs["functions"]}, dm)
+            names = {f["name"] for f, _ in kwargs["functions"]}
+            self.assertEqual(READ in names, dm)
+            self.assertEqual("get_my_capabilities" in names, dm)
 
     def test_snapshot_is_scoped_and_redacted(self):
         row = {"server": dict(id=42, owner_discord_id="hidden", contact_history=["private"],
@@ -90,3 +92,53 @@ class ToolRounds(unittest.TestCase):
             world_snapshot(dict(response, etag=""), "42")
         with self.assertRaises(ValueError):
             world_snapshot(dict(response, body={"data": [row, row]}), "Test")
+
+
+class WorldAccessTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.role = "server_owner"
+        self.rows = [dict(server=dict(id=i, owner_discord_id=str(i),
+                                      localizations={"en": {"name": "Test", "description": "old"}}))
+                     for i in (1, 2)]
+        self.pv = Mock(call=AsyncMock(side_effect=self.call))
+        self.access = WorldAccess(self.pv, "1")
+
+    async def call(self, method, path, actor):
+        self.assertEqual((method, actor), ("GET", "1"))
+        data = {"/me": {"role": self.role}, "/servers": self.rows, "/servers/1": self.rows[0]}
+        return dict(status=200, etag='"7"', body=dict(data=data[path]))
+
+    async def test_scope_then_owned_world_then_settings(self):
+        scope = await self.access.capabilities()
+        self.assertNotIn("owner_discord_id", str(scope))
+        self.assertNotIn("principal-set", scope["permitted_operations"])
+        self.assertEqual([w["id"] for w in scope["editable_worlds"]], ["1"])
+        self.assertEqual((await self.access.read(""))["world_id"], "1")
+        self.assertEqual([c.args[1] for c in self.pv.call.await_args_list], ["/me", "/servers", "/servers/1"])
+        self.assertEqual(self.access.reads["1"][0], "7")
+
+    async def test_player_cannot_discover_or_edit_worlds(self):
+        self.role = "none"
+        self.assertFalse((await self.access.read("1"))["choices"])
+        self.assertFalse(self.access.reads)
+        self.pv.call.assert_awaited_once()
+
+    async def test_platform_owner_does_not_default_to_another_owners_world(self):
+        self.role = "pv_owner"
+        self.assertEqual((await self.access.read(""))["world_id"], "1")
+        self.assertEqual(len((await self.access.read("Test"))["choices"]), 2)
+
+    async def test_ambiguous_ownership_fails_closed(self):
+        self.rows[1]["server"]["owner_discord_id"] = "1"
+        self.assertEqual(len((await self.access.read(""))["choices"]), 2)
+        self.assertFalse(self.access.reads)
+        self.rows[0]["server"]["localizations"]["en"]["name"] = "Changed"
+        with self.assertRaises(ValueError):
+            await self.access.read("1")
+        self.assertFalse(self.access.reads)
+
+    async def test_readback_mismatch_and_unavailable_are_distinct(self):
+        patch = dict(localizations={"en": {"name": "Snowfall", "description": "old"}})
+        self.assertIs(await verify_world_edit(self.pv, "1", "1", patch), False)
+        self.pv.call.side_effect = PVUnavailable("offline")
+        self.assertIsNone(await verify_world_edit(self.pv, "1", "1", patch))

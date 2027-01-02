@@ -120,6 +120,8 @@ Tool execution is bounded per model conversation. The ensemble permits one round
 
 ### Editing world configuration in a DM
 
+In a DM, ask “What can I do?” to discover Platform-V permissions and visible worlds. “Rename my world to Snowfall” resolves a single owned world, even for a platform owner who administers others. With several owned worlds, specify the ID. If current names differ between languages, specify the intended languages. A shared name defaults to all locales. Review the before and after names and confirm with the button. Natara reads the saved settings back from Platform-V and reports whether they match. A failed verification never triggers another edit.
+
 Ask Natara to read a world by its exact localized name or numeric ID. For example, “On Test, enable save resets and change the English description to ‘Welcome aboard!’” The model uses `read_world_settings` and then the existing `manage_blustone` edit action. Each edit requires a fresh read in the same message. The authenticated registry limits which worlds can be read. Only allowlisted settings enter the model context. URLs containing a query, fragment or user information are redacted.
 
 Review the proposed changes before pressing Confirm. The server applies one revision-checked PATCH. Localizations merge by language and property. Web and chat link keys merge individually. Null removes a locale or link. Language lists are complete replacements. PV still enforces ownership, endpoint approvals and field validation. If the registry changed, request a fresh edit. Changes to ownership, maintenance, availability, crowded/new flags and platform-wide settings retain their existing dedicated actions. Public guild conversations have no world configuration tools.

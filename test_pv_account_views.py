@@ -834,6 +834,46 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
                              operating_characters=[], key="test", nickname_check=lambda args: "")
                 self.assertEqual("functions" in model.call_args.kwargs, private)
 
+    async def test_rename_preserves_translations_and_verifies_via_get(self):
+        from pv_commands import WorldAccess
+        client = discord.Client(intents=discord.Intents.none())
+        self.addAsyncCleanup(client.close)
+        server = dict(id=2, owner_discord_id="123", localizations={
+            "en": {"name": "Test", "description": "Old"}, "ja": {"name": "Test JP", "description": "Other"}})
+        events = []
+
+        async def call(method, path, actor):
+            events.append((method, path))
+            data = {"/me": {"role": "server_owner"}, "/servers": [{"server": server}],
+                    "/servers/2": {"server": server}}
+            return {"status": 200, "etag": '"8"', "body": {"data": data[path]}}
+
+        async def submit(key, actor, method, path, body, revision):
+            events.append((method, path))
+            self.assertEqual((actor, revision), ("123", "8"))
+            server.update(json.loads(body))
+            return {"status": 200, "body": {}}
+
+        pv = NS(call=call, prepare=Mock(), submit=AsyncMock(side_effect=submit))
+        access = WorldAccess(pv, "123")
+        await access.read("")
+        actions = {}
+        natara_commands(discord, client, ServiceHealth(), pv, actions)
+        ctx = NS(guild_id=None, channel=NS(type=discord.ChannelType.private), id=456, user=NS(id=123),
+                 response=NS(is_done=lambda: True, defer=AsyncMock()), followup=NS(send=AsyncMock()),
+                 world_reads=access.reads)
+        changes = {"localizations": {"en": {"name": "Snowfall"}}}
+        await actions["edit"](ctx, "edit", "2", json.dumps(changes), chat=True)
+        self.assertTrue(ctx.world_preview_sent)
+        preview = ctx.followup.send.call_args
+        self.assertIn("Test → Snowfall", preview.args[0])
+        pv.submit.assert_not_awaited()
+        await preview.kwargs["view"].children[0].callback(ctx)
+        self.assertEqual(events[-2:], [("PATCH", "/servers/2"), ("GET", "/servers/2")])
+        self.assertIn("updated and verified", ctx.followup.send.call_args.args[0])
+        self.assertEqual(server["localizations"]["en"], {"name": "Snowfall", "description": "Old"})
+        self.assertEqual(server["localizations"]["ja"]["name"], "Test JP")
+
     async def test_world_patch_requires_fresh_snapshot_and_one_owner_confirmation(self):
         client = discord.Client(intents=discord.Intents.none())
         self.addAsyncCleanup(client.close)
