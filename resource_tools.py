@@ -61,10 +61,57 @@ PLATFORM = dict(language_order=array(TEXT), server_order=mapping(array(INT)), pr
 DELIVERY = dict(world=TEXT, audience=choices("all", "player", "login", "self"), nickname=TEXT,
                 starts_at=TEXT, ends_at=TEXT)
 SUPPLIES = obj(dict(**DELIVERY, fuel=INT, free_manda=INT, items=mapping(INT), message=TEXT,
-                    duration_seconds=INT), "world", "audience")
-SUPPLY_DESCRIPTION = ("Preview an explicit owner drop. Never assume all. Ask for missing quantities, audience, "
-                      "world or timezone. player needs nickname, login needs ends_at. RFC3339 times. "
-                      "items maps phrases to quantities. " + SUPPLY_ITEM_HINT)
+                    duration_seconds=INT, mode=choices("new", "revise", "cancel")), "mode")
+SUPPLY_DESCRIPTION = ("Save a partial supply draft even if details are missing. Use new for a separate request, "
+                      "revise for a follow-up (only changed fields), cancel to discard. Preview when complete. "
+                      "player needs nickname, login needs ends_at or duration_seconds. RFC3339 times. Omit "
+                      "optional fields. items replaces the item map. " + SUPPLY_ITEM_HINT)
+
+
+class SupplyDraft:
+    """One live draft per speaker and channel. A revision invalidates older confirmation buttons."""
+
+    def __init__(self):
+        self.fields = None
+
+    def update(self, args):
+        if not valid(args, SUPPLIES):
+            return {"outcome": "invalid_supply_fields"}
+        changes = dict(args)
+        mode = changes.pop("mode")
+        if mode == "cancel":
+            self.fields = None
+            return {"outcome": "draft_discarded_no_delivery"}
+        if mode == "revise" and self.fields is None:
+            return {"outcome": "no_active_draft"}
+        fields = dict(self.fields) if mode == "revise" else {}
+        if "audience" in changes and fields.get("audience") != changes["audience"]:
+            for key in ("nickname", "duration_seconds", "ends_at"):
+                fields.pop(key, None)
+        if "duration_seconds" in changes:
+            fields.pop("ends_at", None)
+        if "ends_at" in changes:
+            fields.pop("duration_seconds", None)
+        fields.update(changes)
+        self.fields = fields
+        missing = [k for k in ("world", "audience") if not fields.get(k, "").strip()]
+        if fields.get("audience") == "player" and not fields.get("nickname", "").strip():
+            missing.append("exact nickname")
+        if fields.get("audience") == "login" and not (fields.get("ends_at") or fields.get("duration_seconds")):
+            missing.append("login deadline or duration")
+        if not any(fields.get(k) for k in ("fuel", "free_manda", "items")):
+            missing.append("reward and quantity")
+        if missing:
+            return {"outcome": "draft_saved_ask_only_for_missing", "missing": missing}
+        return None
+
+    def consume(self, version):
+        if self.fields is not version or version is None:
+            return False
+        self.fields = None
+        return True
+
+
 DISCOVER = tool("list_my_resources", "Discover actual resources before management or answering what can I do. "
                 "Account self requires linkage for player actions. Platform registrar can register worlds. "
                 "Platform owner can administer all worlds. Only world owner can send supplies/mail or accept agreements. "
@@ -121,7 +168,7 @@ bind("set_player_freeze", "freeze", "Preview a player freeze or unfreeze.",
      dict(frozen=BOOL,resume_at=TEXT), ("frozen",), "pvid")
 bind("send_game_mail", "send-mail", "Preview owner mail. player requires nickname, login requires deadline.",
      dict(DELIVERY, content=TEXT), ("audience","content"), "world")
-bind("send_supplies", "send-supplies", SUPPLY_DESCRIPTION, SUPPLIES["properties"], ("audience",), "world")
+bind("send_supplies", "send-supplies", SUPPLY_DESCRIPTION, SUPPLIES["properties"], ("mode",))
 
 
 def resource_tools(access, query, execute, publish=None):

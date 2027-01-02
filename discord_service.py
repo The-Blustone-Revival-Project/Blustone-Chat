@@ -35,7 +35,7 @@ from player_feedback import (
     public_feedback,
 )
 from queue_notifications import BrokerNotificationWorker, BrokerErasureWorker
-from resource_tools import resource_tools, valid, SUPPLIES
+from resource_tools import resource_tools, SupplyDraft
 from pv_commands import (WorldAccess, NICKNAME_TOOL, POLICY_TITLES, PVClient, create_pv_views, check_chat_nickname,
                          policy_message, published_page, save_nickname, snowflake_ns)
 from remembered_facts import RememberedFacts, parse_remember, remember_reply
@@ -129,7 +129,7 @@ def natara_profile(direct_message, speaking_to_developer):
 def natara_reply(text, status, *, direct_message, operating_characters, key, history=(), profiles=AIProfiles(),
                  development_invite="", developers=(), speaking_to_developer=False, feedback_lookup=None,
                  current_feedback=None, feedback_close=None, resource_access_enabled=False, nickname_check=None,
-                 private_tools=(), policy_lookup=None, broadcast_lookup=None, broadcasts_enabled=False, broadcast_proposal=None, supply_proposal=None):
+                 private_tools=(), supply_draft=None, policy_lookup=None, broadcast_lookup=None, broadcasts_enabled=False, broadcast_proposal=None, supply_proposal=None):
     # Identity comes from the Discord author ID. Public recognition preserves banter
     # without selecting the private profile. Tool permissions are checked separately.
     developer_dm = natara_profile(direct_message, speaking_to_developer) == "developer"
@@ -196,6 +196,7 @@ def natara_reply(text, status, *, direct_message, operating_characters, key, his
                 },
             }]},
             {"role": "developer", "content": {
+                "active_supply_draft": supply_draft,
                 "public_health": status, "direct_message": direct_message,
                 **({"current_utc": datetime.now(timezone.utc).isoformat(timespec="seconds")}
                    if (direct_message and resource_access_enabled) or supply_proposal is not None else {}),
@@ -470,7 +471,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
     ttl_seconds = config.scene_ttl_minutes * 60
 
     def active_natara_history(entry, now):
-        last_turn, _, _, started, dependencies = entry
+        last_turn, _, _, started, dependencies, _ = entry
         if journal is not None and any(not journal.permitted(subject, occurred)
                                        for subject, occurred in dependencies.items()):
             return False
@@ -497,6 +498,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
         developer_names.pop(subject, None)
         for conversation, entry in list(natara_history.items()):
             if entry[4].get(subject, cutoff + 1) <= cutoff:
+                entry[5].fields = None
                 del natara_history[conversation]
         for service in services.values():
             for channel, scene in list(service.scenes.items()):
@@ -619,11 +621,22 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
         policy_lookup = None
         proposed = None
         supply = None
+        draft = SupplyDraft()
+        supply_loop = asyncio.get_running_loop()
+
+        async def update_draft(args):
+            return draft.update(args)
+
+        def revise_supply(args):
+            return asyncio.run_coroutine_threadsafe(update_draft(args), supply_loop).result(timeout=10)
 
         def propose_supply(args):
             nonlocal supply
-            if supply is None and proposed is None and valid(args, SUPPLIES):
-                supply = dict(args)
+            if supply is None and proposed is None:
+                result = revise_supply(args)
+                if result:
+                    return yaml_prompt(result)
+                supply = draft.fields
             return yaml_prompt({"pending_private_review": supply is not None})
 
         def propose(args):
@@ -706,6 +719,13 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
                 if requested_action:
                     return yaml_prompt({"outcome": "one_account_action_per_message"})
                 requested_action = True
+                if operation == "send-supplies":
+                    result = revise_supply(fields)
+                    if result:
+                        return yaml_prompt(result)
+                    chat_context.supply_version = (draft, draft.fields)
+                    fields = dict(draft.fields)
+                    identifier = fields.pop("world").strip()
                 if operation == "panel":
                     task = panels[fields["panel"]](chat_context)
                 elif operation == "publish":
@@ -805,6 +825,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
             previous = natara_history.get(conversation)
             if previous is not None and active_natara_history(previous, started_at):
                 history = tuple(previous[1])
+                draft = previous[5]
                 current_feedback = previous[2]
                 started_at = previous[3]
         report = health.status() if user_text is not None else None
@@ -832,7 +853,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
                                                          current_feedback=current_feedback,
                                                          resource_access_enabled=pv is not None,
                                                          nickname_check=nickname_check,
-                                                         private_tools=private_tools,
+                                                         private_tools=private_tools, supply_draft=draft.fields,
                                                          supply_proposal=(propose_supply if pv is not None and conversation
                                                                           and conversation[0] and not direct_message else None),
                                                          policy_lookup=policy_lookup,
@@ -866,7 +887,8 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
             if supply and pv is not None and conversation and conversation[0] and not direct_message:
                 from world_supplies import guild_supply_review
                 status, options["view"] = guild_supply_review(
-                    conversation[2], conversation[0], conversation[1], supply, pv, matcher=match_supply_items)
+                    conversation[2], conversation[0], conversation[1], supply, pv, matcher=match_supply_items,
+                    version=(draft, supply))
             elif broadcasts and proposed and guild_manager and conversation and not direct_message:
                 status, options["view"] = broadcasts.confirmation(
                     conversation[2], conversation[0], conversation[1], proposed)
@@ -893,7 +915,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
             if review_dependency is not None:
                 subject, occurred = review_dependency
                 dependencies[subject] = min(dependencies.get(subject, occurred), occurred)
-            natara_history[conversation] = (now, turns, retained_feedback, started_at, dependencies)
+            natara_history[conversation] = (now, turns, retained_feedback, started_at, dependencies, draft)
             natara_history.move_to_end(conversation)
             if len(natara_history) > 256:
                 natara_history.popitem(last=False)
@@ -1244,6 +1266,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
             now = time.monotonic()
             for conversation, entry in list(natara_history.items()):
                 if not active_natara_history(entry, now):
+                    entry[5].fields = None
                     natara_history.pop(conversation, None)
             for service in list(services.values()):
                 await service.expire_idle()

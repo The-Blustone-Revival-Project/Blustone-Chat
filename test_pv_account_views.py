@@ -370,6 +370,20 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("ends_at", posted[-1])
         self.assertNotIn("starts_at", posted[-1])
 
+        # Editing after a preview makes the older button inert.
+        from resource_tools import SupplyDraft
+        draft = SupplyDraft()
+        draft.update(dict(mode="new", world="Test", **fields))
+        msg = event()
+        msg.supply_version = (draft, draft.fields)
+        await ask(msg, fields)
+        old = msg.followup.send.await_args.kwargs["view"].children[0]
+        count = len(posted)
+        draft.update(dict(mode="revise", fuel=500))
+        await old.callback(event())
+        self.assertEqual(len(posted), count)
+        self.assertEqual(draft.fields["fuel"], 500)
+
     async def test_inventory_list_form_and_skill(self):
         from world_supplies import ItemForm, preview_chat_supply, resolve_items
         names = {"GC2":"Recruitment Request", "GC8":"Recruitment Request", "AIRSHIP_TICKET":"Helium Capsule"}

@@ -134,6 +134,12 @@ Discovery lasts one message. PV authorizes actual requests again. Chat merges sp
 
 On listener startup Natara synchronizes an empty global command list. Test DMs, rejection after a stale preview, and guild manager confirmation on DEV before rollout. Chat requests require model availability to open new panels.
 
+### Supply drafts
+
+Within the same conversation, “Send 200 Fuel on Test”, “To me” and “Make that 500” can build one preview. The draft belongs to one Discord author in one channel, follows the configured conversation timeouts and disappears on restart. Keep conversation history enabled for follow-ups. Use a new request for a separate drop. Revised drafts invalidate older buttons. Cancel or submit clears the draft even if delivery is uncertain. Only the latest preview button can authorize delivery.
+
+Omitted start time means now. Ordinary drops use the world claim period and default title unless specified. Login events need a deadline or duration. In DMs Natara can suggest the only owned world. Check the displayed world and recipients before confirming.
+
 ### Conversation budgets
 
 The ensemble uses one shared budget for the whole scene beat. Set `tokens_per_line` for the ensemble and `max_output_tokens` for Natara. Use positive integers and choose `low`, `medium` or `high` for `reasoning_effort`. Natara still aims to fit a reply into 1,900 characters. Supply catalog matching and nickname checks retain their separate settings.

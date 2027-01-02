@@ -340,7 +340,7 @@ class MailForm(discord.ui.Modal, title="Send game mail"):
 GUILD_SUPPLY_TOOL = tool("propose_world_supplies", SUPPLY_DESCRIPTION + " Review privately before confirming.", SUPPLIES)
 
 
-def guild_supply_review(actor, guild, channel, proposal, pv, *, matcher=None):
+def guild_supply_review(actor, guild, channel, proposal, pv, *, matcher=None, version=None):
     """Guild messages can only offer the author a private preview in the original channel."""
     view = discord.ui.View(timeout=120)
     button = discord.ui.Button(label="Review supply drop", style=discord.ButtonStyle.primary)
@@ -354,12 +354,14 @@ def guild_supply_review(actor, guild, channel, proposal, pv, *, matcher=None):
             return await event.response.send_message("Only the original requester can review this drop.", ephemeral=True)
         view.stop()
         await event.response.defer(ephemeral=True, thinking=True)
+        if version and version[0].fields is not version[1]:
+            return await private(event, "That draft is out of date. Use the latest preview.")
         try:
             role = await pv.call("GET", "/me", actor=str(actor))
             if role["status"] != 200 or data_of(role).get("role") not in ("server_owner", "pv_owner"):
                 return await private(event, "Only the registered game world owner can prepare this drop.")
             await preview_chat_supply(event, proposal["world"], {k: v for k, v in proposal.items() if k != "world"}, pv, private,
-                                      origin=(guild, channel), matcher=matcher)
+                                      origin=(guild, channel), matcher=matcher, version=version)
         except (PVUnavailable, ValueError, TypeError, KeyError, AttributeError):
             await private(event, "I couldn’t prepare this drop. Check the world, recipients and amounts. Nothing was sent.")
 
@@ -368,7 +370,7 @@ def guild_supply_review(actor, guild, channel, proposal, pv, *, matcher=None):
     return "📦 Supply drop requested! Review the details privately before confirming. Nothing has been sent yet.", view
 
 
-async def preview_chat_supply(event, target, value, pv, send, *, origin=None, matcher=None, mail=False):
+async def preview_chat_supply(event, target, value, pv, send, *, origin=None, matcher=None, mail=False, version=None):
     """Only prepare a preview. World identity and authorization come from PV."""
     actor = str(event.user.id)
     fields = value if isinstance(value, dict) else json.loads(value)
@@ -435,7 +437,8 @@ async def preview_chat_supply(event, target, value, pv, send, *, origin=None, ma
             return await send(event, "I couldn’t verify your linked player name. Nothing was submitted.")
         audience = "player"
     draft = SimpleNamespace(actor=actor, world=world["id"], name=server_title(world),
-                            audience=audience, pv=pv, send=send, origin=origin)
+                            audience=audience, pv=pv, send=send, origin=origin,
+                            version=version or getattr(event, "supply_version", None))
     if mail:
         request = dict(server_id=draft.world, audience=audience, content=content)
         return await distribution_preview(draft, event, request, nickname, start, end)
@@ -547,10 +550,19 @@ async def distribution_preview(self, event, request, nickname, start, end):
         return (str(click.user.id) == self.actor and (click.guild_id, click.channel_id) == origin
                 and not view.is_finished())
 
-    async def finish(click):
+    async def claim_preview(click):
         if not can_act(click):
-            return
+            return False
         view.stop()
+        version = getattr(self, "version", None)
+        if version and not version[0].consume(version[1]):
+            await click.response.edit_message(content="Outdated draft. Use the latest preview.", embed=None, view=None)
+            return False
+        return True
+
+    async def finish(click):
+        if not await claim_preview(click):
+            return
         await click.response.edit_message(content="Submitting…", embed=None, view=None)
         reply_ok = False
         status = None
@@ -584,8 +596,7 @@ async def distribution_preview(self, event, request, nickname, start, end):
                 await self.send(click, "The drop was queued, but I couldn't announce it here. Please don't resubmit.")
 
     async def stop(click):
-        if can_act(click):
-            view.stop()
+        if await claim_preview(click):
             await click.response.edit_message(content="Distribution canceled.", embed=None, view=None)
 
     confirm.callback, cancel.callback = finish, stop

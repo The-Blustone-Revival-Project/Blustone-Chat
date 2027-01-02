@@ -34,6 +34,27 @@ class ToolRounds(unittest.TestCase):
         self.assertEqual(tools[WRITE](patch), "preview")
         execute.assert_called_once_with("edit", "2", {"localizations": patch["localizations"]})
 
+    def test_supply_followups_preserve_scope_and_clear_old_recipient(self):
+        from resource_tools import SupplyDraft
+        draft = SupplyDraft()
+        self.assertEqual(draft.update(dict(mode="new", world="Test", fuel=200))["missing"], ["audience"])
+        self.assertIsNone(draft.update(dict(mode="revise", audience="self")))
+        old = draft.fields
+        self.assertIsNone(draft.update(dict(mode="revise", fuel=500)))
+        self.assertFalse(draft.consume(old))
+        self.assertEqual(draft.fields, dict(world="Test", audience="self", fuel=500))
+        self.assertIsNone(draft.update(dict(mode="revise", audience="player", nickname="Joy")))
+        self.assertTrue(draft.update(dict(mode="revise", audience="login"))["missing"])
+        self.assertNotIn("nickname", draft.fields)
+        self.assertIsNone(draft.update(dict(mode="revise", duration_seconds=3600)))
+        self.assertTrue(draft.consume(draft.fields))
+        self.assertEqual(draft.update(dict(mode="revise", fuel=150))["outcome"], "no_active_draft")
+        draft.update(dict(mode="new", world="Test", audience="all", fuel=200))
+        draft.update(dict(mode="new", free_manda=50))
+        self.assertEqual(draft.fields, dict(free_manda=50))
+        draft.update(dict(mode="cancel"))
+        self.assertIsNone(draft.fields)
+
     def test_failure_turn_has_no_tools(self):
         from discord_service import failure_advice
         from ai_profiles import AIProfiles
