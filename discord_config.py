@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 
+from content_paths import CATALOG_ROOT, CHARACTER_ROOT
 from ai_profiles import AIProfiles, read_profiles
 from model_client import ROOT, read_json
 from fan_art import DEFAULT_FAN_ART_LIMIT, DEFAULT_VIEWED_FAN_ART_LIMIT, validate_fan_art_limit
@@ -186,20 +187,20 @@ def read_config(path, *, worker_only=False):
 
 def load_actors(config, *, full_voice=False):
     """Load actors belonging to the configured service accounts."""
-    directions = read_json(ROOT / "ensemble-cast.json")
-    relationships = read_json(ROOT / "relationship-directions.json")
+    directions = read_json(CATALOG_ROOT / "ensemble-cast.json")
+    relationships = read_json(CATALOG_ROOT / "relationship-directions.json")
     requested = set(config.tokens) - {CUSTOMER_SERVICE}
     cast = {}
     speech_file = "full-speech-directions.json" if full_voice else "speech-directions.json"
 
     def read_knowledge(cid):
-        record = read_json(ROOT / "profile-build" / "characters" / cid / "knowledge.json")
+        record = read_json(CHARACTER_ROOT / cid / "knowledge.json")
         if record["id"] != cid:
             raise ValueError(f"Profile identity mismatch for {cid}.")
         return record
 
     for cid in sorted(requested):
-        folder = ROOT / "profile-build" / "characters" / cid
+        folder = CHARACTER_ROOT / cid
         try:
             profile = read_json(folder / "EN.voice.json")
             speech = read_json(folder / speech_file)["EN"]["direction"]

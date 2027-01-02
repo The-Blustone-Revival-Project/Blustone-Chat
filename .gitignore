@@ -6,6 +6,9 @@ __pycache__/
 /source-material/
 /.source-material-copy/
 /profile-build/
+/ensemble-cast.json
+/relationship-directions.json
+/common-knowledge.shared.json
 /discord-config.json
 /docker-config/
 /common-knowledge.json

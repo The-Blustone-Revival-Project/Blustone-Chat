@@ -9,9 +9,9 @@ from pathlib import Path
 import re
 
 from model_client import ROOT, read_json, read_records, respond, MODEL
-from content_paths import CONTENT_ROOT
+from content_paths import BUILD_ROOT, CATALOG_ROOT, CONTENT_ROOT
 
-OUT = ROOT / "profile-build"
+OUT = BUILD_ROOT
 KINDS = {"role", "goal", "relationship", "knowledge", "witnessed", "heard", "belief"}
 GUIDANCE = """Extract roleplay knowledge from these Blustone scenes. Return a JSON array of arrays:
 [scene key, character source ID, kind, concise paraphrase in English, [entry IDs as strings]].
@@ -53,7 +53,7 @@ def extract_character_titles(path):
 
 
 def build_shared_knowledge():
-    path = ROOT / "common-knowledge.shared.json"
+    path = CATALOG_ROOT / "common-knowledge.shared.json"
     shared = read_json(path)
     names = {row["id"]: row["name"] for row in read_json(ROOT / "characters.json")["characters"]}
     identities = read_json(ROOT / "character-identities.json")

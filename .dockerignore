@@ -18,10 +18,7 @@
 !remembered_facts.py
 !scene_logging.py
 !scene_service.py
-!relationship-directions.json
-!ensemble-cast.json
 !characters.json
-!common-knowledge.shared.json
 !hunter_variants.py
 !player_feedback.py
 !pv_commands.py

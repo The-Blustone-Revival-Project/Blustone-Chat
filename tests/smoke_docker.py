@@ -17,7 +17,9 @@ from remembered_facts import RememberedFacts
 assert os.getuid() == 10001
 for path in ("/config", "/content/catalogs", "/app/profile-build/characters"):
     assert not os.access(path, os.W_OK), path
-for path in ("/app/discord-config.json", "/app/source-material", "/content/source-material"):
+for path in ("/app/discord-config.json", "/app/source-material", "/content/source-material",
+             "/app/relationship-directions.json", "/app/ensemble-cast.json", "/app/common-knowledge.shared.json",
+             "/app/profile-build/checkpoints", "/content/profile-build/checkpoints"):
     assert not Path(path).exists(), path
 assert RememberedFacts(Path("/state/remembered-facts.sqlite3")).save("common", "Synthetic test fact.")
 logs = Path("/state/scene-logs/production")
@@ -57,6 +59,15 @@ def build_fixtures(folder):
             "roster_id": cid, "character_direction": "Speak plainly.",
         })
         write_json(profiles / cid / "speech-directions.json", {"EN": {"direction": "Use short sentences."}})
+    write_json(content / "catalogs" / "common-knowledge.shared.json", {
+        "facts": [], "hunters": [
+            {"id": cid, "name": name, "title": "Synthetic", "portrait": f"{cid}.png",
+             "gender": gender, "element": "Ice", "combat_class": "Defense"}
+            for cid, name, gender in (("C001", "Lantern", "M"), ("C003", "Nene", "F"))
+        ],
+    })
+    write_json(content / "catalogs" / "ensemble-cast.json", {})
+    write_json(content / "catalogs" / "relationship-directions.json", {})
     write_json(content / "catalogs" / "official-portrait-alternates.json", [
         {"id": "C001A", "hunter_id": "C001", "visual_details": "A synthetic blue hat."},
     ])

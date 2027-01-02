@@ -1344,7 +1344,7 @@ def main():
         else:
             config = read_config(args.config or default) if args.config or default.is_file() else legacy_config(read_environment())
         common_knowledge, known_users = load_common_knowledge(
-            ROOT / "common-knowledge.shared.json", args.private_knowledge,
+            CATALOG_ROOT / "common-knowledge.shared.json", args.private_knowledge,
         )
         if worker_only:
             cast, alternates, attack_videos, fan_art = {}, (), {}, []

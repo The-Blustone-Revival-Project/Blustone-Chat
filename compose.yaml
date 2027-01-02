@@ -16,7 +16,7 @@ services:
         bind:
           create_host_path: false
       - type: bind
-        source: ${BLUSTONE_PROFILES_DIR:-./profile-build/characters}
+        source: ${BLUSTONE_PROFILES_DIR:-${BLUSTONE_CONTENT_DIR:-../blustone-chat-assets}/profile-build/characters}
         target: /app/profile-build/characters
         read_only: true
         bind:

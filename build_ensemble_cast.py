@@ -1,10 +1,9 @@
 """Compile cast-specific direction and relationship references without model calls."""
 from collections import defaultdict
-import json
 import re
 
-from build_profiles import OUT
-from content_paths import CONTENT_ROOT
+from build_profiles import OUT, write_json
+from content_paths import CATALOG_ROOT, CONTENT_ROOT
 from hunter_variants import VARIANTS
 from model_client import COMEDY, ROOT, read_json, read_records
 
@@ -71,7 +70,7 @@ def main():
             result[cid] = actor
     if not any("partners" in actor for actor in result.values()):
         raise ValueError("No relationships found. Check the corpus and semantic knowledge build.")
-    (ROOT / "ensemble-cast.json").write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    write_json(CATALOG_ROOT / "ensemble-cast.json", result)
     print(sum("direction" in a for a in result.values()), "directions,",
           sum(len(a.get("partners", {})) for a in result.values()), "directed pairings")
 

@@ -2,7 +2,7 @@
 
 Blustone Chat runs English-language ensemble scenes in Discord. Natara listens for players, and each hunter posts through their own Discord account. See the [Discord production setup](discord-setup.md) for configuration, startup, and logging. [Execution modes](discord-setup.md#execution-modes) cover the default combined process, listener-only operation and standalone Natara workers.
 
-The Blustone deployment requires access to the private `blustone-chat-assets` repository and generated character profiles. The separate checkout holds artwork, media catalogs, and the source snapshot. Check it out alongside this repository or set `BLUSTONE_CONTENT_DIR` to its location. The dialogue corpus uses Git LFS. In that checkout, `source-material` holds the dialogue exports, five dialogue JET packs, lore, and the `INGAME_TALK.db` and `CHAR_STR.db` exports. Paths in this app's `characters.json` are relative to the content checkout.
+The Blustone deployment requires access to the private `blustone-chat-assets` repository and generated character profiles. The private checkout holds the exact generated profiles, build checkpoints, runtime catalogs, artwork and recovered sources. Check it out alongside this repository or set `BLUSTONE_CONTENT_DIR` to its location. The dialogue corpus uses Git LFS. In that checkout, `source-material` holds the dialogue exports, five dialogue JET packs, lore, and the `INGAME_TALK.db` and `CHAR_STR.db` exports. Paths in this app's `characters.json` are relative to the content checkout.
 
 Model-facing text uses YAML. Images travel as image inputs, and ensemble replies use the Responses API's structured response format.
 
@@ -26,20 +26,29 @@ python tests/smoke_docker.py
 
 The smoke test creates synthetic fixtures, builds the Linux image, and checks configuration and state persistence in containers with networking disabled. It needs no private checkout or API credentials. Docker needs network access during the image build to fetch the base image and dependencies.
 
+## Restore an existing build
+
+1. Check out matching revisions of Chat and the private assets repository. The default layout is sibling directories named `blustone-chat` and `blustone-chat-assets`. For a different location, set `BLUSTONE_CONTENT_DIR` to the assets checkout. Use Git LFS in the assets repository to fetch the corpus for offline verification or rebuilding.
+2. Restore the private operator configuration separately. Keep credentials, player data and Discord logs out of both checkouts. Install the dependencies from `requirements.txt` in the Chat environment.
+3. Run `py build_relationships.py --verify` with the recovered corpus. With configuration in place, run `py discord_service.py --check` and repeat with `--full-voice` if enabled. These checks do not call the model. For Compose, use `docker compose run --rm bot --check` after building the image.
+4. Use the restored profiles directly. The two read-only mounts contain `profile-build/characters/` and `catalogs/` from the private repository. Only those subdirectories are needed at runtime. The rest of the build tree stays off the service host.
+
 ## Build the full roster profiles
 
 [View the ensemble build and live Discord scene diagram](docs/ensemble-build.svg)
 
 ```powershell
-py build_profiles.py --local-only
 py build_profiles.py
 py build_speech_directions.py
 py build_comedy_directions.py
+py build_ensemble_cast.py
+py build_relationships.py --generate
+py build_relationships.py --verify
 ```
 
-The local-only build indexes every story scene in which a roster character has attributed dialogue and exports that character’s speech profiles for all available languages. The second command uses GPT-6.2 Sol with `NARRATIVE_API_KEY` to propose source-linked facts, roles, goals, relationships, and beliefs. It reviews English scene data with localized rows filling missing entries. Scene links travel with the input so alternate paths can be distinguished.
+Run these commands only for an intentional rebuild. Use a separate assets worktree for experiments. The optional `build_profiles.py --local-only` indexes speech and scenes but replaces semantic profiles with an incomplete build. The full profile build uses GPT-6.2 Sol with `NARRATIVE_API_KEY` to propose source-linked facts, roles, goals, relationships, and beliefs. It reviews English scene data with localized rows filling missing entries. Scene links travel with the input so alternate paths can be distinguished.
 
-Generated files are in `profile-build`. Each character gets a `knowledge.json` with their scene index and proposed facts, along with their language-specific `*.voice.json` files. The report lists any failed batch and characters without story scenes. Repeat the same command to reuse completed checkpoints and retry failures. Generated knowledge is mechanically checked for valid citations and direct character involvement. The Discord service uses these profiles for live validation, selecting baseline context and scene-relevant facts from the current speaker's knowledge.
+All generated paths below are relative to the **private assets checkout**. Profiles and checkpoints live in `profile-build/`. The shared hunter catalog, ensemble cast and relationship directions live in `catalogs/`. Review the private Git diff before committing a new build. Each character gets a `knowledge.json` with their scene index and proposed facts, along with their language-specific `*.voice.json` files. The report lists any failed batch and characters without story scenes. Repeat the same command to reuse completed checkpoints and retry failures. Generated knowledge is mechanically checked for valid citations and direct character involvement. The Discord service uses these profiles for live validation, selecting baseline context and scene-relevant facts from the current speaker's knowledge.
 
 Reviewed gender, species, tribe, and upbringing are tracked in `character-identities.json`. Evidence references point to English dialogue by resource, scene, and entry ID. Run `py build_profiles.py --identity-only` to update existing profiles without API calls. The live prompt receives the current speaker's identity fields. Source references stay in the local profiles.
 
@@ -80,7 +89,7 @@ Enable the Chat readiness listener with `--readyz-port 8765`. It binds to loopba
 
 The optional [Chat observability overlay](analytics/README.md) forwards structured service metrics through Alloy to an existing Loki instance. The included Grafana dashboard uses the external Loki data source.
 
-The profile build extracts English character titles from the `001|TITLE` through `499|TITLE` records in the local `CHAR_STR.db/live.jsonl` export and refreshes the `hunters` list in the tracked `common-knowledge.shared.json`. Each hunter has an ID, name, title, official portrait filename, gender from `character-identities.json`, and element from `hunter-elements.json`. Edit the `facts` list to maintain shared game lore. Run `py build_profiles.py --runtime-data-only` to refresh the catalog without rebuilding character profiles or making API calls.
+The profile build extracts English character titles from the `001|TITLE` through `499|TITLE` records in the local `CHAR_STR.db/live.jsonl` export and refreshes the `hunters` list in the private `catalogs/common-knowledge.shared.json`. Each hunter has an ID, name, title, official portrait filename, gender from `character-identities.json`, and element from `hunter-elements.json`. Edit the `facts` list to maintain shared game lore. Run `py build_profiles.py --runtime-data-only` to refresh the catalog without rebuilding character profiles or making API calls.
 
 The element assignments are based on the [Blustone DataDump revival catalog](https://github.com/The-Blustone-Revival-Project/Blustone-DataDump/blob/97a3865c8c522064cbc87ac91d9d454ce0b6952c/findings/balance/hunter-catalogue.json) and reviewed historical evidence. Game screenshots confirm Fire for C085 and Ice for C087 and C095. A [2021 community roster](https://discord.com/channels/316891824587407360/316891824587407360/831007215950364723) lists C088 Florist Harley as Lightning and base Harley as Ice.
 
@@ -102,7 +111,7 @@ The comedy build drafts English guidance for characters outside the live trio us
 
 ### Rebuilding ensemble relationships
 
-Run `py build_ensemble_cast.py` after generating character knowledge with `build_profiles.py`. The compiler reads the recovered English dialogue corpus, roster and per-character knowledge. It runs offline. It also uses local `build_comedy_directions.py` outputs when available. Check the coverage summary and review `ensemble-cast.json` before committing it. Missing drafts omit their guidance on rebuild.
+Run `py build_ensemble_cast.py` after generating character knowledge with `build_profiles.py`. The compiler reads the recovered English dialogue corpus, roster and per-character knowledge. It runs offline. It also uses local `build_comedy_directions.py` outputs when available. Check the coverage summary and review `catalogs/ensemble-cast.json` before committing it. Missing drafts omit their guidance on rebuild.
 
 A relationship needs a note naming a hunter and a cited line by the owner directly linked to that hunter's speech. The compiler ignores connector links. Indexing is directional, so Lantern's memory of Nene tells us nothing about what Nene knows. This verifies attribution and proximity. The interpretations in the notes still need editorial judgment. Rebuild from semantic knowledge profiles, since a local-only speech index lacks those extracted notes.
 
@@ -120,7 +129,7 @@ py build_relationships.py --verify
 py build_relationships.py --pair C001 C003 --generate
 ```
 
-The first command reports coverage offline. The second checks the references in `relationship-directions.json`. Verification checks speaker attribution, pair membership and distinct scenes. Review the actual interpretation and tone yourself before publishing. The generator supplies the reviewed catalog names and pronouns alongside the dialogue. The model can omit either perspective when the dialogue is ambiguous. An empty result for both hunters leaves that pair out of the table.
+The first command reports coverage offline. The second checks the references in `catalogs/relationship-directions.json`. Verification checks speaker attribution, pair membership and distinct scenes. Review the actual interpretation and tone yourself before publishing. The generator supplies the reviewed catalog names and pronouns alongside the dialogue. The model can omit either perspective when the dialogue is ambiguous. An empty result for both hunters leaves that pair out of the table.
 
 Only `--generate` sends dialogue to the model using `NARRATIVE_API_KEY`. Repeat `--pair` to restrict the build. Without a pair filter, generation replaces the complete table, including hand-edited notes. Each uncached pair uses a single request for both perspectives, with up to two additional attempts for invalid responses or transient service errors. Change `--workers` to limit concurrency. Validated checkpoints under `profile-build/relationship-checkpoints` let a failed build resume without paying again for completed requests. Review the Git diff for replaced or removed directions. Generation leaves the published file intact on failure.
 

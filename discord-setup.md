@@ -9,13 +9,13 @@ The service runs each registered hunter and Natara as separate Discord accounts.
 
 A character's token is listed once under `discord_tokens`, even when the character serves multiple guilds. Natara's token uses the `customer-service` key. Natara must be present and able to view each scene channel or thread. Hunters still need channel access and permission to post as themselves.
 
-The service discovers the scene's cast from the configured bot accounts that are actually in the guild and can view and send in the exact channel or thread. Invite or remove bots, or change their channel permissions, to set the local cast. Private threads also require membership or thread-management access. Each scene requires at least two eligible characters. Build the roster knowledge and speech directions locally before starting the service. The service can still use the original environment variables when the default config file is absent.
+The service discovers the scene's cast from the configured bot accounts that are actually in the guild and can view and send in the exact channel or thread. Invite or remove bots, or change their channel permissions, to set the local cast. Private threads also require membership or thread-management access. Each scene requires at least two eligible characters. Restore the roster knowledge and speech directions from the private assets checkout before starting the service. The service can still use the original environment variables when the default config file is absent.
 
 Let participants know that in-scene dialogue goes to OpenAI to generate replies and is saved in local scene logs. After inactivity, the service releases the scene's working context. The logs remain available for review.
 
 ## Run with Docker Compose
 
-Use Docker with Linux containers and Compose. Build the character profiles on the host first. By default Compose mounts `profile-build/characters` read-only. Set `BLUSTONE_PROFILES_DIR` to use a different generated profile directory.
+Use Docker with Linux containers and Compose. Restore the private assets checkout first. By default Compose mounts its `profile-build/characters` directory read-only. Set `BLUSTONE_PROFILES_DIR` to use a different generated profile directory.
 
 Put `discord-config.json` and, if you use it, `common-knowledge.json` in the ignored `docker-config` directory. You can point `BLUSTONE_CONFIG_DIR` at an existing private directory containing those files. Compose also mounts the media catalogs read-only from the sibling `blustone-chat-assets` checkout. Set `BLUSTONE_CONTENT_DIR` on the host to use a different checkout. Ensure the container user (UID 10001) can read the mounted directories. The container needs outbound access to Discord and OpenAI.
 
@@ -120,7 +120,7 @@ Natara and the cast recognize developers by Discord author ID from `developers` 
 
 For hunter scenes, `ai_profiles.ensemble.callback_segments` keeps up to eight additional exchanges in memory by default (0–32). At most one older exchange can accompany the recent transcript when the player brings up a detail missing from recent dialogue. Only exchanges with posted replies and at most 1,200 characters are eligible. They expire with the scene. Set this value to zero to disable callbacks, or set `max_prior_scene_segments` to zero to disable both history windows. Natara conversations keep their existing window.
 
-The image includes `ensemble-cast.json`. Run `py build_ensemble_cast.py` after updating the knowledge or comedy builds, review the diff and rebuild the image. See the README for source requirements.
+The image contains no generated roster tables. Before switching to this release, stage the private `catalogs/` directory including `common-knowledge.shared.json`, `ensemble-cast.json` and `relationship-directions.json` at the existing `/content/catalogs` mount. The character mount stays at `/app/profile-build/characters`. Stage both directories from the same private revision. Run `--check` with the intended mounts before restarting. Keep the previous files available for rollback. For future data-only updates, restart the bot after refreshing these files. See the README for build and restore instructions.
 
 ### Editing conversation instructions
 
