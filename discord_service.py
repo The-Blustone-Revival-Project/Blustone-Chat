@@ -423,9 +423,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
     portraits = OfficialPortraits(common_knowledge["hunters"], config.portrait_cdn_base_url, portrait_alternates)
     attack_videos = attack_videos or {}
     attack_video_urls = set(attack_videos.values())
-    common_knowledge = {**common_knowledge, "portrait_links_available": bool(config.portrait_cdn_base_url),
-                        "portrait_aliases": portraits.aliases(),
-                        "alternate_portraits": list(portrait_alternates) if portraits.urls else []}
+    common_knowledge = {**common_knowledge, "portrait_links_available": bool(portraits.urls)}
     model_slots = asyncio.Semaphore(3)
     clients = {}
     quota_error = None
@@ -946,8 +944,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
             gallery.attach(request, tool_turn=scene.turn_id)
             recent = portraits.recent(transcript)
             portraits.attach(request, recent)
-            gallery_tool = gallery.offer()
-            functions = [gallery_tool] if gallery_tool is not None else []
+            functions = [tool for tool in (gallery.offer(), portraits.offer()) if tool is not None]
             selected_video = None
 
             def find_attack_video(arguments):

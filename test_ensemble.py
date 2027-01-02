@@ -73,7 +73,13 @@ class EnsemblePromptTests(unittest.TestCase):
             {"id": "C013A", "hunter_id": "C013", "visual_details": "Red vest."},
             {"id": "C513", "hunter_id": "C013", "visual_details": "Yellow hat."},
         ])
-        self.assertEqual(portraits.aliases()["C060"], ["C013", "C013A", "C513", "C060"])
+        tool, lookup = portraits.offer()
+        self.assertEqual(tool["name"], "find_portraits")
+        result = yaml.safe_load(lookup({"hunter_ids": ["C060"], "outfit": "yellow hat"}))
+        self.assertEqual([row["marker"] for row in result["portraits"]],
+                         [f"[[portrait:{cid}]]" for cid in ("C513", "C060", "C013", "C013A")])
+        self.assertEqual(result["portraits"][0]["hunter_id"], "C013")
+        self.assertNotIn(base, str(result))
         self.assertEqual(identity_cards("C060"), identity_cards("C013"))
         request = ensemble_payload({"C013": actor}, "C013", "Gallery.", [], {})
         gallery = FanArtRotation([{"id": "FA001", "filename": "tree.jpg"}], "https://cdn.example.test/fan/")
@@ -96,6 +102,40 @@ class EnsemblePromptTests(unittest.TestCase):
             "https://cdn.example.test/official/C013A.png",
             "https://cdn.example.test/official/C013.png",
         ])
+
+    def test_portrait_tool_scopes_joint_cards_and_rejects_unknown_ids(self):
+        hunters = [{"id": cid, "portrait": f"{cid}.png"} for cid in ("C047", "C097", "C001", "C002")]
+        self.assertIsNone(OfficialPortraits(hunters, "").offer())
+        portraits = OfficialPortraits(hunters, "https://cdn.example.test/")
+        def options(ids):
+            data = yaml.safe_load(portraits.lookup({"hunter_ids": ids, "outfit": None}))
+            return [row["hunter_id"] for row in data["portraits"]]
+        self.assertEqual(options(["C097", "C047", "C001"]), ["C097", "C047", "C001"])
+        self.assertEqual(options(["C047"]), ["C047", "C097"])
+        for invalid in ([], ["C999"], ["C047"] * 5, "C047", [{}], ["https://example.org"]):
+            self.assertEqual(options(invalid), [])
+
+    def test_portrait_details_only_reach_model_on_lookup(self):
+        from model_client import respond
+
+        hunters = [{"id": "C001", "portrait": "C001.png"}]
+        portraits = OfficialPortraits(hunters, "https://cdn.example.test/", [
+            {"id": "C001A", "hunter_id": "C001", "visual_details": "Red vest."},
+        ])
+        actor = {"name": "Lantern", "profile": {"character_direction": "Direct", "locale_direction": []},
+                 "knowledge": []}
+        request = ensemble_payload({"C001": actor}, "C001", "Outfits", [], {"hunters": hunters})
+        lookup = {"type": "function_call", "name": "find_portraits", "call_id": "test",
+                  "arguments": json.dumps({"hunter_ids": ["C001"], "outfit": "vest"})}
+        message = {"type": "message", "content": [{"type": "output_text", "text": "[[portrait:C001A]]"}]}
+        with patch("model_client._send_response", side_effect=[
+                {"output": [lookup]}, {"output": [message], "usage": {}}]) as send:
+            text, _ = respond(request, "offline", functions=[portraits.offer()])
+        initial, followup = [call.args[0] for call in send.call_args_list]
+        self.assertNotIn("Red vest.", str(initial))
+        self.assertIn("Red vest.", followup["input"][-1]["output"])
+        self.assertEqual(initial["input"][0], followup["input"][0])
+        self.assertEqual(portraits.selected(text), ("C001A",))
 
     def test_lyla_inherits_only_attributed_or_joint_twin_knowledge(self):
         entries = [{"fact": fact} for fact in ("Lily hides a gift.", "Lyla likes cheering.",

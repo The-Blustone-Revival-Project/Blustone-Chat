@@ -4,11 +4,25 @@ import re
 from urllib.parse import quote, urlsplit
 
 from hunter_variants import portrait_cards
+from model_prompt import yaml_prompt
 
 IMAGE_MARKER = re.compile(r"\[\[(portrait|fan-art):([^\]\r\n]+)\]\]", re.IGNORECASE)
 IMAGE_WITH_SPACES = re.compile(r"[ \t]*" + IMAGE_MARKER.pattern + r"[ \t]*", re.IGNORECASE)
 MARKDOWN_LINK = re.compile(r"\[[^\]\r\n]+\]\(([^()\s]+)\)")
 PORTRAIT_LIMIT = 4
+PORTRAIT_TOOL = {
+    "type": "function", "name": "find_portraits", "strict": True,
+    "description": "Look up official portraits for up to four hunter IDs together. Optional outfit keywords rank options first.",
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "hunter_ids": {"type": "array", "items": {"type": "string"},
+                           "minItems": 1, "maxItems": PORTRAIT_LIMIT},
+            "outfit": {"type": ["string", "null"]},
+        },
+        "required": ["hunter_ids", "outfit"], "additionalProperties": False,
+    },
+}
 
 
 def load_portrait_alternates(path, hunters):
@@ -86,26 +100,46 @@ class OfficialPortraits:
     """Provide visual context for official portraits across the whole catalog."""
 
     def __init__(self, hunters, base_url, alternates=()):
-        self.hunters = hunters
+        self.hunters = {hunter["id"]: hunter for hunter in hunters}
         self.alternates = {}
         for entry in alternates:
-            self.alternates.setdefault(entry["hunter_id"], []).append(entry["id"])
+            self.alternates.setdefault(entry["hunter_id"], []).append(entry)
         self.entries = [*hunters, *({"id": entry["id"], "portrait": entry["id"] + ".png"}
                                     for entry in alternates)]
         self.urls = {hunter["id"]: base_url + quote(hunter["portrait"], safe="")
                      for hunter in self.entries if base_url}
         self.ids_by_url = {url: cid for cid, url in self.urls.items()}
 
-    def aliases(self):
-        result = {}
-        for hunter in self.hunters:
-            cid = hunter["id"]
-            cards = portrait_cards(cid)
-            options = [option for card in cards for option in (card, *self.alternates.get(card, ()))
-                       if option in self.urls]
-            if len(options) > 1:
-                result[cid] = options
-        return result
+    def offer(self):
+        return (PORTRAIT_TOOL, self.lookup) if self.urls else None
+
+    def lookup(self, arguments):
+        # One tool round per scene reply. Include linked cards and the twins'
+        # joint portrait in the same result, even when outfit words don't match.
+        ids = arguments.get("hunter_ids") if isinstance(arguments, dict) else None
+        if (not isinstance(ids, list) or not 1 <= len(ids) <= PORTRAIT_LIMIT
+                or not all(isinstance(cid, str) for cid in ids)):
+            return yaml_prompt({"portraits": []})
+        outfit = arguments.get("outfit")
+        terms = set(re.findall(r"\w+", outfit.casefold())) if isinstance(outfit, str) else set()
+        options = {}
+        for cid in dict.fromkeys(ids):
+            if cid not in self.hunters or cid not in self.urls:
+                continue
+            for card in dict.fromkeys((cid, *portrait_cards(cid))):
+                if card not in self.hunters or card in options:
+                    continue
+                options[card] = {"hunter_id": card, "marker": f"[[portrait:{card}]]"}
+                for alt in self.alternates.get(card, ()):
+                    options[alt["id"]] = {"hunter_id": card, "marker": f"[[portrait:{alt['id']}]]",
+                                          "visual_details": alt["visual_details"]}
+
+        def matches(row):
+            hunter = self.hunters[row["hunter_id"]]
+            text = row.get("visual_details") or hunter.get("title") or ""
+            return len(terms.intersection(re.findall(r"\w+", text.casefold())))
+
+        return yaml_prompt({"portraits": sorted(options.values(), key=matches, reverse=True)})
 
     def recent(self, spoken):
         return tuple(dict.fromkeys(self.ids_by_url[url]

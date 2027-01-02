@@ -54,7 +54,7 @@ Reviewed gender, species, tribe, and upbringing are tracked in `definitions/char
 
 The full catalog’s gender and species labels were imported from the edited hunter catalog CSV.
 
-Game cards for the same hunter share their knowledge at runtime. Each card keeps its own voice profile, title, and official portrait. The model can choose a base or alternate portrait from the catalog. When it chooses a portrait, the service can supply the CDN image before posting so the hunters can comment on visible details.
+Game cards for the same hunter share their knowledge at runtime. Each card keeps its own voice profile, title, and official portrait. The model can use a base portrait directly. For alternate outfits and joint portraits, `find_portraits` returns markers and descriptions for up to four requested hunters and their linked cards. The model can supply outfit keywords to rank results. The full outfit catalog stays out of the scene prompt. When it chooses a portrait, the service can supply the CDN image before posting so the hunters can comment on visible details.
 
 ### Natara
 
