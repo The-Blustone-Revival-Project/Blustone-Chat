@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1430" viewBox="0 0 1440 1430" role="img" aria-labelledby="title desc"><title id="title">Blustone ensemble build</title><desc id="desc">Knowledge extraction and speech direction feed the local cast compiler. Independent pair analysis produces acting cues. The Discord service combines profiles, compiled data and current context to generate a scene.</desc>
+<rect x="0" y="0" width="1440" height="1430" rx="0" fill="#f2f6fa" stroke="none"/>
+<text x="48" y="51" font-family="Segoe UI,Arial,sans-serif" font-size="18" font-weight="700" fill="#006a62">BLUSTONE   /   DISCORD CHAT</text>
+<text x="46" y="116" font-family="Segoe UI,Arial,sans-serif" font-size="52" font-weight="700" fill="#132b43">How the hunter ensemble is built</text>
+<text x="48" y="165" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#405975">01    BEFORE DEPLOYMENT</text>
+<rect x="48" y="186" width="1344" height="96" rx="18" fill="#132b43" stroke="none"/>
+<text x="75" y="227" font-family="Segoe UI,Arial,sans-serif" font-size="28" font-weight="700" fill="#ffffff">Recovered story dialogue</text>
+<text x="75" y="259" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" fill="#c3d6e7">Speech records, scene IDs and dialogue links</text>
+<text x="778" y="227" font-family="Segoe UI,Arial,sans-serif" font-size="28" font-weight="700" fill="#ffffff">Hunter catalog and reviewed lore</text>
+<text x="778" y="259" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" fill="#c3d6e7">Character identities, card variants and curated facts</text>
+<polyline points="263,282 263,319" fill="none" stroke="#66839c" stroke-width="3"/>
+<path d="M263 319l-8 -12h16Z" fill="#66839c"/>
+<polyline points="720,282 720,319" fill="none" stroke="#66839c" stroke-width="3"/>
+<path d="M720 319l-8 -12h16Z" fill="#66839c"/>
+<polyline points="1177,282 1177,319" fill="none" stroke="#66839c" stroke-width="3"/>
+<path d="M1177 319l-8 -12h16Z" fill="#66839c"/>
+<rect x="48" y="320" width="430" height="454" rx="18" fill="#ffffff" stroke="#cddae5"/>
+<rect x="70" y="339" width="105" height="31" rx="8" fill="#f1ebff" stroke="none"/>
+<text x="82" y="361" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#6340aa">AI MODEL</text>
+<text x="70" y="405" font-family="Segoe UI,Arial,sans-serif" font-size="28" font-weight="700" fill="#132b43">Hunter knowledge</text>
+<text x="70" y="439" font-family="Consolas,monospace" font-size="20" font-weight="400" fill="#6340aa">build_profiles.py</text>
+<text x="70" y="481" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" fill="#405975">Extracts roles, goals, beliefs and</text>
+<text x="70" y="511" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" fill="#405975">memories. Links each observation</text>
+<text x="70" y="541" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" fill="#405975">to the hunter’s own evidence.</text>
+<rect x="70" y="565" width="386" height="46" rx="9" fill="#eaf1f7" stroke="none"/>
+<text x="84" y="595" font-family="Consolas,monospace" font-size="19" font-weight="400" fill="#132b43">knowledge.json  +  EN.voice.json</text>
+<text x="70" y="658" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#006a62">Example memory</text>
+<text x="70" y="695" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" fill="#405975">Lantern remembers that Nene</text>
+<text x="70" y="724" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" fill="#405975">always celebrates his birthday.</text>
+<rect x="505" y="320" width="430" height="209" rx="18" fill="#ffffff" stroke="#cddae5"/>
+<rect x="527" y="339" width="105" height="31" rx="8" fill="#f1ebff" stroke="none"/>
+<text x="539" y="361" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#6340aa">AI MODEL</text>
+<text x="527" y="405" font-family="Segoe UI,Arial,sans-serif" font-size="28" font-weight="700" fill="#132b43">Speaking style</text>
+<text x="527" y="439" font-family="Consolas,monospace" font-size="20" font-weight="400" fill="#6340aa">build_speech_directions.py</text>
+<text x="527" y="481" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" fill="#405975">Learns each hunter’s phrasing,</text>
+<text x="527" y="511" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" fill="#405975">rhythm and tone from speech.</text>
+<polyline points="720,529 720,564" fill="none" stroke="#66839c" stroke-width="3"/>
+<path d="M720 564l-8 -12h16Z" fill="#66839c"/>
+<rect x="505" y="565" width="430" height="209" rx="18" fill="#ffffff" stroke="#cddae5"/>
+<rect x="527" y="584" width="105" height="31" rx="8" fill="#f1ebff" stroke="none"/>
+<text x="539" y="606" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#6340aa">AI MODEL</text>
+<text x="527" y="650" font-family="Segoe UI,Arial,sans-serif" font-size="28" font-weight="700" fill="#132b43">Comic delivery</text>
+<text x="527" y="684" font-family="Consolas,monospace" font-size="20" font-weight="400" fill="#6340aa">build_comedy_directions.py</text>
+<text x="527" y="726" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" fill="#405975">Uses speech direction and linked</text>
+<text x="527" y="756" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" fill="#405975">exchanges to draft comedy cues.</text>
+<rect x="962" y="320" width="430" height="454" rx="18" fill="#ffffff" stroke="#cddae5"/>
+<rect x="984" y="339" width="105" height="31" rx="8" fill="#f1ebff" stroke="none"/>
+<text x="996" y="361" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#6340aa">AI MODEL</text>
+<text x="984" y="405" font-family="Segoe UI,Arial,sans-serif" font-size="28" font-weight="700" fill="#132b43">Pair dynamics</text>
+<text x="984" y="439" font-family="Consolas,monospace" font-size="20" font-weight="400" fill="#6340aa">build_relationships.py --generate</text>
+<text x="984" y="481" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" fill="#405975">Reads linked English exchanges</text>
+<text x="984" y="511" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" fill="#405975">across scenes. Writes separate</text>
+<text x="984" y="541" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" fill="#405975">acting cues for each perspective.</text>
+<text x="984" y="581" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#6340aa">Lantern with Nene</text>
+<text x="984" y="615" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" fill="#405975">Questions her rush to act, then</text>
+<text x="984" y="643" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" fill="#405975">goes along with her plan.</text>
+<text x="984" y="691" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#6340aa">Nene with Lantern</text>
+<text x="984" y="725" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" fill="#405975">Teases him when he misses a</text>
+<text x="984" y="753" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" fill="#405975">personal cue she expected him to get.</text>
+<polyline points="263,774 263,810" fill="none" stroke="#66839c" stroke-width="3"/>
+<path d="M263 810l-8 -12h16Z" fill="#66839c"/>
+<polyline points="720,774 720,810" fill="none" stroke="#66839c" stroke-width="3"/>
+<path d="M720 810l-8 -12h16Z" fill="#66839c"/>
+<polyline points="1177,774 1177,810" fill="none" stroke="#66839c" stroke-width="3"/>
+<path d="M1177 810l-8 -12h16Z" fill="#66839c"/>
+<rect x="48" y="811" width="887" height="270" rx="18" fill="#ffffff" stroke="#cddae5"/>
+<rect x="70" y="830" width="119" height="31" rx="8" fill="#def5ee" stroke="none"/>
+<text x="82" y="852" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#006a62">LOCAL</text>
+<text x="70" y="896" font-family="Segoe UI,Arial,sans-serif" font-size="28" font-weight="700" fill="#132b43">Compile the ensemble cast</text>
+<text x="70" y="930" font-family="Consolas,monospace" font-size="20" font-weight="400" fill="#006a62">build_ensemble_cast.py</text>
+<text x="70" y="972" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" fill="#405975">Checks dialogue links and indexes private memories by scene partner.</text>
+<text x="70" y="1002" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" fill="#405975">Combines supported comedy drafts with handwritten cues for the original trio.</text>
+<rect x="70" y="1015" width="843" height="46" rx="9" fill="#eaf1f7" stroke="none"/>
+<text x="84" y="1045" font-family="Consolas,monospace" font-size="19" font-weight="400" fill="#132b43">ensemble-cast.json</text>
+<rect x="962" y="811" width="430" height="270" rx="18" fill="#ffffff" stroke="#cddae5"/>
+<rect x="984" y="830" width="119" height="31" rx="8" fill="#def5ee" stroke="none"/>
+<text x="996" y="852" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#006a62">LOCAL</text>
+<text x="984" y="896" font-family="Segoe UI,Arial,sans-serif" font-size="28" font-weight="700" fill="#132b43">Verify citations</text>
+<text x="984" y="930" font-family="Consolas,monospace" font-size="20" font-weight="400" fill="#006a62">build_relationships.py --verify</text>
+<text x="984" y="972" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" fill="#405975">Checks each speaker’s own lines</text>
+<text x="984" y="1002" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" fill="#405975">in at least two distinct scenes.</text>
+<rect x="984" y="1015" width="386" height="46" rx="9" fill="#eaf1f7" stroke="none"/>
+<text x="998" y="1045" font-family="Consolas,monospace" font-size="19" font-weight="400" fill="#132b43">relationship-directions.json</text>
+<polyline points="491,1081 491,1106 1177,1106 1177,1081" fill="none" stroke="#66839c" stroke-width="3"/>
+<polyline points="836,1106 836,1140" fill="none" stroke="#66839c" stroke-width="3"/>
+<path d="M836 1140l-8 -12h16Z" fill="#66839c"/>
+<text x="48" y="1126" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#405975">02    LIVE DISCORD SCENE</text>
+<rect x="48" y="1141" width="1344" height="242" rx="18" fill="#132b43" stroke="none"/>
+<text x="76" y="1186" font-family="Segoe UI,Arial,sans-serif" font-size="26" font-weight="700" fill="#ffffff">Select the active cast</text>
+<text x="76" y="1229" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" fill="#dbe6f2">Load hunter profiles and both JSON</text>
+<text x="76" y="1260" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" fill="#dbe6f2">tables. Select relevant facts and</text>
+<text x="76" y="1291" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" fill="#dbe6f2">cues for hunters who are present.</text>
+<text x="76" y="1345" font-family="Consolas,monospace" font-size="19" font-weight="400" fill="#8ce3d3">discord_config.py</text>
+<text x="527" y="1186" font-family="Segoe UI,Arial,sans-serif" font-size="26" font-weight="700" fill="#ffffff">Assemble the prompt</text>
+<text x="527" y="1229" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" fill="#dbe6f2">Add scene instructions, player input,</text>
+<text x="527" y="1260" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" fill="#dbe6f2">shared lore, recent dialogue and</text>
+<text x="527" y="1291" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" fill="#dbe6f2">a relevant callback, if available.</text>
+<text x="527" y="1345" font-family="Consolas,monospace" font-size="19" font-weight="400" fill="#8ce3d3">ensemble.py  +  model_prompt.py</text>
+<text x="981" y="1186" font-family="Segoe UI,Arial,sans-serif" font-size="26" font-weight="700" fill="#ffffff">Play the exchange</text>
+<text x="981" y="1229" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" fill="#dbe6f2">The model writes one coordinated</text>
+<text x="981" y="1260" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" fill="#dbe6f2">exchange. Each hunter posts their</text>
+<text x="981" y="1291" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" fill="#dbe6f2">own lines in order on Discord.</text>
+<text x="981" y="1345" font-family="Consolas,monospace" font-size="19" font-weight="400" fill="#8ce3d3">scene_service.py</text>
+<text x="455" y="1190" font-family="Segoe UI,Arial,sans-serif" font-size="36" font-weight="700" fill="#ffc35a">→</text>
+<text x="910" y="1190" font-family="Segoe UI,Arial,sans-serif" font-size="36" font-weight="700" fill="#ffc35a">→</text>
+</svg>

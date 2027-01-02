@@ -28,6 +28,8 @@ The smoke test creates synthetic fixtures, builds the Linux image, and checks co
 
 ## Build the full roster profiles
 
+[View the ensemble build and live Discord scene diagram](docs/ensemble-build.svg)
+
 ```powershell
 py build_profiles.py --local-only
 py build_profiles.py
