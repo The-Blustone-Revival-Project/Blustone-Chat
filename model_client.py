@@ -90,30 +90,70 @@ def _send_response(wire, key, on_request):
     return result
 
 
-def respond(data, key, *, on_request=None, functions=()):
+# Everything except these read-only tools is single-use per reply. In particular
+# a second round cannot issue a second account operation or feedback mutation.
+REPEATABLE_READS = {"read_world_settings", "get_policy_links", "current_channel_broadcasts"}
+
+
+def respond(data, key, *, on_request=None, functions=(), tool_limits=(1, 4)):
     wire = wire_request(data)
     handlers = {definition["name"]: handler for definition, handler in functions}
     if handlers:
         wire.update(tools=[definition for definition, _ in functions],
                     parallel_tool_calls=len(handlers) > 1, include=["reasoning.encrypted_content"])
-    result = _send_response(wire, key, on_request)
-    calls = [item for item in result.get("output", []) if item["type"] == "function_call"]
-    if calls:
-        if len(calls) > 4 or any(call["name"] not in handlers for call in calls):
+    rounds, remaining = tool_limits
+    used = set()
+    seen = set()
+    # Limit accumulated tool context and generation. Reserve a final answer
+    # even when the model spends the first output allowance on investigation.
+    context_left = 32000
+    generation_left = wire.get("max_output_tokens", 4096)
+    while True:
+        try:
+            result = _send_response(wire, key, on_request)
+        except ModelTemporarilyUnavailable as error:
+            # A whole-turn retry could send another Discord confirmation or
+            # close a different feedback item after the first action succeeded.
+            if used - REPEATABLE_READS:
+                raise RuntimeError("Model unavailable after tool execution") from error
+            raise
+        calls = [item for item in result.get("output", []) if item["type"] == "function_call"]
+        if not calls:
+            break
+        if (rounds <= 0 or wire.get("tool_choice") == "none" or len(calls) > 4
+                or any(call["name"] not in handlers for call in calls)):
             raise RuntimeError("Unexpected model tool call.")
         results = []
-        used = set()
+        progressed = False
+        rounds -= 1
+        generation_left -= result.get("usage", {}).get("output_tokens", 0)
         for call in calls:
             name = call["name"]
-            if name in used:
-                output = "This tool has already been used in this reply."
+            arguments = json.loads(call["arguments"])
+            signature = (name, json.dumps(arguments, sort_keys=True))
+            if remaining <= 0 or context_left <= 0:
+                output = "Tool budget reached. No action taken for this call."
+            elif signature in seen or (name in used and name not in REPEATABLE_READS):
+                output = "Already requested. Use the previous result."
             else:
                 with tool_call(name):
-                    output = handlers[name](json.loads(call["arguments"]))
+                    output = handlers[name](arguments)
+                used.add(name)
+                seen.add(signature)
+                progressed = True
+                if len(output) > context_left:
+                    output = "Result too large. Do not retry actions. Ask for a narrower request."
+                    context_left = 0
+                context_left -= len(output)
+            remaining -= 1
             results.append({"type": "function_call_output", "call_id": call["call_id"], "output": output})
-            used.add(name)
-        next_input = [*wire["input"], *result["output"], *results]
-        result = _send_response({**wire, "input": next_input, "tool_choice": "none"}, key, on_request)
+        wire = {**wire, "input": [*wire["input"], *result["output"], *results]}
+        if not progressed or rounds == 0 or remaining <= 0 or context_left <= 0 or generation_left < 256:
+            wire["tool_choice"] = "none"
+            if "max_output_tokens" in data:
+                wire["max_output_tokens"] = data["max_output_tokens"]
+        elif "max_output_tokens" in data:
+            wire["max_output_tokens"] = generation_left
     parts = [part["text"] for item in result.get("output", []) if item["type"] == "message"
              for part in item["content"] if part["type"] == "output_text"]
     line = "\n".join(parts).strip()

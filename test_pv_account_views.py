@@ -834,6 +834,45 @@ class AccountViewTests(unittest.IsolatedAsyncioTestCase):
                              operating_characters=[], key="test", nickname_check=lambda args: "")
                 self.assertEqual("functions" in model.call_args.kwargs, private)
 
+    async def test_world_patch_requires_fresh_snapshot_and_one_owner_confirmation(self):
+        client = discord.Client(intents=discord.Intents.none())
+        self.addAsyncCleanup(client.close)
+        role = {"status": 200, "body": {"data": {"role": "pv_owner"}}}
+        registry = {"status": 200, "etag": '"8"', "body": {"data": []}}
+        pv = NS(call=AsyncMock(side_effect=lambda method, path, **kw: role if path == "/me" else registry),
+                prepare=Mock(), submit=AsyncMock(return_value={"status": 200, "body": {}}))
+        actions = {}
+        natara_commands(discord, client, ServiceHealth(), pv, actions)
+        ctx = NS(guild_id=None, channel=NS(type=discord.ChannelType.private), id=456, user=NS(id=123),
+                 response=NS(is_done=lambda: True, defer=AsyncMock()), followup=NS(send=AsyncMock()),
+                 world_reads={})
+        changes = dict(localizations={"en": {"description": "Welcome"}}, supports_reset=True,
+                       web_links={"customer_service": "https://example.org/help"})
+        settings = dict(localizations={"en": {"name": "Test", "description": "Old"},
+                                       "ja": {"name": "Test", "description": "A"*1500}})
+        async def edit():
+            await actions["edit"](ctx, "edit", "2", json.dumps(changes), chat=True)
+            return ctx.followup.send.call_args
+        self.assertIn("first", (await edit()).args[0])
+        ctx.world_reads["2"] = ("7", settings)
+        self.assertIn("changed", (await edit()).args[0])
+        ctx.world_reads["2"] = ("8", settings)
+        preview = await edit()
+        self.assertIn("Welcome", preview.args[0])
+        pv.prepare.assert_not_called()
+        pv.submit.assert_not_awaited()
+        confirm = preview.kwargs["view"].children[0]
+        await confirm.callback(ctx)
+        await confirm.callback(ctx)
+        pv.submit.assert_awaited_once()
+        key, actor, method, path, body, revision = pv.submit.call_args.args
+        self.assertEqual((actor, method, path, revision), ("123", "PATCH", "/servers/2", "8"))
+        applied = json.loads(body)
+        self.assertEqual(applied["localizations"]["ja"], settings["localizations"]["ja"])
+        self.assertEqual(applied["localizations"]["en"], {"name": "Test", "description": "Welcome"})
+        self.assertEqual(applied["web_links"], changes["web_links"])
+        self.assertTrue(applied["supports_reset"])
+
     async def test_chat_actions_check_roles_and_confirm_before_writing(self):
         client = discord.Client(intents=discord.Intents.none())
         role = "none"

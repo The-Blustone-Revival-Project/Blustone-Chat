@@ -35,7 +35,7 @@ from player_feedback import (
     public_feedback,
 )
 from queue_notifications import BrokerNotificationWorker, BrokerErasureWorker
-from pv_commands import (NICKNAME_TOOL, POLICY_TITLES, PV_CHAT_TOOL, PVClient, add_pv_commands, check_chat_nickname,
+from pv_commands import (WORLD_READ_TOOL, model_world_settings, world_snapshot, NICKNAME_TOOL, POLICY_TITLES, PV_CHAT_TOOL, PVClient, add_pv_commands, check_chat_nickname,
                          policy_message, published_page, save_nickname, snowflake_ns)
 from remembered_facts import RememberedFacts, parse_remember, remember_reply
 from scene_logging import SceneLog, delete_expired_scene_logs
@@ -128,7 +128,7 @@ def natara_profile(direct_message, speaking_to_developer):
 def natara_reply(text, status, *, direct_message, operating_characters, key, history=(), profiles=AIProfiles(),
                  development_invite="", developers=(), speaking_to_developer=False, feedback_lookup=None,
                  current_feedback=None, feedback_close=None, pv_commands_enabled=False, nickname_check=None,
-                 pv_action=None, policy_lookup=None, broadcast_lookup=None, broadcasts_enabled=False, broadcast_proposal=None, supply_proposal=None):
+                 pv_action=None, world_read=None, policy_lookup=None, broadcast_lookup=None, broadcasts_enabled=False, broadcast_proposal=None, supply_proposal=None):
     # Identity comes from the Discord author ID. Public recognition preserves banter
     # without selecting the private profile. Tool permissions are checked separately.
     developer_dm = natara_profile(direct_message, speaking_to_developer) == "developer"
@@ -252,6 +252,8 @@ def natara_reply(text, status, *, direct_message, operating_characters, key, his
             functions += ((CLOSE_FEEDBACK_TOOL, close_feedback),)
     if direct_message and nickname_check is not None:
         functions += ((NICKNAME_TOOL, nickname_check),)
+    if direct_message and world_read is not None:
+        functions += ((WORLD_READ_TOOL, world_read),)
     if direct_message and pv_action is not None:
         functions += ((PV_CHAT_TOOL, pv_action),)
     if policy_lookup is not None:
@@ -266,7 +268,7 @@ def natara_reply(text, status, *, direct_message, operating_characters, key, his
             return yaml_prompt({"outcome": "official_policy_link_response_prepared"})
 
         functions += ((POLICY_LINK_TOOL, lookup_policies),)
-    options = {"functions": functions} if functions else {}
+    options = {"functions": functions, "tool_limits": (6, 16) if developer_dm else (3, 8)} if functions else {}
     reply, _ = respond(request, key, **options)
     return policy_reply or (public_review_reply or reply)[:1900]
 
@@ -612,6 +614,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
         review_dependency = None
         nickname_check = None
         pv_action = None
+        world_read = None
         policy_lookup = None
         proposed = None
         supply = None
@@ -662,11 +665,27 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
             # Reuse slash-command rendering and confirmation callbacks in the authenticated player's DM.
             chat_context = SimpleNamespace(
                 guild_id=None, channel=destination, channel_id=destination.id, user=player, client=natara,
-                match_supply_items=match_supply_items,
+                match_supply_items=match_supply_items, world_reads={},
                 id=message_id, filesize_limit=getattr(destination, "filesize_limit", 10 * 1024 * 1024),
                 response=SimpleNamespace(defer=defer, is_done=lambda: True),
                 followup=SimpleNamespace(send=send_chat),
             )
+
+            def world_read(arguments):
+                target = arguments.get("world")
+                if not isinstance(target, str) or not target.strip() or requested_action:
+                    return yaml_prompt({"outcome": "specify_world_before_action"})
+                pending = asyncio.run_coroutine_threadsafe(pv.call("GET", "/servers", actor=actor), loop)
+                try:
+                    world, revision, settings = world_snapshot(pending.result(timeout=26), target)
+                    output = yaml_prompt(model_world_settings(world, settings))
+                    if len(output) > 12000:
+                        return yaml_prompt({"outcome": "use_private_servers_menu"})
+                    chat_context.world_reads[world] = (revision, settings)
+                    return output
+                except (RuntimeError, OSError, ValueError, TypeError, KeyError, AttributeError):
+                    pending.cancel()
+                    return yaml_prompt({"outcome": "unavailable_or_ambiguous_use_owned_world_id"})
 
             def pv_action(arguments):
                 nonlocal requested_action
@@ -678,6 +697,8 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
                     return yaml_prompt({"outcome": "invalid_arguments"})
                 if requested_action:
                     return yaml_prompt({"outcome": "one_account_action_per_message"})
+                if action == "edit" and target not in chat_context.world_reads:
+                    return yaml_prompt({"outcome": "read_world_settings_first_then_edit_by_id"})
                 requested_action = True
                 # The model worker gets a delivery status. PV results and attachments stay in Discord.
                 pending = asyncio.run_coroutine_threadsafe(
@@ -793,7 +814,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
                                                          current_feedback=current_feedback,
                                                          pv_commands_enabled=pv is not None,
                                                          nickname_check=nickname_check,
-                                                         pv_action=pv_action,
+                                                         pv_action=pv_action, world_read=world_read,
                                                          supply_proposal=(propose_supply if pv is not None and conversation
                                                                           and conversation[0] and not direct_message else None),
                                                          policy_lookup=policy_lookup,
@@ -890,7 +911,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
                 scene = services[guild_id].scenes[channel_id]
                 on_request = (partial(scene.scene_log.model_request, scene.turn_id, character_id)
                               if scene.scene_log is not None else None)
-                options = {"functions": functions} if functions else {}
+                options = {"functions": functions, "tool_limits": (6, 16) if developer_dm else (3, 8)} if functions else {}
                 text, _ = await observe_model(respond, request, config.llm_token,
                                                   on_request=on_request, **options)
         except ModelQuotaExhausted as error:

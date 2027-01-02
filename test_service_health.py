@@ -10,7 +10,7 @@ class ServiceHealthTests(unittest.TestCase):
     def test_policy_skill_reports_only_verified_links_in_guilds_and_dms(self):
         url = "https://example.invalid/privacy"
 
-        def model(request, key, *, functions):
+        def model(request, key, *, functions, tool_limits):
             tool = next(handler for definition, handler in functions if definition["name"] == "get_policy_links")
             tool({"policy": "both", "language": "ja"})
             return "https://invented.example.invalid/terms", {}

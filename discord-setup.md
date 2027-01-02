@@ -116,6 +116,16 @@ All three live profiles default to GPT-6.3 Astra (`gpt-6.3-astra`). Offline prof
 | customer_service | Natara in guilds and ordinary player DMs | medium | 4,096 |
 | developer | A one-to-one DM to Natara from a configured developer | high | 8,192 |
 
+Tool execution is bounded per model conversation. The ensemble permits one round and four calls, customer service three rounds and eight calls, and developer DMs six rounds and sixteen calls. Each round allows at most four calls. Distinct read-only queries can follow earlier results. Duplicate calls and repeated action tools are suppressed. Tool results have a combined 32,000-character allowance. Investigation shares one output budget, with a final answer available when a limit is reached. Auxiliary tasks such as matching supply items have separate budgets.
+
+### Editing world configuration in a DM
+
+Ask Natara to read a world by its exact localized name or numeric ID. For example, “On Test, enable save resets and change the English description to ‘Welcome aboard!’” The model uses `read_world_settings` and then the existing `manage_blustone` edit action. Each edit requires a fresh read in the same message. The authenticated registry limits which worlds can be read. Only allowlisted settings enter the model context. URLs containing a query, fragment or user information are redacted.
+
+Review the proposed changes before pressing Confirm. The server applies one revision-checked PATCH. Localizations merge by language and property. Web and chat link keys merge individually. Null removes a locale or link. Language lists are complete replacements. PV still enforces ownership, endpoint approvals and field validation. If the registry changed, request a fresh edit. Changes to ownership, maintenance, availability, crowded/new flags and platform-wide settings retain their existing dedicated actions. Public guild conversations have no world configuration tools.
+
+### Conversation budgets
+
 The ensemble uses one shared budget for the whole scene beat. Set `tokens_per_line` for the ensemble and `max_output_tokens` for Natara. Use positive integers and choose `low`, `medium` or `high` for `reasoning_effort`. Natara still aims to fit a reply into 1,900 characters. Supply catalog matching and nickname checks retain their separate settings.
 
 Natara and the cast recognize developers by Discord author ID from `developers` or legacy `developer_discord_ids`. In guilds, Natara keeps familiar banter and public feedback protections. A name, mention or message cannot activate private developer mode. Profiles never grant permissions. Tools still enforce their own authorization and confirmation requirements.

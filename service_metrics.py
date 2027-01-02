@@ -57,7 +57,7 @@ _phase = ContextVar("chat_phase", default="initial")
 _AUXILIARY = {"nickname_review", "public_feedback_topic", "player_feedback", "supply_matches"}
 _TOOLS = {"find_portraits", "show_random_fan_art", "find_attack_video", "get_policy_links",
           "current_channel_broadcasts", "propose_channel_subscription", "review_player_feedback",
-          "close_player_feedback", "manage_blustone", "check_requested_nickname", "propose_world_supplies"}
+          "close_player_feedback", "manage_blustone", "read_world_settings", "check_requested_nickname", "propose_world_supplies"}
 
 
 @contextmanager
@@ -91,7 +91,9 @@ def model_request(wire, started, outcome, *, result=None, http_status=None):
     text = wire.get("text")
     fmt = text.get("format") if isinstance(text, dict) else None
     name = fmt.get("name") if isinstance(fmt, dict) else None
-    phase = "tool_followup" if wire.get("tool_choice") == "none" else _phase.get()
+    phase = "tool_followup" if any(
+        isinstance(item, dict) and item.get("type") == "function_call_output" for item in wire.get("input", ())
+    ) or wire.get("tool_choice") == "none" else _phase.get()
     if isinstance(name, str) and name in _AUXILIARY:
         phase = name
     counts = token_counts(result.get("usage"))

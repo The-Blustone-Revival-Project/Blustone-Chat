@@ -55,7 +55,7 @@ class PlayerFeedbackTests(unittest.TestCase):
         self.assertEqual(public_item, {"rowid": 1, "recorded_at": "now", "state": "open", "category": "complaint", "emotion": "angry",
                                        "public_topic": "chat"})
 
-        def reply(request, key, *, functions):
+        def reply(request, key, *, functions, tool_limits):
             context = request["input"][1]["content"]
             review = next(handler for definition, handler in functions if definition["name"] == "review_player_feedback")
             tool_result = review({})
