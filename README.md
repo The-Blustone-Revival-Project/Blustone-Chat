@@ -129,6 +129,8 @@ py build_relationships.py --verify
 py build_relationships.py --pair C001 C003 --generate
 ```
 
+The relationship builder weighs consequential actions and explicit intent alongside everyday conversation. During review, compare the two speakers independently. Check that a tactical alliance hasn't become affection, a repeated threat hasn't become friendly teasing, and a single argument hasn't become a permanent feud. Try both light and serious scenes. The live ensemble receives only the current cast's short directions, with source references retained offline.
+
 The first command reports coverage offline. The second checks the references in `catalogs/relationship-directions.json`. Verification checks speaker attribution, pair membership and distinct scenes. Review the actual interpretation and tone yourself before publishing. The generator supplies the reviewed catalog names and pronouns alongside the dialogue. The model can omit either perspective when the dialogue is ambiguous. An empty result for both hunters leaves that pair out of the table.
 
 Only `--generate` sends dialogue to the model using `NARRATIVE_API_KEY`. Repeat `--pair` to restrict the build. Without a pair filter, generation replaces the complete table, including hand-edited notes. Each uncached pair uses a single request for both perspectives, with up to two additional attempts for invalid responses or transient service errors. Change `--workers` to limit concurrency. Validated checkpoints under `profile-build/relationship-checkpoints` let a failed build resume without paying again for completed requests. Review the Git diff for replaced or removed directions. Generation leaves the published file intact on failure.

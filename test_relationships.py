@@ -66,6 +66,17 @@ class RelationshipTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 generate(PAIR, self.lines, NAMES, "test")
 
+    def test_new_acting_guidance_rebuilds_even_with_unchanged_dialogue(self):
+        with TemporaryDirectory() as directory, patch("build_relationships.OUT", Path(directory)), \
+                patch("build_relationships.respond", return_value=(json.dumps(self.notes), {})) as model:
+            generate(PAIR, self.lines, NAMES, "test")
+            with patch("build_relationships.GUIDANCE", "Revised acting direction"):
+                generate(PAIR, self.lines, NAMES, "test")
+                generate(PAIR, self.lines, NAMES, "test")
+            self.assertEqual(model.call_count, 2)
+            self.assertEqual(model.call_args.args[0]["input"][0]["content"]["instructions"],
+                             "Revised acting direction")
+
     def test_only_current_peers_receive_direction_without_evidence_or_reciprocity(self):
         result = {"C001": {"C009": {"dynamic": "absent"}}, "C003": {"C001": {"dynamic": "stale"}}}
         merge(result, PAIR, self.notes)

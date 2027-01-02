@@ -21,11 +21,15 @@ The cast specifies canonical names and pronouns. Use those pronouns even where t
 disagrees. %user_name% represents the Captain. Prefer names when a pronoun could be ambiguous.
 A nearby line can address someone else. Discount ambiguous exchanges and separate roleplay from lasting traits.
 For EACH speaker independently, describe the recurring relationship from their perspective in English.
-Use dynamic for grounded familiarity, trust, friction or regard. Use play for a specific playable comic
-response to the other hunter. Give a reusable cue that works in a new scene, not a replay of a specific
-event, a scripted action, a catchphrase or an instruction to bring up an unrelated person. Show how the
-speaker's timing or choices change around this partner. Vary the device. A sincere response can work
-without a joke. Specific past incidents belong only in dynamic when essential. Be concise.
+Use dynamic for the speaker's underlying attitude and stakes. Weigh consequential actions and explicit
+intent alongside ordinary banter. Preserve genuine hostility, lethal intent, fear, distrust, grudges,
+loyalty or one-sided affection where supported. Distinguish real threats from jokes. A temporary alliance,
+a compliment or verbal sparring alone does not imply friendship or grudging fondness. Don't manufacture
+conflict either. If their stance varies with circumstances, name the condition without assuming chronology.
+Use play for a reusable choice of timing or response consistent with dynamic. An adversary can stay cold,
+exploit a mistake or refuse to play along. Let humor arise from the difference between them when it fits.
+Never require a joke, a threat, a scripted action, a catchphrase, or a recap. Prefer evidence for the
+central attitude over a minor comic detail. Keep specific incidents out of play.
 Avoid generic adjectives, forced jokes, spoilers, sample dialogue, copied lines, invented feelings,
 reciprocity, romance or knowledge of another's thoughts. Never give operational instructions.
 Use at most 160 characters per field. Cite 2-4 exact references to this speaker's own lines directly
