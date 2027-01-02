@@ -92,6 +92,88 @@ class GuildBroadcasts(unittest.IsolatedAsyncioTestCase):
             self.assertIn("maintenance",functions[0][1]({}))
         self.assertIsNone(proposal(dict(action="subscribe",topic="announcement",world=1,language="en")))
 
+    async def test_health_incident_retries_and_waits_for_sustained_recovery(self):
+        from datetime import datetime, timezone, timedelta
+        from chat_erasure import QueueError
+        from service_health import platform_observation
+        start = datetime.now(timezone.utc) - timedelta(minutes=20)
+
+        def report(minute, pv="operational", transport="operational", planned=False):
+            stamp = (start + timedelta(minutes=minute)).isoformat()
+            return dict(generated_at=stamp, catalog=dict(state="available", checked_at=stamp,
+                                                        platform_maintenance=planned),
+                        services=[dict(id=k, checked_at=stamp, state=v) for k,v in
+                                  (("pv",pv), ("transport",transport), ("mail","unavailable"))])
+
+        self.assertIsNone(platform_observation(report(1)))
+        self.assertIsNone(platform_observation(report(20, planned=None)))
+        self.assertIsNone(platform_observation(report(20, pv="unknown")))
+        self.assertEqual(platform_observation(report(20, transport="unavailable", planned=None))[0],
+                         "platform_unavailable")
+        self.assertEqual(platform_observation(report(20, planned=True))[0], "platform_maintenance_started")
+        self.post.side_effect = [QueueError("unavailable"), {"id":"1"}, {"id":"2"}, {"id":"3"}]
+        service = self.service
+        async def observe(minute, **kwargs):
+            with patch("guild_broadcasts.platform_observation",
+                       return_value=platform_observation(report(minute, **kwargs), start+timedelta(minutes=minute))):
+                await service.observe_platform({})
+        await observe(0)
+        self.post.assert_not_awaited()
+        await observe(1, pv="unavailable")
+        service = Broadcasts(self.path, self.client, (), self.service.broker)
+        await observe(2, transport="unavailable")
+        self.assertEqual(self.post.await_args_list[0].kwargs["key"], self.post.await_args_list[1].kwargs["key"])
+        await observe(3, planned=True)
+        await observe(4)
+        await observe(5, planned=None)
+        for minute in range(6,11):
+            await observe(minute)
+        self.assertEqual(self.post.await_count, 2)
+        await observe(11)
+        await observe(12, planned=True)
+        kinds = [call.args[1]["payload"]["kind"] for call in self.post.await_args_list]
+        self.assertEqual(kinds, ["platform_unavailable", "platform_unavailable",
+                                 "platform_maintenance_completed", "platform_maintenance_started"])
+
+    async def test_platform_maintenance_is_independent_and_localized(self):
+        self.assertIsNone(proposal(dict(action="subscribe", topic="platform_maintenance", world=4, language="ja")))
+        with self.assertRaises(ValueError):
+            self.service.change(1, 2, "platform_maintenance", 4, "en")
+        self.service.change(1, 2, "platform_maintenance", 0, "ja")
+        self.service.change(1, 3, "announcement", 0, "en")
+        payload = dict(type=TYPE, kind="platform_maintenance_started")
+        self.post.side_effect = [dict(self.job, payload=payload, scheduled_ms=int(time.time()*1000)+1), None]
+        await self.service.once()
+        self.channel.send.assert_awaited_once()
+        self.assertIn("メンテナンス", self.channel.send.await_args.args[0])
+        self.assertIn("Platform maintenance", self.channel.send.await_args.args[0])
+        self.assertIn("available again", render(dict(payload, kind="platform_maintenance_completed")))
+        self.assertIn("Tomorrow", render(dict(type=TYPE, kind="platform_maintenance", text="Tomorrow")))
+        with self.assertRaises(ValueError):
+            validate(dict(payload, server_id="4"))
+
+    async def test_world_announcement_routing_and_confirmation(self):
+        self.service.change(1, 2, "world_announcement", 0, "en")
+        self.service.change(1, 2, "world_announcement", 4, "ja")
+        self.service.change(1, 3, "world_announcement", 8, "en")
+        self.service.change(1, 4, "announcement", 0, "en")
+        self.job["scheduled_ms"] = int(time.time()*1000)+1
+        payload = dict(type=TYPE, kind="world_announcement", server_id="4", text="Welcome!")
+        self.assertEqual(self.service.targets(self.job, *validate(payload)), {("1","2"):"ja"})
+        self.assertIn("Test", render(payload, name="Test"))
+        self.i.guild_id = None
+        self.i.channel = NS(type=discord.ChannelType.private)
+        for invalid in (dict(world_announcement="Missing"), dict(announcement="Wrong",world=4),
+                        dict(platform_maintenance="Wrong",world=4), dict(world_announcement=" ",world=4)):
+            with self.assertRaises(ValueError):
+                await preview_broadcast(self.service, self.i, **invalid)
+        await preview_broadcast(self.service, self.i, world_announcement="Welcome!",world=4)
+        self.post.assert_not_awaited()
+        button = self.i.followup.send.await_args.kwargs["view"].children[0]
+        self.post.return_value = {"id":"queued"}
+        await button.callback(self.i)
+        self.assertEqual(self.post.await_args.args[1]["payload"], payload)
+
     async def test_world_locale_and_receipts(self):
         self.service.change(1,2,"maintenance",4,"ja")
         self.service.change(1,3,"maintenance",8,"en")

@@ -594,6 +594,8 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
     def record_developer(user):
         developer_names[str(user.id)] = {"handle": user.name, "display_name": user.display_name}
     health = ServiceHealth(config.status_page_url)
+    if broadcasts is not None:
+        health.on_report = broadcasts.observe_platform
     chat_actions = {}
     panels = create_pv_views(discord, pv, chat_actions)
     if broadcasts is not None:

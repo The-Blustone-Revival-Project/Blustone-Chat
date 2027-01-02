@@ -1,6 +1,7 @@
 """Public Discord broadcasts. Private player notices never enter this path."""
 import asyncio
 from contextlib import closing, contextmanager
+import secrets
 import sqlite3
 import time
 
@@ -12,11 +13,17 @@ from chat_erasure import QueueError, epoch_ns
 from player_notifications import GAME_NOTICES
 from queue_notifications import NotificationQueue, TOKEN
 from service_metrics import emit
+from service_health import platform_observation
 from world_names import WorldNames
 
-TOPICS = {"announcement": "Platform announcements", "maintenance": "World maintenance",
+PLATFORM_TOPICS = {"announcement", "platform_maintenance"}
+MAINTENANCE_TOPICS = {"maintenance", "platform_maintenance"}
+TOPICS = {"platform_maintenance": "Platform maintenance", "world_announcement": "World announcements",
+          "announcement": "Platform announcements", "maintenance": "World maintenance",
           "events": "Deals and events", "guild_battle": "Guild battles"}
-KINDS = {"announcement": "announcement", "maintenance_reminder": "maintenance",
+KINDS = {"platform_unavailable": "platform_maintenance", "platform_maintenance": "platform_maintenance", "world_announcement": "world_announcement",
+         "platform_maintenance_started": "platform_maintenance", "platform_maintenance_completed": "platform_maintenance",
+         "announcement": "announcement", "maintenance_reminder": "maintenance",
          "maintenance_started": "maintenance", "maintenance_completed": "maintenance",
          "hot_deal": "events", "time_limit_event": "events",
          **{k: "guild_battle" for k in GAME_NOTICES if k.startswith("gvg_")}}
@@ -27,21 +34,39 @@ MAINTENANCE = {
     "zh-CN": ("预计维护开始时间", "维护已开始。", "维护已结束。"),
     "zh-TW": ("預計維護開始時間", "維護已開始。", "維護已結束。"),
 }
+PLATFORM_STATUS = {
+    "en": ("The platform is unavailable.", "The platform is available again."),
+    "ko": ("플랫폼을 이용할 수 없습니다.", "플랫폼을 다시 이용할 수 있습니다."),
+    "ja": ("現在プラットフォームを利用できません。", "プラットフォームが復旧しました。"),
+    "zh-CN": ("平台暂时不可用。", "平台已恢复。"),
+    "zh-TW": ("平台暫時無法使用。", "平台已恢復。"),
+}
 TYPE = "notification.broadcast.v1"
 PUBLIC_EVENTS = [k for k in KINDS if KINDS[k] in ("events", "guild_battle")]
-PUBLISH = tool("publish_broadcast", "Preview for configured developer only. Supply announcement text OR event and world ID. Expiry minutes 1–1440.",
-               obj(dict(announcement=TEXT, event=choices(*PUBLIC_EVENTS), world=INT, minutes=INT)))
+PUBLISH = tool("publish_broadcast", "Preview one developer notice. Use announcement for platform news, "
+               "platform_maintenance for a platform maintenance notice, world_announcement plus world ID for "
+               "world news, or event plus world ID. Expiry minutes 1–1440. Never broaden scope.",
+               obj(dict(announcement=TEXT, platform_maintenance=TEXT, world_announcement=TEXT,
+                        event=choices(*PUBLIC_EVENTS), world=INT, minutes=INT)))
 
 
-async def preview_broadcast(service, i, announcement=None, event=None, world=None, minutes=60):
+async def preview_broadcast(service, i, announcement=None, event=None, world=None, minutes=60,
+                            platform_maintenance=None, world_announcement=None):
     if not 1 <= minutes <= 1440:
         raise ValueError("Invalid expiry")
-    if announcement and not event and world is None:
-        payload = {"type": TYPE, "kind": "announcement", "text": announcement.strip()}
-    elif event in PUBLIC_EVENTS and world and not announcement:
-        payload = {"type": TYPE, "kind": event, "server_id": str(world)}
+    notices = {"announcement": announcement, "platform_maintenance": platform_maintenance,
+               "world_announcement": world_announcement}
+    selected = [(k, v) for k, v in notices.items() if v is not None]
+    if len(selected) == 1 and event is None:
+        kind, text = selected[0]
+        payload = {"type": TYPE, "kind": kind, "text": text.strip()}
+    elif not selected and event in PUBLIC_EVENTS:
+        payload = {"type": TYPE, "kind": event}
     else:
-        raise ValueError("Specify announcement or world event")
+        raise ValueError("Specify one broadcast")
+    if world is not None:
+        payload["server_id"] = str(world)
+    validate(payload)
     await service.preview(i, payload, minutes)
 
 
@@ -51,15 +76,21 @@ def validate(payload):
     kind = payload.get("kind")
     if payload.get("type") != TYPE or kind not in KINDS:
         raise ValueError
-    if kind == "announcement":
+    topic = KINDS[kind]
+    fields = {"type", "kind"}
+    if kind in ("announcement", "platform_maintenance", "world_announcement"):
         text = payload.get("text", "")
-        if set(payload) != {"type", "kind", "text"} or not text.strip() or len(text) > 1000:
+        if not text.strip() or len(text) > 1000:
             raise ValueError
-        return "announcement", 0
+        fields.add("text")
+    if topic in PLATFORM_TOPICS:
+        if set(payload) != fields:
+            raise ValueError
+        return topic, 0
     world = payload.get("server_id", "")
     if not world.isascii() or not world.isdecimal() or world.startswith("0") or int(world) >= 2**31:
         raise ValueError
-    fields = {"type", "kind", "server_id"}
+    fields.add("server_id")
     if kind == "maintenance_reminder":
         fields.add("maintenance_starts_at")
         epoch_ns(payload.get("maintenance_starts_at"))
@@ -73,6 +104,16 @@ def render(payload, language="en", name=None):
     kind = payload["kind"]
     if topic == "announcement":
         return "**Blustone · Platform announcement**\n" + payload["text"]
+    if topic == "world_announcement":
+        return f"**Blustone · {name or f'World #{world}'} · Announcement**\n" + payload["text"]
+    if topic == "platform_maintenance":
+        if kind == "platform_maintenance":
+            message = payload["text"]
+        elif kind == "platform_maintenance_started":
+            message = MAINTENANCE[language][1]
+        else:
+            message = PLATFORM_STATUS[language][1 if kind == "platform_maintenance_completed" else 0]
+        return "**Blustone · Platform maintenance**\n" + message
     if topic == "maintenance":
         labels = MAINTENANCE[language]
         if kind == "maintenance_reminder":
@@ -95,6 +136,9 @@ class Broadcasts:
                 CREATE TABLE IF NOT EXISTS guild_topics(
                     guild TEXT, channel TEXT, topic TEXT, world INTEGER, language TEXT,
                     since INTEGER, PRIMARY KEY(guild,channel,topic,world));
+                CREATE TABLE IF NOT EXISTS platform_incident(
+                    id INTEGER PRIMARY KEY CHECK(id=1), offline INTEGER, checked REAL,
+                    healthy_since REAL, pending TEXT, operation_key TEXT);
                 CREATE TABLE IF NOT EXISTS broadcast_receipts(
                     job TEXT, channel TEXT, expires INTEGER, PRIMARY KEY(job,channel));
             """)
@@ -105,7 +149,7 @@ class Broadcasts:
             yield db
 
     def change(self, guild, channel, topic, world, language=None):
-        if (topic not in TOPICS or not 0 <= world < 2**31 or (topic == "announcement" and world)
+        if (topic not in TOPICS or not 0 <= world < 2**31 or (topic in PLATFORM_TOPICS and world)
                 or language is not None and language not in MAINTENANCE):
             raise ValueError
         key = (str(guild), str(channel), topic, world)
@@ -127,8 +171,41 @@ class Broadcasts:
             rows = db.execute("""SELECT channel,topic,world,language FROM guild_topics
                                  WHERE guild=? AND (? IS NULL OR channel=?) ORDER BY channel,topic,world""",
                               (str(guild), channel, str(channel))).fetchall()
-        return [f"<#{c}> · {TOPICS[t]} · {('world #'+str(w)) if w else ('platform' if t=='announcement' else 'all worlds')}"
-                + (f" · {lang}" if t == "maintenance" else "") for c,t,w,lang in rows]
+        return [f"<#{c}> · {TOPICS[t]} · {('world #'+str(w)) if w else ('platform' if t in PLATFORM_TOPICS else 'all worlds')}"
+                + (f" · {lang}" if t in MAINTENANCE_TOPICS else "") for c,t,w,lang in rows]
+
+    async def observe_platform(self, report):
+        """One incident across PV, Transport and planned maintenance, even after restarts."""
+        try:
+            sample = platform_observation(report)
+            with self.connect() as db:
+                db.execute("BEGIN IMMEDIATE")
+                if sample is None:
+                    db.execute("UPDATE platform_incident SET healthy_since=NULL WHERE healthy_since IS NOT NULL")
+                    return
+                kind, checked = sample
+                down = kind != "platform_maintenance_completed"
+                row = db.execute("SELECT offline,checked,healthy_since,pending,operation_key "
+                                 "FROM platform_incident WHERE id=1").fetchone()
+                offline, last, since, pending, key = row or (False, 0, None, None, None)
+                if checked < last:
+                    return
+                if down:
+                    since = None
+                elif offline and (since is None or checked - last > 150):
+                    since = checked
+                if down != offline and (down or checked - since >= 300):
+                    offline, since = down, None
+                    pending, key = kind, "health-" + secrets.token_hex(16)
+                db.execute("INSERT OR REPLACE INTO platform_incident VALUES(1,?,?,?,?,?)",
+                           (offline, checked, since, pending, key))
+            # Suppress stale outage retries during provisional recovery.
+            if pending and down == offline:
+                await self.publish({"type": TYPE, "kind": pending}, key, 5)
+                with self.connect() as db:
+                    db.execute("UPDATE platform_incident SET pending=NULL WHERE operation_key=?", (key,))
+        except (QueueError, sqlite3.Error, aiohttp.ClientError, OSError):
+            emit("guild_broadcast_queue", status="unavailable")
 
     async def publish(self, payload, key, minutes):
         validate(payload)
@@ -218,13 +295,13 @@ class Broadcasts:
     def confirmation(self, actor, guild, channel, choice):
         """Natural-language proposals can only change the requesting channel after a manager click."""
         action, topic, world, language = choice
-        scope = "platform" if topic == "announcement" else (f"world #{world}" if world else "all worlds")
+        scope = "platform" if topic in PLATFORM_TOPICS else (f"world #{world}" if world else "all worlds")
         if action in ("clear", "test", "list"):
             summary = {"clear": "Remove all subscriptions here", "test": "Post one test here",
                        "list": f"Show guild subscriptions privately · page {world}"}[action]
         else:
             summary = f"{action.capitalize()} here · {TOPICS[topic]} · {scope}"
-        if topic == "maintenance" and action == "subscribe":
+        if topic in MAINTENANCE_TOPICS and action == "subscribe":
             summary += f" · {language}"
         view = discord.ui.View(timeout=120)
         button = discord.ui.Button(label="Confirm subscription change", style=discord.ButtonStyle.primary)
@@ -300,7 +377,7 @@ class Broadcasts:
 
 PROPOSE_TOOL = {
     "type": "function", "name": "propose_channel_subscription", "strict": True,
-    "description": "Prepare a confirmation for this channel only on an explicit manager request. World 0 means all.",
+    "description": "Prepare a confirmation for this channel only on an explicit manager request. World 0 means all for world topics and is required for both platform topics. maintenance is world maintenance.",
     "parameters": {"type": "object", "additionalProperties": False,
                    "required": ["action", "topic", "world", "language"],
                    "properties": {"action": {"type":"string","enum":["subscribe","unsubscribe"]},
@@ -318,7 +395,7 @@ def proposal(args):
         return None
     action, topic, world, language = (args.get(k) for k in ("action","topic","world","language"))
     if (action not in ("subscribe","unsubscribe") or not isinstance(topic,str) or topic not in TOPICS
-            or type(world) is not int or not 0 <= world < 2**31 or (topic=="announcement" and world)
+            or type(world) is not int or not 0 <= world < 2**31 or (topic in PLATFORM_TOPICS and world)
             or not isinstance(language,str) or language not in MAINTENANCE):
         return None
     return action,topic,world,language

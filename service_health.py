@@ -118,6 +118,8 @@ def describe(report, *, now=None, status_page_url=STATUS_PAGE):
         lines.append(row(name, observed(services.get(key, {}), states)))
     catalog = report.get("catalog")
     if isinstance(catalog, dict) and fresh_time(catalog.get("checked_at"), now) and catalog.get("state") == "available":
+        if catalog.get("platform_maintenance") is True:
+            lines.append("🟡 **Platform** — Planned maintenance")
         worlds = report.get("game_servers")
         if isinstance(worlds, list):
             world_states = {"operational": ("🟢", "Available"),
@@ -139,14 +141,45 @@ def describe(report, *, now=None, status_page_url=STATUS_PAGE):
     return "\n".join((*lines, "", status_link))
 
 
+def platform_observation(report, now=None):
+    """Only fresh explicit signals can open or close a platform incident."""
+    if not isinstance(report, dict) or not fresh_time(report.get("generated_at"), now):
+        return None
+    services = report.get("services")
+    catalog = report.get("catalog")
+    signals = {}
+    if isinstance(catalog, dict) and catalog.get("state") == "available":
+        stamp = fresh_time(catalog.get("checked_at"), now)
+        planned = catalog.get("platform_maintenance")
+        if stamp and type(planned) is bool:
+            signals["planned"] = (planned, stamp.timestamp())
+    if isinstance(services, list):
+        for row in services:
+            if not isinstance(row, dict) or row.get("id") not in ("pv", "transport"):
+                continue
+            stamp = fresh_time(row.get("checked_at"), now)
+            if stamp and row.get("state") in ("operational", "unavailable"):
+                signals[row["id"]] = (row["state"] == "unavailable", stamp.timestamp())
+    failed = [stamp for down, stamp in signals.values() if down]
+    if failed:
+        planned = signals.get("planned", (False,))[0]
+        return ("platform_maintenance_started" if planned else "platform_unavailable", max(failed))
+    if len(signals) == 3:
+        return "platform_maintenance_completed", min(stamp for _, stamp in signals.values())
+    return None
+
+
 class ServiceHealth:
     def __init__(self, status_page_url=STATUS_PAGE):
         self.report = None
+        self.on_report = None
         self.status_page_url = status_page_url
 
     async def poll(self):
         while True:
             self.report = await asyncio.to_thread(fetch_report)
+            if self.on_report:
+                await self.on_report(self.report)
             await asyncio.sleep(60)
 
     def status(self):

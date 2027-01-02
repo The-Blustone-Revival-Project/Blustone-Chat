@@ -423,13 +423,15 @@ destination text channel. Natara needs View Channel and Send Messages there.
 | Example request | Result |
 | --- | --- |
 | Subscribe this channel to platform announcements | Receive developer announcements across the platform |
+| Subscribe here to platform maintenance in Japanese | Receive platform maintenance notices separately from platform news |
+| Subscribe here to world 4 announcements | Receive developer news for world 4 |
 | Subscribe here to world 4 maintenance in Japanese | Receive Japanese maintenance notices for world 4 |
 | Unsubscribe from platform announcements | Remove the chosen topic with the same optional world filter |
 | List our subscriptions | Privately list this guild's subscriptions with optional page number |
 | Test channel subscriptions | Post a labeled local test in a subscribed channel without using Queue |
 | Clear subscriptions here | Remove all subscriptions in this channel only |
 
-Omit world for all-world maintenance, deals and events, or guild battles.
+Omit world for all-world announcements, maintenance, deals and events, or guild battles.
 World-specific subscriptions take precedence over overlapping all-world
 subscriptions. Maintenance templates support en, ko, ja, zh-CN and zh-TW.
 Fixed event templates are English. Developer text stays in its original
@@ -440,9 +442,16 @@ her to subscribe or unsubscribe there. Natara previews the exact change.
 Only the requester can confirm it within two minutes, with a fresh permission
 check. The model cannot select a different channel or publish an announcement.
 
+#### Platform maintenance
+
+Roll out Platform-V with its catalog flag, then Service Health. Verify a fresh `catalog.platform_maintenance` boolean in the public report. Load the updated Queue broadcast contract before starting the Chat listener and worker. Existing subscriptions remain unchanged.
+
+The listener reuses its health report poll. Fresh unavailability of either PV or Transport, or the explicit planned maintenance flag, opens a single incident. A stale or missing signal cannot establish recovery. Require five minutes of fresh operational reports from both services with the flag off. A gap over 150 seconds restarts the recovery timer. A repeated report cannot advance it. Chat retains incident state and a pending publication key in its operations database. Automatic posts expire after five minutes in Queue. World maintenance remains a separate PV workflow.
+
 #### Publishing as a developer
 
 In a one-to-one DM ask Natara to preview “Welcome to Blustone!” for publication with a 60-minute expiry.
+For world news specify one world ID. For platform maintenance ask for a platform maintenance notice without a world. Publishing a notice leaves service state unchanged.
 For a world event ask for the guild registration announcement on world 4 with a 30-minute expiry.
 The public choices cover hot deals, time-limited events and the four guild
 battle phases. These require explicit publication. No player's DM triggers
