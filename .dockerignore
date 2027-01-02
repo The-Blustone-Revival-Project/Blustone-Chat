@@ -1,6 +1,7 @@
 **
 !Dockerfile
 !requirements.txt
+!ai_profiles.py
 !attack_videos.py
 !content_paths.py
 !discord_config.py

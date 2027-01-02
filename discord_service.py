@@ -21,6 +21,7 @@ from discord_config import (
     Config, load_actors, load_common_knowledge, read_config, relevant_knowledge,
     roster_names,
 )
+from ai_profiles import AIProfiles
 from ensemble import ensemble_payload, parse_ensemble
 from erasure_stores import ErasureStores, ExportReviewRequired, explicit_id
 from fan_art import FanArtRotation, load_fan_art
@@ -116,12 +117,25 @@ def natara_commands(discord, client, health, pv=None, chat_actions=None, broadca
     return tree
 
 
-def natara_reply(text, status, *, direct_message, operating_characters, key, history=(),
+def natara_reply(text, status, *, direct_message, operating_characters, key, history=(), profiles=AIProfiles(),
                  development_invite="", developers=(), speaking_to_developer=False, feedback_lookup=None,
                  current_feedback=None, feedback_close=None, pv_commands_enabled=False, nickname_check=None,
                  pv_action=None, policy_lookup=None, broadcast_lookup=None, broadcasts_enabled=False, broadcast_proposal=None, supply_proposal=None):
+    # Identity comes from the Discord author ID. Public recognition preserves banter
+    # without selecting the private profile. Tool permissions are checked separately.
+    developer_dm = direct_message and speaking_to_developer
+    profile = profiles.developer if developer_dm else profiles.customer_service
+    guidance = (
+        "Work with the developer as a technical colleague. Separate observations from hypotheses. "
+        "Suggest a focused diagnostic or verification step. Never imply access to logs, code or "
+        "live data that you were not given."
+        if developer_dm else
+        "Use plain language and give the player a practical next step. For troubleshooting, "
+        "ask only for missing details that would change your advice. Keep private details out of guilds."
+    )
     instructions = (
         "You are Natara, Blustone's customer-service and administration facilitator. "
+        f"{guidance} Keep replies under 1900 characters. "
         "Reply conversationally and briefly. Use the service roles to explain what each service "
         "does, and use the public health report for current status claims. "
         "Preserve Unknown, Not configured, and the distinction between "
@@ -196,8 +210,8 @@ def natara_reply(text, status, *, direct_message, operating_characters, key, his
         "in context, ask the developer to review one first. Report the actual tool outcome."
     )
     request = {
-        "model": MODEL, "reasoning": {"effort": "low"}, "store": False,
-        "max_output_tokens": 350,
+        "model": profile.model, "reasoning": {"effort": profile.reasoning_effort}, "store": False,
+        "max_output_tokens": profile.max_output_tokens,
         "prompt_cache_options": SCENE_CACHE_OPTIONS,
         "input": [
             {"role": "developer", "content": [{
@@ -840,7 +854,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
                         status = await observe_model(natara_reply, user_text, report, retry=True,
                                                          direct_message=direct_message,
                                                          operating_characters=operating_characters,
-                                                         history=history,
+                                                         history=history, profiles=config.ai_profiles,
                                                          development_invite=config.development_discord_invite_url,
                                                          developers=tuple(developer_names[user_id]
                                                                           for user_id in config.developer_discord_ids
@@ -1059,7 +1073,8 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
 
         async def generate_ensemble(channel, addressed, eligible, premise, transcript, player_facts):
             selected, common = await context(eligible, transcript)
-            request = ensemble_payload(selected, addressed, premise, transcript, common, player_facts=player_facts)
+            request = ensemble_payload(selected, addressed, premise, transcript, common, player_facts=player_facts,
+                                       profile=config.ai_profiles.ensemble)
             destination = destination_for(channel, addressed)
             async with show_typing(destination, discord.HTTPException):
                 return await reply_with_portraits(channel, addressed, request, transcript, ensemble_cast=eligible)

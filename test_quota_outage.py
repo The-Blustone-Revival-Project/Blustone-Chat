@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import AsyncMock, patch
 from urllib.error import HTTPError
 
+from ai_profiles import AIProfiles
 from discord_service import run
 from model_client import ModelQuotaExhausted, ModelTemporarilyUnavailable, respond
 from scene_service import CUSTOMER_SERVICE
@@ -91,7 +92,7 @@ class DiscordQuotaTests(unittest.IsolatedAsyncioTestCase):
                      Status=NS(invisible="invisible"),
                      AllowedMentions=NS(none=lambda: None), DiscordException=DiscordError,
                      HTTPException=DiscordError, LoginFailure=DiscordError, PrivilegedIntentsRequired=DiscordError)
-        config = NS(tokens={cid: cid for cid in account_ids},
+        config = NS(ai_profiles=AIProfiles(), tokens={cid: cid for cid in account_ids},
                     names={"C001": "Lantern", "C003": "Nene", CUSTOMER_SERVICE: "Natara"},
                     llm_token="dummy", portrait_cdn_base_url="", fan_art_cdn_base_url="",
                     fan_art_max_records=0, fan_art_max_viewed_records=0, max_hunter_bots=3,

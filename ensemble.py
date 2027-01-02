@@ -1,7 +1,7 @@
 """Build and validate a single model response for an ensemble turn."""
 import json
 
-from model_client import MODEL
+from ai_profiles import EnsembleProfile
 from model_prompt import SCENE_CACHE_OPTIONS, scene_messages
 
 MAX_LINE_LENGTH = 1900
@@ -46,13 +46,13 @@ INSTRUCTIONS = (
 )
 
 
-def ensemble_payload(cast, addressed, premise, spoken, common_knowledge, *, player_facts=()):
+def ensemble_payload(cast, addressed, premise, spoken, common_knowledge, *, player_facts=(), profile=EnsembleProfile()):
     characters = {}
     for cid, actor in cast.items():
-        profile = actor["profile"]
+        voice_profile = actor["profile"]
         character = {
             "name": actor["name"],
-            "voice": {key: profile[key] for key in ("character_direction", "locale_direction")},
+            "voice": {key: voice_profile[key] for key in ("character_direction", "locale_direction")},
             "private_knowledge": [{"kind": entry["kind"], "fact": entry["fact"]}
                                   for entry in actor["knowledge"]],
         }
@@ -73,9 +73,9 @@ def ensemble_payload(cast, addressed, premise, spoken, common_knowledge, *, play
     context = {"addressed_character": addressed, "characters_by_id": characters,
                "max_lines": line_limit}
     return {
-        "model": MODEL, "reasoning": {"effort": "low"}, "store": False,
+        "model": profile.model, "reasoning": {"effort": profile.reasoning_effort}, "store": False,
         "prompt_cache_options": SCENE_CACHE_OPTIONS,
-        "max_output_tokens": 400 * line_limit,
+        "max_output_tokens": profile.tokens_per_line * line_limit,
         "text": {"format": {"type": "json_schema", "name": "ensemble_turn", "strict": True, "schema": schema}},
         "input": scene_messages(INSTRUCTIONS, common_knowledge, context,
                                 {"premise": premise, "spoken": spoken}, player_facts=player_facts),

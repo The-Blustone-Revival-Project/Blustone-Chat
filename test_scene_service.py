@@ -283,6 +283,14 @@ class GatewayTests(unittest.TestCase):
             config = read_config(file)
             self.assertEqual(set(config.tokens), {"C001", "C003", "C009", "C026", CUSTOMER_SERVICE})
             self.assertNotIn("llm-secret", repr(config))
+            self.assertEqual(config.ai_profiles.customer_service.max_output_tokens, 4096)
+            overrides = {"developer": {"model": "custom", "reasoning_effort": "medium", "max_output_tokens": 5000}}
+            file.write_text(json.dumps(dict(raw, ai_profiles=overrides)), encoding="utf-8")
+            profiles = read_config(file).ai_profiles
+            self.assertEqual(profiles.developer.model, "custom")
+            self.assertEqual(profiles.developer.reasoning_effort, "medium")
+            self.assertEqual(profiles.developer.max_output_tokens, 5000)
+            self.assertEqual(profiles.customer_service, config.ai_profiles.customer_service)
             self.assertEqual(config.supply_reasoning_effort, "low")
             file.write_text(json.dumps(dict(raw, supply_reasoning_effort="medium")), encoding="utf-8")
             self.assertEqual(read_config(file).supply_reasoning_effort, "medium")

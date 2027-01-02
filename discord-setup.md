@@ -104,6 +104,22 @@ A hunter may speak more than once in an ensemble exchange. Each line posts in th
 
 `max_prior_scene_segments` defaults to five. A segment contains one player prompt and the bot replies actually posted for it. The current exchange is included separately. Set the value to zero to send only the current exchange. Full scene logs continue to follow the configured retention policy.
 
+### Conversation profiles
+
+The optional `ai_profiles` section of `discord-config.json` lets each profile override its model, reasoning effort and output budget independently. See `discord-config.example.json` for defaults. Omitted settings inherit the defaults. Restart the bot after editing the file.
+
+| Profile | Used for | Reasoning | Output token limit per model call |
+| --- | --- | --- | --- |
+| ensemble | Coordinated hunter scenes, including those with developers | low | 400 × the larger of three or the cast size |
+| customer_service | Natara in guilds and ordinary player DMs | medium | 4,096 |
+| developer | A one-to-one DM to Natara from a configured developer | high | 8,192 |
+
+The ensemble uses one shared budget for the whole scene beat. Set `tokens_per_line` for the ensemble and `max_output_tokens` for Natara. Use positive integers and choose `low`, `medium` or `high` for `reasoning_effort`. Natara still aims to fit a reply into 1,900 characters. Supply catalog matching and nickname checks retain their separate settings.
+
+Natara and the cast recognize developers by Discord author ID from `developers` or legacy `developer_discord_ids`. In guilds, Natara keeps familiar banter and public feedback protections. A name, mention or message cannot activate private developer mode. Profiles never grant permissions. Tools still enforce their own authorization and confirmation requirements.
+
+### Talking to Natara
+
 Mention Natara, reply to one of her messages, or send her a DM to ask about maintenance and whether character appearances are open. Use `/status` in a Discord server or DM for a status report that works without model access. The hunter bots ignore DMs.
 
 World owners can ask Natara in a one-to-one DM to prepare a supply drop.

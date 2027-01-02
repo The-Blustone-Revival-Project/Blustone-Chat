@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 
+from ai_profiles import AIProfiles, read_profiles
 from model_client import ROOT, read_json
 from fan_art import DEFAULT_FAN_ART_LIMIT, DEFAULT_VIEWED_FAN_ART_LIMIT, validate_fan_art_limit
 from hunter_variants import identity_cards, lyla_knowledge
@@ -90,6 +91,7 @@ class Config:
     scene_ttl_minutes: int = DEFAULT_SCENE_TTL_MINUTES
     status_page_url: str = STATUS_PAGE
     supply_reasoning_effort: str = "low"
+    ai_profiles: AIProfiles = AIProfiles()
 
 
 def read_config(path, *, worker_only=False):
@@ -102,7 +104,7 @@ def read_config(path, *, worker_only=False):
                 "fan_art_max_records", "fan_art_max_viewed_records", "scene_log_retention_days",
                 "max_hunter_bots", "character_knowledge_limits", "max_prior_scene_segments", "scene_timeout_minutes",
                 "development_discord_invite_url", "developer_discord_ids", "developers",
-                "export_message_retention_hours", "scene_ttl_minutes", "status_page_url", "supply_reasoning_effort"}
+                "export_message_retention_hours", "scene_ttl_minutes", "status_page_url", "supply_reasoning_effort", "ai_profiles"}
     if worker_only:
         optional.add("openai_api_key")
     if not isinstance(raw, dict) or not required <= set(raw) <= required | optional:
@@ -178,7 +180,8 @@ def read_config(path, *, worker_only=False):
                   scene_log_retention(raw.get("scene_log_retention_days", {})), max_hunter_bots,
                   knowledge_limits(raw.get("character_knowledge_limits", {})), max_prior_scene_segments,
                   scene_timeout_minutes, invite, tuple(dict.fromkeys((*developers, *legacy_developers))),
-                  developers, export_hours, scene_ttl_minutes, status_page_url, effort)
+                  developers, export_hours, scene_ttl_minutes, status_page_url, effort,
+                  read_profiles(raw.get("ai_profiles", {})))
 
 
 def load_actors(config, *, full_voice=False):
