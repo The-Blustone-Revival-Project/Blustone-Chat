@@ -8,7 +8,7 @@ import os
 import re
 
 from build_profiles import OUT, write_json
-from model_client import MODEL, read_json, read_records, respond
+from model_client import BUILD_MODEL, read_json, read_records, respond
 from content_paths import DEFINITION_ROOT, CONTENT_ROOT
 
 GUIDANCE = """For each [character ID, locale, existing character direction, speech examples], write a
@@ -67,13 +67,13 @@ def sample(rows, limit=24):
 
 def summarize(batch, key, guidance=GUIDANCE):
     content = json.dumps(batch, ensure_ascii=False, separators=(",", ":"))
-    digest = hashlib.sha256((MODEL + guidance + content).encode()).hexdigest()
+    digest = hashlib.sha256((BUILD_MODEL + guidance + content).encode()).hexdigest()
     cache = OUT / "speech-checkpoints" / (digest + ".json")
     if cache.exists():
         return read_json(cache)
     def generate(instructions):
         return respond({
-            "model": MODEL, "reasoning": {"effort": "low"}, "store": False,
+            "model": BUILD_MODEL, "reasoning": {"effort": "low"}, "store": False,
             "max_output_tokens": 3100,
             "input": [{"role": "developer", "content": {"instructions": instructions}},
                       {"role": "user", "content": {"speech_samples": batch}}],

@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 import re
 
-from model_client import read_json, read_records, respond, MODEL
+from model_client import read_json, read_records, respond, BUILD_MODEL
 from content_paths import DEFINITION_ROOT, BUILD_ROOT, CATALOG_ROOT, CONTENT_ROOT
 
 OUT = BUILD_ROOT
@@ -172,11 +172,11 @@ def make_batches(records):
 
 def extract_batch(batch, key):
     content = json.dumps(batch, ensure_ascii=False, separators=(",", ":"))
-    digest = hashlib.sha256((MODEL + GUIDANCE + content).encode()).hexdigest()
+    digest = hashlib.sha256((BUILD_MODEL + GUIDANCE + content).encode()).hexdigest()
     cache = OUT / "checkpoints" / (digest + ".json")
     if cache.exists():
         return read_json(cache)
-    request = {"model": MODEL, "reasoning": {"effort": "low"}, "store": False,
+    request = {"model": BUILD_MODEL, "reasoning": {"effort": "low"}, "store": False,
                "max_output_tokens": 10500,
                "input": [{"role": "developer", "content": {"instructions": GUIDANCE}},
                          {"role": "user", "content": {"scenes": batch}}]}

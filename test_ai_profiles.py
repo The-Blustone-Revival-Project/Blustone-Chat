@@ -7,6 +7,15 @@ from ensemble import ensemble_payload
 
 
 class ProfileTests(unittest.TestCase):
+    def test_live_defaults_match_the_example_config(self):
+        import json
+        from pathlib import Path
+        example = json.loads(Path(__file__).with_name("discord-config.example.json").read_text(encoding="utf-8-sig"))
+        defaults = read_profiles({})
+        self.assertEqual(read_profiles(example["ai_profiles"]), defaults)
+        for profile in (defaults.ensemble, defaults.customer_service, defaults.developer):
+            self.assertEqual(profile.model, "gpt-6.3-astra")
+
     def test_recognition_survives_public_routing_and_only_developer_dms_get_private_guidance(self):
         profiles = read_profiles({"developer": {"model": "dev"}, "customer_service": {"model": "support"}})
         for dm in (False, True):

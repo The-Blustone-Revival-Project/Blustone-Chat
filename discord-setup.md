@@ -108,7 +108,7 @@ A hunter may speak more than once in an ensemble exchange. Each line posts in th
 
 ### Conversation profiles
 
-The optional `ai_profiles` section of `discord-config.json` lets each profile override its model, reasoning effort and output budget independently. See `discord-config.example.json` for defaults. Omitted settings inherit the defaults. Restart the bot after editing the file.
+All three live profiles default to GPT-6.3 Astra (`gpt-6.3-astra`). Offline profile and relationship builders retain GPT-6.2 Sol for checkpoint compatibility. The optional `ai_profiles` section of `discord-config.json` lets each profile override its model, reasoning effort and output budget independently. See `discord-config.example.json` for defaults. Omitted settings inherit the defaults. Restart the bot after editing the file.
 
 | Profile | Used for | Reasoning | Output token limit per model call |
 | --- | --- | --- | --- |

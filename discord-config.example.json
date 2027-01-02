@@ -4,9 +4,9 @@
   "development_discord_invite_url": "",
   "developers": {},
   "ai_profiles": {
-    "ensemble": {"model": "gpt-6.2-sol", "reasoning_effort": "medium", "tokens_per_line": 800, "callback_segments": 8},
-    "customer_service": {"model": "gpt-6.2-sol", "reasoning_effort": "medium", "max_output_tokens": 4096},
-    "developer": {"model": "gpt-6.2-sol", "reasoning_effort": "high", "max_output_tokens": 8192}
+    "ensemble": {"model": "gpt-6.3-astra", "reasoning_effort": "medium", "tokens_per_line": 800, "callback_segments": 8},
+    "customer_service": {"model": "gpt-6.3-astra", "reasoning_effort": "medium", "max_output_tokens": 4096},
+    "developer": {"model": "gpt-6.3-astra", "reasoning_effort": "high", "max_output_tokens": 8192}
   },
   "export_message_retention_hours": 24,
   "portrait_cdn_base_url": "",

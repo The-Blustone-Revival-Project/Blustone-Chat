@@ -8,7 +8,7 @@ import os
 import re
 
 from build_profiles import OUT, write_json
-from model_client import COMEDY, MODEL, read_json, read_records, respond
+from model_client import COMEDY, BUILD_MODEL, read_json, read_records, respond
 from content_paths import DEFINITION_ROOT, CONTENT_ROOT
 
 GUIDANCE = """Build draft English comedy direction for these roleplay characters. Each input has
@@ -139,12 +139,12 @@ def validate_results(rows, batch):
 
 def generate(batch, key):
     content = json.dumps(batch, ensure_ascii=False, separators=(",", ":"))
-    digest = hashlib.sha256((MODEL + GUIDANCE + content).encode()).hexdigest()
+    digest = hashlib.sha256((BUILD_MODEL + GUIDANCE + content).encode()).hexdigest()
     cache = OUT / "comedy-checkpoints" / (digest + ".json")
     if cache.exists():
         return read_json(cache)
     reply, usage = respond({
-        "model": MODEL, "reasoning": {"effort": "low"}, "store": False, "max_output_tokens": 3400,
+        "model": BUILD_MODEL, "reasoning": {"effort": "low"}, "store": False, "max_output_tokens": 3400,
         "input": [{"role": "developer", "content": {"instructions": GUIDANCE}},
                   {"role": "user", "content": {"comedy_samples": batch}}],
     }, key)

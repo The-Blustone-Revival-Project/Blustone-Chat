@@ -10,7 +10,9 @@ from model_prompt import wire_request
 from service_metrics import model_request, tool_call
 
 ROOT = Path(__file__).resolve().parent
-MODEL = "gpt-6.2-sol"
+MODEL = "gpt-6.3-astra"
+# Keep offline generation and its checkpoints independent of live chat upgrades.
+BUILD_MODEL = "gpt-6.2-sol"
 QUOTA_ERRORS = {
     "credit_balance_exhausted", "insufficient_quota", "billing_hard_limit_reached",
     "organization_spend_limit_exceeded", "project_spend_limit_exceeded",
