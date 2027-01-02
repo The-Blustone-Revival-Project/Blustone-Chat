@@ -42,6 +42,17 @@ class RelationshipTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate(self.notes, PAIR, self.lines)
 
+    def test_retry_rejects_invalid_citations_and_accounts_for_both_calls(self):
+        wrong = dict(self.notes, C001=dict(self.notes["C001"], evidence=["r/1/1", "r/2/1"]))
+        replies = [(json.dumps(n), {"total_tokens": 11}) for n in (wrong, self.notes)]
+        with TemporaryDirectory() as directory, patch("build_relationships.OUT", Path(directory)), \
+                patch("build_relationships.respond", side_effect=replies) as model:
+            notes, usage = generate(PAIR, self.lines, NAMES, "test")
+            self.assertEqual(notes, self.notes)
+            self.assertEqual(usage["total_tokens"], 22)
+            self.assertEqual(generate(PAIR, self.lines, NAMES, "test"), (self.notes, {}))
+            self.assertEqual(model.call_count, 2)
+
     def test_cache_revalidates_and_source_changes_invalidate(self):
         with TemporaryDirectory() as directory, patch("build_relationships.OUT", Path(directory)), \
                 patch("build_relationships.respond", return_value=(json.dumps(self.notes), {"total_tokens": 12})) as model:
