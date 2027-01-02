@@ -1,5 +1,7 @@
 """Structured, payload-free operational events for Alloy and Loki."""
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 import json
 import logging
 import sys
@@ -32,8 +34,109 @@ def token_counts(usage):
     details = usage.get("input_tokens_details")
     cached = details.get("cached_tokens") if isinstance(details, dict) else None
     # An absent usage field is unknown. Treat zero as a valid reported count.
-    return {name: value for name, value in (
+    output = usage.get("output_tokens_details")
+    reasoning = output.get("reasoning_tokens") if isinstance(output, dict) else None
+    counts = {name: value for name, value in (
         ("input_tokens", usage.get("input_tokens")),
         ("cached_tokens", cached),
         ("output_tokens", usage.get("output_tokens")),
+        ("reasoning_tokens", reasoning),
     ) if type(value) is int and value >= 0}
+
+    for total, subset, remainder in (("input_tokens", "cached_tokens", "uncached_tokens"),
+                                     ("output_tokens", "reasoning_tokens", "nonreasoning_tokens")):
+        if total in counts and subset in counts and counts[subset] <= counts[total]:
+            counts[remainder] = counts[total] - counts[subset]
+    return counts
+
+
+# asyncio.to_thread copies the current context. Each turn owns its counters,
+# including its sequential retries, tool continuations and portrait review.
+_current = ContextVar("chat_turn", default=None)
+_phase = ContextVar("chat_phase", default="initial")
+_AUXILIARY = {"nickname_review", "public_feedback_topic", "player_feedback", "supply_matches"}
+_TOOLS = {"find_portraits", "show_random_fan_art", "find_attack_video", "get_policy_links",
+          "current_channel_broadcasts", "propose_channel_subscription", "review_player_feedback",
+          "close_player_feedback", "manage_blustone", "check_requested_nickname", "propose_world_supplies"}
+
+
+@contextmanager
+def ai_turn(profile):
+    started = time.monotonic()
+    turn = dict(profile=profile, requests=0, retries=0, tool_calls=0, outcome="error")
+    token = _current.set(turn)
+    try:
+        yield turn
+        turn["outcome"] = "success"
+    finally:
+        _current.reset(token)
+        emit("ai_turn", **turn, duration_ms=elapsed_ms(started))
+
+
+@contextmanager
+def model_phase(phase):
+    turn = _current.get()
+    if turn is not None and phase == "retry":
+        turn["retries"] += 1
+    token = _phase.set(phase)
+    try:
+        yield
+    finally:
+        _phase.reset(token)
+
+
+def model_request(wire, started, outcome, *, result=None, http_status=None):
+    turn = _current.get()
+    result = result or {}
+    text = wire.get("text")
+    fmt = text.get("format") if isinstance(text, dict) else None
+    name = fmt.get("name") if isinstance(fmt, dict) else None
+    phase = "tool_followup" if wire.get("tool_choice") == "none" else _phase.get()
+    if isinstance(name, str) and name in _AUXILIARY:
+        phase = name
+    counts = token_counts(result.get("usage"))
+    fields = dict(profile=turn["profile"] if turn else "other", phase=phase,
+                  duration_ms=elapsed_ms(started), outcome=outcome)
+    if http_status is not None:
+        fields["http_status"] = http_status
+    reasoning = wire.get("reasoning")
+    effort = reasoning.get("effort") if isinstance(reasoning, dict) else None
+    if effort in ("low", "medium", "high"):
+        fields["effort"] = effort
+    budget = wire.get("max_output_tokens")
+    if type(budget) is int and budget > 0:
+        fields["budget"] = budget
+        if "output_tokens" in counts:
+            fields["budget_pct"] = round(100 * counts["output_tokens"] / budget, 2)
+    if outcome == "incomplete":
+        details = result.get("incomplete_details")
+        reason = details.get("reason") if isinstance(details, dict) else None
+        fields["reason"] = reason if reason in ("max_output_tokens", "content_filter") else "other"
+    if turn is not None:
+        turn["requests"] += 1
+        # Missing usage on one round must not look like a cheap complete turn.
+        if turn["requests"] == 1:
+            turn.update(counts)
+        else:
+            for key in list(turn):
+                if key.endswith("_tokens"):
+                    if key in counts:
+                        turn[key] += counts[key]
+                    else:
+                        del turn[key]
+    emit("model_request", **fields, **counts)
+
+
+@contextmanager
+def tool_call(name):
+    turn = _current.get()
+    if turn is not None:
+        turn["tool_calls"] += 1
+    started = time.monotonic()
+    outcome = "error"
+    try:
+        yield
+        outcome = "returned"
+    finally:
+        emit("model_tool", profile=turn["profile"] if turn else "other",
+             tool=name if name in _TOOLS else "other", outcome=outcome, duration_ms=elapsed_ms(started))

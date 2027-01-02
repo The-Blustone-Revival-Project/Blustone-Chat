@@ -7,7 +7,7 @@ from urllib.request import Request, urlopen
 
 
 from model_prompt import wire_request
-from service_metrics import elapsed_ms, emit, token_counts
+from service_metrics import model_request, tool_call
 
 ROOT = Path(__file__).resolve().parent
 MODEL = "gpt-6.2-sol"
@@ -72,21 +72,19 @@ def _send_response(wire, key, on_request):
         error = error if isinstance(error, dict) else {}
         code = error.get("code") or error.get("type")
         quota = exc.code in (400, 402, 403, 429) and isinstance(code, str) and code in QUOTA_ERRORS
-        emit("model_request", outcome="quota" if quota else "http_error", http_status=exc.code,
-             duration_ms=elapsed_ms(started))
+        model_request(wire, started, "quota" if quota else "http_error", http_status=exc.code)
         if quota:
             raise ModelQuotaExhausted(code) from None
         if exc.code == 429 or 500 <= exc.code <= 599:
             raise ModelTemporarilyUnavailable(f"OpenAI HTTP {exc.code}") from None
         raise RuntimeError(f"OpenAI HTTP {exc.code} ({code})") from None
     except (OSError, ValueError):
-        emit("model_request", outcome="transport_error", duration_ms=elapsed_ms(started))
+        model_request(wire, started, "transport_error")
         raise
     if result.get("status") != "completed":
-        emit("model_request", outcome="incomplete", duration_ms=elapsed_ms(started),
-             **token_counts(result.get("usage")))
+        model_request(wire, started, "incomplete", result=result)
         raise RuntimeError(f"Missing complete model reply ({result.get('status')})")
-    emit("model_request", outcome="success", duration_ms=elapsed_ms(started), **token_counts(result.get("usage")))
+    model_request(wire, started, "success", result=result)
     return result
 
 
@@ -105,8 +103,11 @@ def respond(data, key, *, on_request=None, functions=()):
         used = set()
         for call in calls:
             name = call["name"]
-            output = ("This tool has already been used in this reply." if name in used
-                      else handlers[name](json.loads(call["arguments"])))
+            if name in used:
+                output = "This tool has already been used in this reply."
+            else:
+                with tool_call(name):
+                    output = handlers[name](json.loads(call["arguments"]))
             results.append({"type": "function_call_output", "call_id": call["call_id"], "output": output})
             used.add(name)
         next_input = [*wire["input"], *result["output"], *results]

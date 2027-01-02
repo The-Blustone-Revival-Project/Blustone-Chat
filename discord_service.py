@@ -44,7 +44,7 @@ from service_health import (
     ORIGINAL_SHUTDOWN, SERVICE_ROLES, ServiceHealth, asks_service_health,
     discord_timestamp,
 )
-from service_metrics import configure as configure_metrics, elapsed_ms, emit
+from service_metrics import ai_turn, configure as configure_metrics, elapsed_ms, emit, model_phase
 
 BOT_NAMES = {**CAST, CUSTOMER_SERVICE: "Natara"}
 POLICY_LINK_TOOL = {
@@ -68,7 +68,10 @@ async def retry_nataras_model(call, *args, **kwargs):
         return await asyncio.to_thread(call, *args, **kwargs)
     except ModelTemporarilyUnavailable:
         await asyncio.sleep(1)
-        return await asyncio.to_thread(call, *args, **kwargs)
+        with model_phase("retry"):
+            return await asyncio.to_thread(call, *args, **kwargs)
+
+
 TOKEN_NAMES = {
     "C001": "BLUSTONE_LANTERN_TOKEN",
     "C003": "BLUSTONE_NENE_TOKEN",
@@ -118,13 +121,17 @@ def natara_commands(discord, client, health, pv=None, chat_actions=None, broadca
     return tree
 
 
+def natara_profile(direct_message, speaking_to_developer):
+    return "developer" if direct_message and speaking_to_developer else "customer_service"
+
+
 def natara_reply(text, status, *, direct_message, operating_characters, key, history=(), profiles=AIProfiles(),
                  development_invite="", developers=(), speaking_to_developer=False, feedback_lookup=None,
                  current_feedback=None, feedback_close=None, pv_commands_enabled=False, nickname_check=None,
                  pv_action=None, policy_lookup=None, broadcast_lookup=None, broadcasts_enabled=False, broadcast_proposal=None, supply_proposal=None):
     # Identity comes from the Discord author ID. Public recognition preserves banter
     # without selecting the private profile. Tool permissions are checked separately.
-    developer_dm = direct_message and speaking_to_developer
+    developer_dm = natara_profile(direct_message, speaking_to_developer) == "developer"
     profile = profiles.developer if developer_dm else profiles.customer_service
     instructions = " ".join((
         prompt("shared/identity"),
@@ -762,7 +769,9 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
                         operating_characters = [
                             config.names[cid] for cid in cast if clients[cid].is_ready()
                         ]
-                        status = await observe_model(natara_reply, user_text, report, retry=True,
+                        verified = conversation is not None and str(conversation[2]) in config.developer_discord_ids
+                        with ai_turn(natara_profile(direct_message, verified)):
+                            status = await observe_model(natara_reply, user_text, report, retry=True,
                                                          direct_message=direct_message,
                                                          operating_characters=operating_characters,
                                                          history=history, profiles=config.ai_profiles,
@@ -770,10 +779,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
                                                          developers=tuple(developer_names[user_id]
                                                                           for user_id in config.developer_discord_ids
                                                                           if user_id in developer_names),
-                                                         speaking_to_developer=(
-                                                             conversation is not None
-                                                             and str(conversation[2]) in config.developer_discord_ids
-                                                         ),
+                                                         speaking_to_developer=verified,
                                                          feedback_lookup=select_feedback,
                                                          feedback_close=feedback.close,
                                                          current_feedback=current_feedback,
@@ -970,7 +976,8 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
             original = parse_ensemble(draft, cid, ensemble_cast)
             portraits.attach(request, (*choices, *recent), draft=draft)
             try:
-                revised = await request_model(guild_id, channel, cid, request)
+                with model_phase("portrait_review"):
+                    revised = await request_model(guild_id, channel, cid, request)
                 revised_lines = parse_ensemble(revised, cid, ensemble_cast)
                 if [speaker for speaker, _ in revised_lines] != [speaker for speaker, _ in original]:
                     return finish(draft)

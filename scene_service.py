@@ -13,6 +13,7 @@ from model_client import CAST, ModelQuotaExhausted
 from ensemble import parse_ensemble
 from fan_art import FanArtRotation
 from scene_logging import SceneLog
+from service_metrics import ai_turn, emit
 from pv_commands import snowflake_ns
 
 IDLE_SECONDS = 10 * 60
@@ -264,10 +265,15 @@ class SceneService:
     async def play_ensemble(self, channel, scene, addressed, eligible):
         interrupted = self.playback[channel] = asyncio.Event()
         stage = "model generation"
+        delivered = planned = 0
+        outcome = "cancelled"
+        started = self.clock()
         try:
-            started = self.clock()
-            output = await self.generate_ensemble(channel, addressed, eligible, PREMISE,
-                                                  self.context(scene), tuple(scene.persona_facts.values()))
+            context = self.context(scene)
+            with ai_turn("ensemble") as turn:
+                turn.update(cast_size=len(eligible), callback=any(row.get("earlier") for row in context))
+                output = await self.generate_ensemble(channel, addressed, eligible, PREMISE,
+                                                      context, tuple(scene.persona_facts.values()))
             stage = "reply validation or formatting"
             lines = []
             for cid, line in parse_ensemble(output, addressed, eligible):
@@ -276,9 +282,12 @@ class SceneService:
                 clean = self.render_dialogue(scene, REACTION_MARKER.sub("", line).strip())
                 lines.append((cid, clean, reaction))
             if not lines[0][1]:
+                outcome = "silent"
                 return
             lines = [(cid, line, reaction) for cid, line, reaction in lines if line]
+            planned = len(lines)
             if interrupted.is_set():
+                outcome = "interrupted"
                 return
             typing = (self.typing_batch(channel, [(cid, line) for cid, line, _ in lines],
                                         interrupted, self.clock() - started)
@@ -296,6 +305,7 @@ class SceneService:
                     if interrupted.is_set() or cid not in self.eligible(channel):
                         break
                     sent_id = await self.send(channel, cid, line)
+                    delivered += 1
                     self.record_line(scene, cid, line, sent_id)
                     scene.last_speaker = addressed
                     if finish_turn:
@@ -308,12 +318,18 @@ class SceneService:
                         except (RuntimeError, TimeoutError):
                             log.debug("Could not add an optional hunter reaction.")
                     previous = cid, sent_id
+            outcome = "complete" if planned == delivered else "interrupted"
         except ModelQuotaExhausted:
+            outcome = "quota"
             return
         except Exception as error:
+            outcome = {"model generation": "generation_error", "reply validation or formatting": "invalid_reply",
+                       "Discord playback": "playback_error"}[stage]
             log.warning("Could not deliver an ensemble turn during %s (%s).", stage, type(error).__name__)
         finally:
             del self.playback[channel]
+            emit("ensemble_playback", outcome=outcome, planned=planned, delivered=delivered,
+                 duration_ms=round((self.clock() - started) * 1000))
 
     def record_line(self, scene, speaker, line, sent_id):
         scene.segments[-1].append({"speaker": self.cast[speaker], "text": line})

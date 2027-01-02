@@ -15,7 +15,7 @@
     "discord"
   ],
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "30s",
   "time": {
     "from": "now-6h",
@@ -335,6 +335,444 @@
       ]
     },
     {
+      "id": 10,
+      "title": "AI turns by profile",
+      "description": "One generation per player turn, including any retries and tool rounds. Five-minute totals.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_LOKI}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "expr": "sum by (profile, outcome) (count_over_time({job=\"blustone-chat\"} |= `\"event\":\"ai_turn\"` | json profile=\"profile\", outcome=\"outcome\" | profile!=\"\" | __error__=\"\" [5m]))",
+          "legendFormat": "{{profile}} · {{outcome}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "title": "Time to generate a reply · p95",
+      "description": "Five-minute p95 including tool use and model retry waits. Excludes Discord playback.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_LOKI}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "expr": "quantile_over_time(0.95, {job=\"blustone-chat\"} |= `\"event\":\"ai_turn\"` | json profile=\"profile\", metric=\"duration_ms\" | profile!=\"\" | unwrap metric | __error__=\"\" [5m]) by (profile)",
+          "legendFormat": "{{profile}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "title": "Mean input per turn",
+      "description": "Average reported tokens per complete usage record over five minutes. Missing cache data stays unknown.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_LOKI}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "expr": "avg_over_time({job=\"blustone-chat\"} |= `\"event\":\"ai_turn\"` | json profile=\"profile\", metric=\"uncached_tokens\" | profile!=\"\" | unwrap metric | __error__=\"\" [5m]) by (profile)",
+          "legendFormat": "{{profile}} · uncached",
+          "queryType": "range"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "expr": "avg_over_time({job=\"blustone-chat\"} |= `\"event\":\"ai_turn\"` | json profile=\"profile\", metric=\"cached_tokens\" | profile!=\"\" | unwrap metric | __error__=\"\" [5m]) by (profile)",
+          "legendFormat": "{{profile}} · cached",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "title": "Mean output per turn",
+      "description": "Reasoning is included in total output. Other output includes structured responses and tool arguments.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_LOKI}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 40,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "expr": "avg_over_time({job=\"blustone-chat\"} |= `\"event\":\"ai_turn\"` | json profile=\"profile\", metric=\"reasoning_tokens\" | profile!=\"\" | unwrap metric | __error__=\"\" [5m]) by (profile)",
+          "legendFormat": "{{profile}} · reasoning",
+          "queryType": "range"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "expr": "avg_over_time({job=\"blustone-chat\"} |= `\"event\":\"ai_turn\"` | json profile=\"profile\", metric=\"nonreasoning_tokens\" | profile!=\"\" | unwrap metric | __error__=\"\" [5m]) by (profile)",
+          "legendFormat": "{{profile}} · other output",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "title": "Cached share of input",
+      "description": "Token-weighted ratio for requests reporting both input and cache counts. Five-minute window.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_LOKI}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 48,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "expr": "100 * sum by (profile) (sum_over_time({job=\"blustone-chat\"} |= `\"event\":\"model_request\"` |= `\"uncached_tokens\":` | json profile=\"profile\", metric=\"cached_tokens\" | profile!=\"\" | unwrap metric | __error__=\"\" [5m])) / (sum by (profile) (sum_over_time({job=\"blustone-chat\"} |= `\"event\":\"model_request\"` |= `\"uncached_tokens\":` | json profile=\"profile\", metric=\"input_tokens\" | profile!=\"\" | unwrap metric | __error__=\"\" [5m])) > 0)",
+          "legendFormat": "{{profile}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "title": "Output budget used · p95",
+      "description": "Share of the per-request output cap used, including reasoning. Compare effort and profile.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_LOKI}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 48,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "expr": "quantile_over_time(0.95, {job=\"blustone-chat\"} |= `\"event\":\"model_request\"` | json profile=\"profile\", effort=\"effort\", metric=\"budget_pct\" | profile!=\"\" | unwrap metric | __error__=\"\" [5m]) by (profile, effort)",
+          "legendFormat": "{{profile}} · {{effort}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "title": "Provider calls by phase",
+      "description": "Requests per five minutes. Follow-ups and portrait reviews are additional provider calls.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_LOKI}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 56,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "expr": "sum by (profile, phase) (count_over_time({job=\"blustone-chat\"} |= `\"event\":\"model_request\"` | json profile=\"profile\", phase=\"phase\" | profile!=\"\" | __error__=\"\" [5m]))",
+          "legendFormat": "{{profile}} · {{phase}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "title": "Incomplete responses",
+      "description": "Provider-reported incomplete responses by reason per five minutes. Empty when none reported.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_LOKI}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 56,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "expr": "sum by (reason, profile) (count_over_time({job=\"blustone-chat\"} |= `\"event\":\"model_request\"` | json reason=\"reason\", profile=\"profile\" | reason!=\"\" | __error__=\"\" [5m]))",
+          "legendFormat": "{{profile}} · {{reason}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "title": "Tool invocations",
+      "description": "Handler runs per five minutes. A returned result can be empty or require confirmation.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_LOKI}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 64,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "expr": "sum by (profile, tool, outcome) (count_over_time({job=\"blustone-chat\"} |= `\"event\":\"model_tool\"` | json profile=\"profile\", tool=\"tool\", outcome=\"outcome\" | profile!=\"\" | __error__=\"\" [5m]))",
+          "legendFormat": "{{profile}} · {{tool}} · {{outcome}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "title": "Requests per AI turn",
+      "description": "Five-minute average including failed attempts, retries and follow-ups.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_LOKI}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 64,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "expr": "avg_over_time({job=\"blustone-chat\"} |= `\"event\":\"ai_turn\"` | json profile=\"profile\", metric=\"requests\" | profile!=\"\" | unwrap metric | __error__=\"\" [5m]) by (profile)",
+          "legendFormat": "{{profile}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "title": "Ensemble playback",
+      "description": "Turn outcomes over five minutes, including interruptions and invalid responses.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_LOKI}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 72,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "expr": "sum by (outcome) (count_over_time({job=\"blustone-chat\"} |= `\"event\":\"ensemble_playback\"` | json outcome=\"outcome\" | outcome!=\"\" | __error__=\"\" [5m]))",
+          "legendFormat": "{{outcome}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "title": "Ensemble lines",
+      "description": "Five-minute total of playable and delivered lines. Delivery can stop when a player interrupts.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_LOKI}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 72,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "expr": "sum (sum_over_time({job=\"blustone-chat\"} |= `\"event\":\"ensemble_playback\"` | json outcome=\"outcome\", metric=\"planned\" | outcome!=\"\" | unwrap metric | __error__=\"\" [5m]))",
+          "legendFormat": "Planned",
+          "queryType": "range"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "expr": "sum (sum_over_time({job=\"blustone-chat\"} |= `\"event\":\"ensemble_playback\"` | json outcome=\"outcome\", metric=\"delivered\" | outcome!=\"\" | unwrap metric | __error__=\"\" [5m]))",
+          "legendFormat": "Delivered",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
       "id": 9,
       "title": "Operational event stream",
       "description": "Structured Chat metrics only.",
@@ -345,7 +783,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 32,
+        "y": 80,
         "w": 24,
         "h": 8
       },

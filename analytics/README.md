@@ -7,9 +7,21 @@ Chat emits structured Docker log events. Alloy selects the Chat Compose project 
 | Service health | A 30-second heartbeat with readiness, Discord and Platform-V connectivity, advisory AI state, connected bots, active scenes and feedback queue depth |
 | Discord deliveries | Successful and failed hunter scene messages and Natara conversational replies, with send latency |
 | OpenAI requests | Individual Responses API requests, including tool rounds and retries, with outcomes, status codes, latency and reported input, cached and output tokens |
+| AI turns | Generation latency, provider requests, retries, tool counts and reported tokens per ensemble, customer service or developer turn |
+| Tools | Handler invocations, elapsed time and return or exception by allowlisted skill |
+| Ensemble playback | Planned and delivered lines, interruptions, invalid replies and playback failures |
 | Platform-V requests | Bridge call outcomes and latency by route family, with readiness probes marked separately |
 
 Only these structured events are forwarded. They contain no Discord identifiers, prompts, replies, feedback text, account records, resource IDs, credentials or exception bodies. Loki keeps only the static `job` and `service_name` labels for Chat's queries. Normal Docker logs and scene transcripts keep their existing storage and retention. Loki retention is configured on the receiving server.
+
+## Reading the AI panels
+
+The five-minute panels distinguish a player turn from a provider request. A tool lookup plus its continuation and an optional portrait review can produce three requests for one ensemble turn. A tool returning means the handler ran. It does not prove an account action succeeded or a player accepted a proposal.
+
+- `ai_turn` covers generation and retries, excluding Discord playback. The ensemble timer includes context preparation and model slot waits. Natara starts after acquiring a slot. Only verified developer DMs use the developer profile. Background calls outside a turn show as `other` in request panels.
+- `model_request` carries phase, configured effort and output budget where available. Reasoning is part of output. Non-reasoning tokens include structured messages and tool calls. Cache share is summed cached input divided by summed input for requests with valid cache counts. A missing counter stays unknown, including in a turn with one unreported round.
+- `ensemble_playback` distinguishes a valid generation from successful playback. An interruption can be a player speaking again. The ensemble turn also records cast size and whether earlier context was included. These signals measure behavior, not joke quality.
+- Explore `{job="blustone-chat"} | json | event="ai_turn"` for individual summaries. No message text, tool arguments, outputs, exception details or conversation IDs are needed.
 
 ## Enable collection on the Chat host
 
