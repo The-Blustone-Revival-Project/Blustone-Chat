@@ -9,6 +9,7 @@ from content_paths import CATALOG_ROOT, CHARACTER_ROOT
 from ai_profiles import AIProfiles, read_profiles
 from model_client import read_json
 from fan_art import DEFAULT_FAN_ART_LIMIT, DEFAULT_VIEWED_FAN_ART_LIMIT, validate_fan_art_limit
+from exchange_examples import STOP
 from hunter_variants import identity_cards, lyla_knowledge
 from portraits import normalize_portrait_cdn
 from scene_service import CUSTOMER_SERVICE, DEFAULT_MAX_HUNTER_BOTS, DEFAULT_MAX_PRIOR_SCENE_SEGMENTS, IDLE_SECONDS, TTL_SECONDS
@@ -241,6 +242,7 @@ def load_actors(config, *, full_voice=False):
                 partners.setdefault(peer, set()).update(refs)
         comedy = directions.get(cid, {}).get("direction") or directions.get(cards[0], {}).get("direction")
         cast[cid] = {"name": config.names[cid], "partners": partners,
+                     "cast_names": {k: config.names[k] for k in requested},
                      "exchanges": exchanges.get(cards[0], {}),
                      "relationships": relationships.get(cards[0], {}), "profile": {
             "comedy": comedy,
@@ -259,13 +261,46 @@ def relevant_knowledge(actor, transcript, limit=DEFAULT_KNOWLEDGE_LIMITS["limit"
     def words(text):
         return set(re.findall(r"\w{4,}", text.casefold()))
 
-    recent = Counter()
-    for weight, row in enumerate(transcript[-8:], 1):
-        for word in words(row["text"]):
-            recent[word] += weight
+    # An actor's name or a bot's own previous line shouldn't resurrect an episode.
+    # Resolve brief follow-ups against the previous player topic only.
+    players = [row["text"] for row in transcript[-8:] if not row.get("earlier")
+               and (row.get("addressed") or "speaker" not in row)]
+    topic = players[-1] if players else ""
+    if len(players) > 1 and re.fullmatch(
+            r"\s*(?:why|how so|what happened next|then what|go on|tell me more|and then)[?!. ]*",
+            topic, re.I):
+        topic = players[-2]
+    recent = words(topic) - STOP - {
+        "captain", "hunter", "hunters", "player", "team", "today", "happened",
+        "morning", "everyone", "remember", "last", "first", "five", "minutes", "plan",
+        "which", "with", "them", "from", "into", "have", "does", "your", "that", "turn",
+        "down", "back", "said", "they", "than", "when", "were", "here", "there", "some",
+    }
+    recent -= words(actor.get("name", ""))
+    for peer in peers:
+        recent -= words(actor.get("cast_names", {}).get(peer, ""))
 
-    terms = [words(entry["fact"]) & recent.keys() for entry in entries]
+    terms = [words(entry["fact"]) & recent for entry in entries]
     frequency = Counter(word for matches in terms for word in matches)
+    # One incidental overlap ("fight" in "snowball fight") does not justify
+    # importing a story. For short topics allow a single distinctive keyword.
+    short_or_recall = len(topic.split()) <= 5 or re.search(
+        r"\b(?:remember|recall|about|happened|who is|what is|history|story)\b", topic, re.I)
+    best_overlap = max(map(len, terms), default=0)
+    for i, matches in enumerate(terms):
+        if entries[i].get("origin") not in ("automated-review", "curated-lore"):
+            continue
+        if len(matches) < best_overlap:
+            matches.clear()
+        if len(matches) == 1:
+            word = next(iter(matches))
+            if len(recent) > 1 or not short_or_recall or frequency[word] > max(5, len(entries) // 20):
+                matches.clear()
+
+    def relevance(i):
+        return (len(terms[i]), sum(1 / frequency[word] for word in terms[i]),
+                entries[i].get("origin") == "curated-lore", -rank(i))
+
     kind_limits = {"role": max_roles, "goal": max_goals}
     selected_counts = Counter()
 
@@ -280,11 +315,16 @@ def relevant_knowledge(actor, transcript, limit=DEFAULT_KNOWLEDGE_LIMITS["limit"
             kind = entries[index]["kind"]
             if kind in kind_limits and selected_counts[kind] >= kind_limits[kind]:
                 continue
+            if entries[index].get("origin") == "automated-review":
+                if selected_counts["episodes"] >= 3:
+                    continue
+                selected_counts["episodes"] += 1
             chosen.append(index)
             selected_counts[kind] += 1
         return chosen
 
-    background = [i for i, entry in enumerate(entries) if entry["kind"] in FACT_PRIORITY]
+    background = [i for i, entry in enumerate(entries) if entry["kind"] in FACT_PRIORITY
+                  and entry.get("origin") != "automated-review"]
     background.sort(key=lambda i: (rank(i), entries[i].get("origin") != "curated-lore", i))
     selected = select(background, min(6, limit // 2))
     # Reserve at most two existing fact slots, one per scene partner. Prefer
@@ -295,22 +335,21 @@ def relevant_knowledge(actor, transcript, limit=DEFAULT_KNOWLEDGE_LIMITS["limit"
         refs = actor.get("partners", {}).get(peer, ())
         candidates = [i for i, entry in enumerate(entries) if entry["kind"] == "relationship"
                       and entry.get("source") in refs and i not in selected]
+        # Directional acting notes already cover the ongoing relationship.
+        # Require a topic match for specific incidents, even with that peer present.
+        candidates = [i for i in candidates if terms[i] or (
+            peer not in actor.get("relationships", {}) and not entries[i].get("origin"))]
         if candidates:
-            def relevance(i):
-                topic = sum(recent[word] / frequency[word] for word in terms[i])
-                recurring = bool(re.search(r"\b(friend|partner|longtime|rival|trusts|years|always)\b",
-                                           entries[i]["fact"], re.I))
-                return topic, recurring
             selected.extend(select([max(candidates, key=relevance)], 1))
     baseline = [entries[i] for i in selected]
     seen = {entry["fact"] for entry in baseline}
     remembered = list(dict.fromkeys(fact for fact in remembered if fact not in seen))
-    remembered.sort(key=lambda fact: -sum(recent[word] for word in words(fact) & recent.keys()))
+    remembered.sort(key=lambda fact: -len(words(fact) & recent))
     saved = [{"kind": "knowledge", "fact": fact} for fact in remembered[:limit - len(baseline)]]
     saved_text = {entry["fact"] for entry in saved}
     baseline_indexes = set(selected)
     related = [i for i, matches in enumerate(terms)
                if matches and i not in baseline_indexes and entries[i]["fact"] not in saved_text]
-    related.sort(key=lambda i: (rank(i), -sum(recent[word] / frequency[word] for word in terms[i]), i))
+    related.sort(key=relevance, reverse=True)
     remaining = select(related, limit - len(baseline) - len(saved))
     return {**actor, "knowledge": baseline + saved + [entries[i] for i in remaining]}

@@ -6,6 +6,31 @@ from ensemble import ensemble_payload
 
 
 class CastTests(unittest.TestCase):
+    def test_cast_names_and_casual_requests_do_not_import_episodes(self):
+        role = dict(origin="curated-lore", kind="role", fact="Scout.")
+        actor = dict(name="Hunter", cast_names={"C003": "Nene"},
+                     partners={"C003": {"s/1"}}, knowledge=[
+                         role, dict(origin="automated-review", kind="goal", fact="Retrieve the sword."),
+                         dict(origin="automated-review", kind="relationship", source="s/1",
+                              fact="Nene went on a mission."),
+                         dict(origin="automated-review", kind="role", fact="A mirage.")])
+        for text in ("Hello Nene!", "Would you please take this sword to Nene?"):
+            selected = relevant_knowledge(actor, [dict(text=text)], peers=["C003"], remembered=["Saved."])
+            self.assertEqual(selected["knowledge"], [role, dict(kind="knowledge", fact="Saved.")])
+
+    def test_topic_changes_and_short_followups(self):
+        actor = dict(knowledge=[dict(origin="automated-review", kind="heard", fact=f"Fire stone {i}")
+                                for i in range(8)] +
+                     [dict(origin="automated-review", kind="heard", fact="Stone bridge.")])
+        rows = [dict(addressed="Hunter", text="What happened to the fire stone?"),
+                dict(speaker="Hunter", text="Stone bridge?")]
+        for transcript in (rows, rows + [dict(addressed="Hunter", text="Tell me more!")]):
+            self.assertEqual(relevant_knowledge(actor, transcript)["knowledge"], actor["knowledge"][:3])
+        rows.append(dict(addressed="Hunter", text="Good morning!"))
+        self.assertFalse(relevant_knowledge(actor, rows)["knowledge"])
+        self.assertFalse(relevant_knowledge(actor, [dict(rows[0], earlier=True)])["knowledge"])
+
+
     def test_require_owner_line_named_peer_and_direct_dialogue_link(self):
         roster = [{"id": cid, "source_id": cid} for cid in ("C001", "C003", "C009")]
         names = {"C001": "Lantern", "C003": "Nene", "C009": "Captain"}
