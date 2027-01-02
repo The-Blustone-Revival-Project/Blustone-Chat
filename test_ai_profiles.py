@@ -28,17 +28,17 @@ class ProfileTests(unittest.TestCase):
     def test_shared_scene_budget(self):
         actor = {"name": "Hunter", "profile": {"character_direction": "Direct", "locale_direction": []},
                  "knowledge": []}
-        for count, expected in ((1, 1200), (3, 1200), (4, 1600)):
+        for count, expected in ((1, 2400), (3, 2400), (4, 3200)):
             cast = dict.fromkeys([f"C{i:03}" for i in range(1, count + 1)], actor)
             request = ensemble_payload(cast, "C001", "Hello", [], {})
             self.assertEqual(request["max_output_tokens"], expected)
-            self.assertEqual(request["reasoning"]["effort"], "low")
+            self.assertEqual(request["reasoning"]["effort"], "medium")
         profile = read_profiles({"ensemble": {"tokens_per_line": 500, "model": "cast"}}).ensemble
         request = ensemble_payload(cast, "C001", "Hello", [], {}, profile=profile)
         self.assertEqual((request["model"], request["max_output_tokens"]), ("cast", 2000))
 
     def test_invalid_overrides(self):
-        for raw in (None, {"unknown": {}}, {"ensemble": {"max_output_tokens": 500}},
+        for raw in (None, {"ensemble": {"callback_segments": -1}}, {"unknown": {}}, {"ensemble": {"max_output_tokens": 500}},
                     {"developer": {"model": " "}}, {"developer": {"reasoning_effort": "huge"}},
                     {"customer_service": {"max_output_tokens": True}}, {"ensemble": {"tokens_per_line": 0}}):
             with self.subTest(raw=raw), self.assertRaises(ValueError):

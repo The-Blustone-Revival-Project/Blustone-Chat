@@ -172,6 +172,35 @@ class SceneTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(direct), 16)
         self.assertEqual(direct[-1]["text"], "Turn 8")
 
+    async def test_callback_uses_one_posted_exchange_then_expires(self):
+        self.service.max_prior_scene_segments = 1
+        self.service.callback_segments = 2
+        await self.event(1, addressed="C001", text="A contraband waffle.")
+        await self.event(2, text="Change subjects.")
+        await self.event(3, text="Where did the waffle go?")
+        earlier = [row for row in self.calls[-1][1] if row.get("earlier")]
+        self.assertEqual(len(earlier), 3)
+        self.assertEqual(earlier[0]["text"], "A contraband waffle.")
+        self.assertTrue(all("earlier" not in row for segment in self.service.scenes[2].segments for row in segment))
+        await self.event(4, text="Over here.")
+        await self.event(5, text="Was that contraband?")
+        self.assertFalse(any(row.get("earlier") for row in self.calls[-1][1]))
+
+    async def test_callback_excludes_unposted_beats_and_can_be_disabled(self):
+        self.service.max_prior_scene_segments = 1
+        self.fail_next = True
+        with self.assertLogs("scene_service", level="WARNING"):
+            await self.event(1, addressed="C001", text="contraband")
+        await self.event(2, text="Hello")
+        await self.event(3, text="contraband")
+        self.assertFalse(any(row.get("earlier") for row in self.calls[-1][1]))
+        self.service.scenes.clear()
+        self.service.callback_segments = 0
+        await self.event(4, addressed="C001", text="waffles")
+        await self.event(5, text="Hello")
+        await self.event(6, text="waffles")
+        self.assertFalse(self.service.scenes[2].earlier)
+
     async def test_zero_history_keeps_current_exchange_only(self):
         self.service.max_prior_scene_segments = 0
         await self.event(1, addressed="C001", text="Opening.")

@@ -934,6 +934,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
                     facts.extend(shared)
                     personal.extend(saved)
                 selected[cid] = relevant_knowledge(cast[cid], transcript, remembered=personal,
+                                                   peers=[other for other in eligible if other != cid],
                                                    **config.knowledge_limits)
             common = {**common_knowledge,
                       "facts": tuple(dict.fromkeys(facts))}
@@ -1029,6 +1030,7 @@ async def run(discord, config, cast, common_knowledge, known_users, fan_art, *,
                                log_factory=make_log if scene_log_dir is not None else None, react=react,
                                max_hunter_bots=config.max_hunter_bots,
                                max_prior_scene_segments=config.max_prior_scene_segments,
+                               callback_segments=config.ai_profiles.ensemble.callback_segments,
                                idle_seconds=idle_seconds, ttl_seconds=ttl_seconds, journal=journal)
         return service
 

@@ -8,6 +8,7 @@ import random
 import re
 import time
 
+from ai_profiles import EnsembleProfile
 from model_client import CAST, ModelQuotaExhausted
 from ensemble import parse_ensemble
 from fan_art import FanArtRotation
@@ -58,6 +59,7 @@ class Scene:
     participants: dict = field(default_factory=dict)
     persona_facts: dict = field(default_factory=dict)
     segments: deque = field(default_factory=deque)
+    earlier: deque = field(default_factory=deque)
     sent: OrderedDict = field(default_factory=OrderedDict)
     fan_art: FanArtRotation | None = None
     scene_log: SceneLog | None = None
@@ -70,7 +72,7 @@ class SceneService:
                  cast=None, available=None, typing_batch=None, render_line=None,
                  gallery_factory=None, log_factory=None, react=None, max_hunter_bots=DEFAULT_MAX_HUNTER_BOTS,
                  max_prior_scene_segments=DEFAULT_MAX_PRIOR_SCENE_SEGMENTS, idle_seconds=IDLE_SECONDS,
-                 ttl_seconds=TTL_SECONDS, journal=None):
+                 ttl_seconds=TTL_SECONDS, journal=None, callback_segments=EnsembleProfile().callback_segments):
         self.guild_id = guild_id
         self.channels = None if channel_id is None else ({channel_id} if isinstance(channel_id, int) else set(channel_id))
         self.cast = CAST if cast is None else cast
@@ -82,6 +84,7 @@ class SceneService:
         self.log_factory = log_factory
         self.max_hunter_bots = max_hunter_bots
         self.max_prior_scene_segments = max_prior_scene_segments
+        self.callback_segments = callback_segments
         self.idle_seconds = idle_seconds
         self.ttl_seconds = ttl_seconds
         self.journal = journal
@@ -195,7 +198,8 @@ class SceneService:
             if len(self.scenes) >= MAX_SCENES:
                 return
             scene = self.scenes[channel] = Scene(now, now, speaker,
-                                                 segments=deque(maxlen=self.max_prior_scene_segments + 1))
+                                                 segments=deque(maxlen=self.max_prior_scene_segments + 1),
+                                                 earlier=deque(maxlen=self.callback_segments if self.max_prior_scene_segments else 0))
             if self.gallery_factory:
                 scene.fan_art = self.gallery_factory()
             if self.log_factory:
@@ -217,13 +221,39 @@ class SceneService:
             original = message.original_text if message.original_text is not None else message.text
             scene.scene_log.prompt(scene.turn_id, spoken["speaker"], speaker, original, model_text=message.text,
                                    discord_user_id=message.discord_user_id)
+        # Only posted exchanges can become callbacks. This buffer belongs to
+        # the live scene and disappears with it on timeout or erasure.
+        if len(scene.segments) == scene.segments.maxlen:
+            oldest = scene.segments[0]
+            if len(oldest) > 1 and sum(len(row["text"]) for row in oldest) <= 1200:
+                scene.earlier.append(oldest)
         scene.segments.append([spoken])
         turn_cast = self.turn_cast(speaker, message.tagged, eligible)
         await self.play_ensemble(channel, scene, speaker, turn_cast)
 
     @staticmethod
     def context(scene):
-        return [row for segment in scene.segments for row in segment]
+        recent = [row for segment in scene.segments for row in segment]
+        if not scene.earlier:
+            return recent
+        # Find one distinctive detail the player has brought back after a gap.
+        # Names, repeated greetings and topics still in view need no reminder.
+        def terms(text):
+            return set(re.findall(r"[^\W\d_]{5,}", text.casefold()))
+        cues = terms(recent[-1]["text"]) - terms(" ".join(row["text"] for row in recent[:-1]))
+        cues -= terms(" ".join(row["speaker"] for row in recent))
+        cues -= set(("again about after before could should would remember please there where which think "
+                     "their these those hello everyone thanks something really going still might right").split())
+        if not cues:
+            return recent
+        best, score = None, 0
+        for segment in reversed(scene.earlier):
+            matches = cues & terms(" ".join(row["text"] for row in segment))
+            if len(matches) > score:
+                best, score = segment, len(matches)
+        if best:
+            return [dict(row, earlier=True) for row in best] + recent
+        return recent
 
     def render_dialogue(self, scene, line):
         if self.render_line is None:

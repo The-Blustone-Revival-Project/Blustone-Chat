@@ -14,8 +14,9 @@ class ReplyProfile:
 @dataclass(frozen=True)
 class EnsembleProfile:
     model: str = MODEL
-    reasoning_effort: str = "low"
-    tokens_per_line: int = 400
+    reasoning_effort: str = "medium"
+    tokens_per_line: int = 800
+    callback_segments: int = 8
 
 
 @dataclass(frozen=True)
@@ -42,5 +43,7 @@ def read_profiles(raw):
         budget = profile.tokens_per_line if name == "ensemble" else profile.max_output_tokens
         if type(budget) is not int or budget <= 0:
             raise ValueError(f"ai_profiles.{name} requires a positive whole token budget.")
+        if name == "ensemble" and (type(profile.callback_segments) is not int or not 0 <= profile.callback_segments <= 32):
+            raise ValueError("ai_profiles.ensemble.callback_segments must be an integer from 0 to 32.")
         profiles[name] = profile
     return replace(defaults, **profiles)

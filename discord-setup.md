@@ -110,13 +110,17 @@ The optional `ai_profiles` section of `discord-config.json` lets each profile ov
 
 | Profile | Used for | Reasoning | Output token limit per model call |
 | --- | --- | --- | --- |
-| ensemble | Coordinated hunter scenes, including those with developers | low | 400 × the larger of three or the cast size |
+| ensemble | Coordinated hunter scenes, including those with developers | medium | 800 × the larger of three or the cast size |
 | customer_service | Natara in guilds and ordinary player DMs | medium | 4,096 |
 | developer | A one-to-one DM to Natara from a configured developer | high | 8,192 |
 
 The ensemble uses one shared budget for the whole scene beat. Set `tokens_per_line` for the ensemble and `max_output_tokens` for Natara. Use positive integers and choose `low`, `medium` or `high` for `reasoning_effort`. Natara still aims to fit a reply into 1,900 characters. Supply catalog matching and nickname checks retain their separate settings.
 
 Natara and the cast recognize developers by Discord author ID from `developers` or legacy `developer_discord_ids`. In guilds, Natara keeps familiar banter and public feedback protections. A name, mention or message cannot activate private developer mode. Profiles never grant permissions. Tools still enforce their own authorization and confirmation requirements.
+
+For hunter scenes, `ai_profiles.ensemble.callback_segments` keeps up to eight additional exchanges in memory by default (0–32). At most one older exchange can accompany the recent transcript when the player brings up a detail missing from recent dialogue. Only exchanges with posted replies and at most 1,200 characters are eligible. They expire with the scene. Set this value to zero to disable callbacks, or set `max_prior_scene_segments` to zero to disable both history windows. Natara conversations keep their existing window.
+
+The image includes `ensemble-cast.json`. Run `py build_ensemble_cast.py` after updating the knowledge or comedy builds, review the diff and rebuild the image. See the README for source requirements.
 
 ### Editing conversation instructions
 

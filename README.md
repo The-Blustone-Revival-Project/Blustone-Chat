@@ -98,6 +98,14 @@ For characters with no attributed story dialogue, `profile-seeds.json` records t
 
 The comedy build drafts English guidance for characters outside the live trio using linked dialogue exchanges. It keeps alternate branches visible, checks citations against the character's own sampled exchanges, and flags thin evidence. Drafts and the confidence report are written to `profile-build/comedy` for review before enabling them in Discord.
 
+### Rebuilding ensemble relationships
+
+Run `py build_ensemble_cast.py` after generating character knowledge with `build_profiles.py`. The compiler reads the recovered English dialogue corpus, roster and per-character knowledge. It runs offline. It also uses local `build_comedy_directions.py` outputs when available. Check the coverage summary and review `ensemble-cast.json` before committing it. Missing drafts omit their guidance on rebuild.
+
+A relationship needs a note naming a hunter and a cited line by the owner directly linked to that hunter's speech. The compiler ignores connector links. Indexing is directional, so Lantern's memory of Nene tells us nothing about what Nene knows. This verifies attribution and proximity. The interpretations in the notes still need editorial judgment. Rebuild from semantic knowledge profiles, since a local-only speech index lacks those extracted notes.
+
+The runtime prioritizes one matching note per present partner for up to two partners within the hunter's knowledge limit. Alternate cards can use their base identity's notes. The original trio uses hand-written comic direction. Other cards can use drafts marked supported with attributed speech in at least two scenes. Only guidance and selected facts reach the model. The raw dialogue, evidence IDs and scripted examples stay out of the conversation.
+
 ### Account deletion and recovery
 
 Use **Delete account** in a private `/account` menu. PV freezes access immediately and returns the absolute deadline. **Cancel deletion** requires a separate confirmation by the linked Discord user. PV owns the grace period and checks it again when processing cancellation. The safety DM respects global mute and uses the queue’s existing `resume_at` field as the deadline. Guests use their private My Info cancellation code on the support page. Never ask for a code in Discord.

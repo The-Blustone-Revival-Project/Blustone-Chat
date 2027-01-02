@@ -19,6 +19,8 @@ def ensemble_payload(cast, addressed, premise, spoken, common_knowledge, *, play
             "private_knowledge": [{"kind": entry["kind"], "fact": entry["fact"]}
                                   for entry in actor["knowledge"]],
         }
+        if voice_profile.get("comedy"):
+            character["voice"]["comedy"] = voice_profile["comedy"]
         identity = {key: value for key, value in actor.get("identity", {}).items()
                     if key in ("species", "gender", "tribe", "affiliation", "upbringing")}
         if identity:

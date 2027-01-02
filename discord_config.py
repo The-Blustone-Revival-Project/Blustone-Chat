@@ -186,6 +186,7 @@ def read_config(path, *, worker_only=False):
 
 def load_actors(config, *, full_voice=False):
     """Load actors belonging to the configured service accounts."""
+    directions = read_json(ROOT / "ensemble-cast.json")
     requested = set(config.tokens) - {CUSTOMER_SERVICE}
     cast = {}
     speech_file = "full-speech-directions.json" if full_voice else "speech-directions.json"
@@ -226,7 +227,16 @@ def load_actors(config, *, full_voice=False):
                 "captain game' when it fits."
             )
             direction = " ".join(filter(None, (direction, vincent_direction)))
-        cast[cid] = {"name": config.names[cid], "profile": {
+        # An alternate card shares its base identity's history. Keep each
+        # relationship on the side of the speaker who actually knows it.
+        cards = identity_cards(cid)
+        partners = {}
+        for card in cards:
+            for peer, refs in directions.get(card, {}).get("partners", {}).items():
+                partners.setdefault(peer, set()).update(refs)
+        comedy = directions.get(cid, {}).get("direction") or directions.get(cards[0], {}).get("direction")
+        cast[cid] = {"name": config.names[cid], "partners": partners, "profile": {
+            "comedy": comedy,
             "character_direction": direction,
             "locale_direction": [] if full_voice else [speech],
         }, "knowledge": list(unique_entries.values()),
@@ -234,7 +244,7 @@ def load_actors(config, *, full_voice=False):
     return cast
 
 
-def relevant_knowledge(actor, transcript, limit=DEFAULT_KNOWLEDGE_LIMITS["limit"], *, remembered=(),
+def relevant_knowledge(actor, transcript, limit=DEFAULT_KNOWLEDGE_LIMITS["limit"], *, remembered=(), peers=(),
                        max_roles=DEFAULT_KNOWLEDGE_LIMITS["max_roles"],
                        max_goals=DEFAULT_KNOWLEDGE_LIMITS["max_goals"]):
     """Select character-local facts without sending the whole archive."""
@@ -270,6 +280,21 @@ def relevant_knowledge(actor, transcript, limit=DEFAULT_KNOWLEDGE_LIMITS["limit"
     background = [i for i, entry in enumerate(entries) if entry["kind"] in FACT_PRIORITY]
     background.sort(key=lambda i: (rank(i), entries[i].get("origin") != "curated-lore", i))
     selected = select(background, min(6, limit // 2))
+    # Reserve at most two existing fact slots, one per scene partner. Prefer
+    # relevant episodes, then recurring dynamics over incidental encounters.
+    for peer in dict.fromkeys(identity_cards(other)[0] for other in peers):
+        if len(selected) >= limit or selected_counts["relationship"] >= 2:
+            break
+        refs = actor.get("partners", {}).get(peer, ())
+        candidates = [i for i, entry in enumerate(entries) if entry["kind"] == "relationship"
+                      and entry.get("source") in refs and i not in selected]
+        if candidates:
+            def relevance(i):
+                topic = sum(recent[word] / frequency[word] for word in terms[i])
+                recurring = bool(re.search(r"\b(friend|partner|longtime|rival|trusts|years|always)\b",
+                                           entries[i]["fact"], re.I))
+                return topic, recurring
+            selected.extend(select([max(candidates, key=relevance)], 1))
     baseline = [entries[i] for i in selected]
     seen = {entry["fact"] for entry in baseline}
     remembered = list(dict.fromkeys(fact for fact in remembered if fact not in seen))
